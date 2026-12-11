@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BattleState } from '../engine/battle';
+import { NO_PERKS } from '../engine/party';
 import { useGame } from './gameStore';
 import { freshSave } from './saveData';
 
@@ -65,5 +67,146 @@ describe('タイトルからの画面遷移と はじめから リセット', ()
     const state = useGame.getState();
     expect(state.screen).toBe('title');
     expect(state.save).toEqual(freshSave());
+  });
+});
+
+/** 12もん ぜんぶ いっぱつ せいかいの ぼうけん（medals: バトルで あつめた メダル）。 */
+function clearedBattle(medals = 14, mode: BattleState['mode'] = 'adventure'): BattleState {
+  return {
+    mode,
+    enemies: [],
+    enemyIndex: 0,
+    questionIndex: 0,
+    misses: 0,
+    hintUsed: false,
+    combo: 0,
+    maxCombo: 12,
+    feverLeft: 0,
+    medalsEarned: medals,
+    results: Array.from({ length: 12 }, (_, i) => ({ b: (i % 9) + 1, firstTryCorrect: true, usedHint: false })),
+    finished: true,
+    perks: NO_PERKS,
+    guardsLeft: 0,
+    guarded: false,
+    guardsUsed: 0,
+    allyMedals: 0,
+  };
+}
+
+describe('きょうの ガチャ と スタンプカード（ストア）', () => {
+  const at = (y: number, m: number, d: number, h = 12, min = 0) => vi.setSystemTime(new Date(y, m - 1, d, h, min, 0));
+  const clear = (medals = 14, mode: BattleState['mode'] = 'adventure') => useGame.getState().completeBattle(clearedBattle(medals, mode), 60);
+  const save = () => useGame.getState().save;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    at(2026, 12, 12);
+    useGame.setState({
+      save: { ...freshSave(), partner: 'fire', introDone: true },
+      screen: 'home',
+      battleMode: 'adventure',
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('その日の さいしょの ぼうけんクリアで チケット1まい ＋ スタンプ1こ', () => {
+    clear(14);
+    expect(save()).toMatchObject({ dailyDay: '2026-12-12', dailyTickets: 1, stamps: 1, shinyBoost: false, medals: 14 });
+    const summary = useGame.getState().summary!;
+    expect(summary.daily).toMatchObject({ granted: true, ticketAdded: true, stampNo: 1 });
+    expect(summary.stamps).toBe(1);
+    expect(useGame.getState().screen).toBe('result');
+  });
+
+  it('同じ日の 2回目の クリアでは ふえない（メダルは いつもどおり）', () => {
+    clear(14);
+    at(2026, 12, 12, 23, 59);
+    clear(10);
+    expect(save()).toMatchObject({ dailyTickets: 1, stamps: 1, medals: 24, sessionCount: 2 });
+    expect(useGame.getState().summary!.daily.granted).toBe(false);
+  });
+
+  it('0時を すぎると つぎの日: また チケット＋スタンプ（23:59 → 0:00）', () => {
+    at(2026, 12, 12, 23, 59);
+    clear();
+    expect(save().dailyDay).toBe('2026-12-12');
+    at(2026, 12, 13, 0, 0);
+    clear();
+    expect(save()).toMatchObject({ dailyDay: '2026-12-13', dailyTickets: 2, stamps: 2 });
+    expect(useGame.getState().summary!.daily).toMatchObject({ granted: true, stampNo: 2 });
+  });
+
+  it('ぬしバトルの クリアでも もらえる', () => {
+    useGame.setState({ save: { ...save(), bossUnlocked: true, bossDefeated: true } });
+    clear(20, 'boss');
+    expect(save()).toMatchObject({ dailyTickets: 1, stamps: 1 });
+  });
+
+  it('チケットは 3まいまで。休んだ日が あっても スタンプは 減らない', () => {
+    for (const day of [12, 13, 14, 15]) {
+      at(2026, 12, day);
+      clear(0);
+    }
+    expect(save()).toMatchObject({ dailyTickets: 3, stamps: 4 });
+    // 2しゅうかん 休む
+    at(2026, 12, 29);
+    expect(save().stamps).toBe(4);
+    clear(0);
+    expect(save()).toMatchObject({ dailyTickets: 3, stamps: 5, dailyDay: '2026-12-29' });
+  });
+
+  it('4こめの スタンプで メダル+10（所持・累計の どちらにも 入る）', () => {
+    useGame.setState({ save: { ...save(), stamps: 3, dailyDay: '2026-12-11', medals: 5, totalMedals: 50 } });
+    clear(14);
+    expect(save()).toMatchObject({ stamps: 4, medals: 5 + 14 + 10, totalMedals: 50 + 14 + 10 });
+    const summary = useGame.getState().summary!;
+    expect(summary.medals).toBe(14);
+    expect(summary.daily).toMatchObject({ stampNo: 4, medalBonus: 10 });
+  });
+
+  it('チケットが あれば メダル0でも ガチャを ひける。天井カウンターは 共通で すすむ', () => {
+    clear(0);
+    expect(save().medals).toBe(0);
+    const r = useGame.getState().drawGacha();
+    expect(r).not.toBeNull();
+    expect(r!.free).toBe(true);
+    const s = save();
+    expect(s).toMatchObject({ medals: 0, dailyTickets: 0, gachaCount: 1, stamps: 1, dailyDay: '2026-12-12' });
+    expect(s.collection[r!.id].count).toBe(1);
+    expect(s.sinceSuper).toBe(r!.rarity === 3 ? 0 : 1);
+    expect(s.sinceRare).toBe(r!.rarity >= 2 ? 0 : 1);
+    // チケットも メダルも ない: もう ひけない
+    expect(useGame.getState().drawGacha()).toBeNull();
+  });
+
+  it('チケットが 先。なくなったら 20メダル', () => {
+    useGame.setState({ save: { ...save(), medals: 30, dailyTickets: 1 } });
+    expect(useGame.getState().drawGacha()!.free).toBe(true);
+    expect(save()).toMatchObject({ medals: 30, dailyTickets: 0 });
+    expect(useGame.getState().drawGacha()!.free).toBe(false);
+    expect(save()).toMatchObject({ medals: 10, dailyTickets: 0, gachaCount: 2 });
+  });
+
+  it('7こめの スタンプ → つぎの きょうの ガチャは かならず いろちがい（1回だけ）', () => {
+    useGame.setState({ save: { ...save(), stamps: 6, dailyDay: '2026-12-11' } });
+    clear(0);
+    expect(save()).toMatchObject({ stamps: 7, shinyBoost: true, dailyTickets: 1 });
+    expect(useGame.getState().summary!.daily).toMatchObject({ stampNo: 7, shinyBoost: true });
+    const r = useGame.getState().drawGacha()!;
+    expect(r).toMatchObject({ free: true, boosted: true, shiny: true });
+    expect(save().collection[r.id].shiny).toBe(true);
+    expect(save()).toMatchObject({ shinyBoost: false, dailyTickets: 0, stamps: 7 });
+  });
+
+  it('はじめから / リセットで チケット・スタンプも まっさらに', () => {
+    clear();
+    useGame.getState().startNewGame();
+    expect(save()).toMatchObject({ dailyDay: '', dailyTickets: 0, stamps: 0, shinyBoost: false });
   });
 });

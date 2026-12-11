@@ -1,0 +1,409 @@
+/* ───────── きょうの ガチャ・スタンプカード（音は ならない。うごきと 文字だけ） ───────── */
+
+/* ── スタンプカード（7マス） ── */
+
+.stamp-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.stamp-card-label {
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
+
+.stamp-cells {
+  display: flex;
+  gap: 5px;
+}
+
+.stamp-cell {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px dashed rgba(36, 20, 69, 0.32);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  line-height: 0;
+}
+
+.stamp-cell-goal {
+  border-color: #e89a00;
+  background: #fff6c8;
+}
+
+.stamp-cell-on {
+  border-color: transparent;
+  background: none;
+}
+
+.stamp-cell .medal-icon,
+.stamp-cell .daily-capsule {
+  opacity: 0.8;
+}
+
+.stamp-mark {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  --tilt: -9deg;
+  transform: rotate(var(--tilt));
+}
+
+.stamp-cell:nth-child(even) .stamp-mark {
+  --tilt: 7deg;
+}
+
+/* いま おした スタンプ: 上から ポンッ */
+.stamp-cell-fresh .stamp-mark {
+  animation: stamp-press 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+@keyframes stamp-press {
+  from {
+    opacity: 0;
+    transform: scale(2.8) rotate(-30deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(var(--tilt));
+  }
+}
+
+/* きょうの スタンプ: 金の わく */
+.stamp-cell-today::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 3px solid #ffb300;
+  border-radius: 50%;
+  animation: today-ring 1.6s ease-in-out infinite;
+}
+
+@keyframes today-ring {
+  0%,
+  100% {
+    opacity: 0.45;
+    scale: 0.96;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.06;
+  }
+}
+
+.stamp-pop {
+  position: absolute;
+  left: 50%;
+  top: -20px;
+  translate: -50% 0;
+  z-index: 2;
+  font-size: 19px;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow: -2px -2px 0 #c97a00, 2px -2px 0 #c97a00, -2px 2px 0 #c97a00, 2px 2px 0 #c97a00, 0 2px 0 #c97a00, 0 -2px 0 #c97a00,
+    2px 0 0 #c97a00, -2px 0 0 #c97a00;
+  animation: pop-in 0.35s 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.stamp-pop-goal {
+  font-size: 16px;
+}
+
+/* ── カプセル（モヤ・キラキラ） ── */
+
+.daily-capsule {
+  display: block;
+}
+
+.daily-fog-a,
+.daily-fog-b {
+  animation: fog-drift 3s ease-in-out infinite alternate;
+}
+
+.daily-fog-b {
+  animation-duration: 2.3s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes fog-drift {
+  from {
+    transform: translate(-3px, 1px);
+  }
+  to {
+    transform: translate(3px, -1px);
+  }
+}
+
+.daily-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 1.7s ease-in-out infinite;
+}
+
+.daily-twinkle-2 {
+  animation-delay: 0.55s;
+}
+
+.daily-twinkle-3 {
+  animation-delay: 1.1s;
+}
+
+/* ── ホーム ── */
+
+.home-partner .stamp-card {
+  margin-top: 8px;
+  padding: 7px 14px 9px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 5px 0 rgba(36, 20, 69, 0.35);
+}
+
+/* きょうは ひいた: あいぼうの ふきだし */
+.home-bubble {
+  position: absolute;
+  right: -34px;
+  top: -18px;
+  z-index: 3;
+  padding: 8px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 5px 0 rgba(36, 20, 69, 0.3);
+  font-size: 22px;
+  line-height: 1.2;
+  white-space: nowrap;
+  animation: pop-in 0.4s 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.home-bubble::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  bottom: -11px;
+  width: 16px;
+  height: 16px;
+  border-right: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+  background: #fff;
+  transform: rotate(45deg);
+}
+
+.btn-adventure,
+.btn-gacha {
+  position: relative;
+}
+
+/* きょうは まだ: ぼうけんボタンの中の モヤカプセル */
+.daily-wait {
+  position: absolute;
+  right: 24px;
+  top: 50%;
+  translate: 0 -50%;
+  line-height: 0;
+  pointer-events: none;
+}
+
+/* チケットあり: ガチャボタンの カプセル */
+.daily-badge {
+  position: absolute;
+  right: -10px;
+  top: -26px;
+  z-index: 2;
+  line-height: 0;
+  pointer-events: none;
+  animation: badge-hop 1.1s ease-in-out infinite;
+}
+
+@keyframes badge-hop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-8deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(8deg);
+  }
+}
+
+.daily-badge-count {
+  position: absolute;
+  right: -14px;
+  bottom: -10px;
+  padding: 2px 6px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+.home-row .btn-gacha-free .btn-sub {
+  opacity: 1;
+  color: #d4321c;
+}
+
+/* ── リザルト ── */
+
+.result-card:has(.result-stamp) {
+  width: 452px;
+  padding: 12px 24px;
+}
+
+.result-list:has(.result-stamp) li {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* スタンプの上に「+10」「キラキラ！」が 出るので、上を 少し あける */
+.result-list li.result-stamp {
+  align-items: center;
+  padding-top: 22px;
+  padding-bottom: 5px;
+}
+
+.result-stamp .stamp-pop {
+  top: -19px;
+  font-size: 17px;
+}
+
+.result-stamp .stamp-pop-goal {
+  left: auto;
+  right: -6px;
+  translate: none;
+  font-size: 15px;
+}
+
+.result-stamp > span {
+  font-size: 21px;
+}
+
+.result-stamp b {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.result-stamp .stamp-cells {
+  gap: 3px;
+}
+
+.result-notice-stamp {
+  animation-delay: 0.15s;
+}
+
+/* 「きょうの ガチャを まわす！」が ならぶ時は 3つとも 少し 小さく */
+.result-buttons-daily {
+  gap: 16px;
+}
+
+.result-buttons-daily .btn-big {
+  padding: 10px 22px;
+  font-size: 27px;
+  white-space: nowrap;
+}
+
+.btn-daily-gacha small {
+  font-size: 17px;
+  color: #b3261a;
+  opacity: 1;
+}
+
+/* ── ガチャ ── */
+
+.gacha-machine-gold {
+  filter: drop-shadow(0 0 16px rgba(255, 224, 102, 0.95));
+}
+
+.gacha-free-tag {
+  color: #b3261a;
+  opacity: 1 !important;
+}
+
+/* きょうの ガチャを ひいた あとの 札 */
+.gacha-daily-done {
+  position: absolute;
+  left: 50%;
+  bottom: 136px;
+  translate: -50% 0;
+  z-index: 6;
+  width: max-content;
+  padding: 6px 24px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #fff3b0;
+  box-shadow: 0 5px 0 var(--ink);
+  font-size: 21px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: pop-in 0.35s 0.25s both;
+}
+
+/* ── たてむき ── */
+
+.is-portrait .home-partner .stamp-card {
+  margin-top: 6px;
+  padding: 6px 16px 8px;
+}
+
+.is-portrait .home-bubble {
+  right: -44px;
+  font-size: 21px;
+}
+
+.is-portrait .daily-wait {
+  right: 16px;
+}
+
+.is-portrait .daily-badge {
+  right: -8px;
+  top: -24px;
+}
+
+.is-portrait .result-card:has(.result-stamp) {
+  width: 468px;
+  padding: 10px 22px 8px;
+}
+
+.is-portrait .result-buttons-daily {
+  gap: 12px;
+}
+
+.is-portrait .result-buttons-daily .btn-big {
+  padding: 6px 20px;
+  font-size: 28px;
+}
+
+.is-portrait .gacha-daily-done {
+  bottom: 196px;
+  font-size: 19px;
+  padding: 5px 18px;
+}
+
+/* ── 演出ひかえめ ── */
+
+.reduced-fx .daily-fog-a,
+.reduced-fx .daily-fog-b,
+.reduced-fx .daily-twinkle,
+.reduced-fx .daily-badge,
+.reduced-fx .stamp-cell-today::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-fog-a,
+  .daily-fog-b,
+  .daily-twinkle,
+  .daily-badge,
+  .stamp-cell-today::after {
+    animation: none;
+  }
+}

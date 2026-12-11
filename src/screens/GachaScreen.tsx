@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Backdrop, Hearts, MedalCounter, RarityStars, SkillChips, TypeBadge } from '../components/ui';
 import { MONS, RARITY_LABEL, skillsOf, WILD_IDS, type Rarity } from '../data/monsters';
+import { canDrawNext, dailyPhase, nextDrawShiny } from '../engine/daily';
 import {
   drawsToRare,
   drawsToSuper,
@@ -10,14 +11,14 @@ import {
   lightSteps,
   RARITY_RATE,
   type GachaLight,
-  type GachaResult,
 } from '../engine/gacha';
 import { isInParty } from '../engine/party';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
-import { useGame } from '../store/gameStore';
+import { useGame, type GachaDraw } from '../store/gameStore';
+import { useToday } from '../store/useToday';
 
 type Stage = 'idle' | 'rolling' | 'silhouette' | 'reveal';
 
@@ -55,7 +56,8 @@ interface Sfx {
   tone: 'plain' | 'flash' | 'boom';
 }
 
-function Machine() {
+/** free: 値札が「タダ」（きょうの チケット）。gold: いろちがい かくていの 金色マシン。 */
+function Machine({ free = false, gold = false }: { free?: boolean; gold?: boolean }) {
   const balls: [number, number, number][] = [
     [96, 150, 0], [140, 162, 1], [186, 152, 2], [118, 118, 3], [164, 120, 4], [208, 128, 5], [76, 118, 6], [142, 84, 2], [186, 90, 0], [102, 84, 5],
   ];
@@ -70,18 +72,26 @@ function Machine() {
           </g>
         ))}
         <path d="M66 96 a90 100 0 0 1 60 -42" fill="none" stroke="#fff" strokeWidth={9} opacity={0.75} />
-        <rect x={26} y={176} width={248} height={28} rx={12} fill="#ffd23f" />
-        <path d="M40 204 H260 L272 360 a16 16 0 0 1 -16 16 H44 a16 16 0 0 1 -16 -16 Z" fill="#ff5d6e" />
-        <rect x={58} y={226} width={86} height={56} rx={10} fill="#fff3b0" />
-        <text x={101} y={266} textAnchor="middle" fontSize={34} fontWeight={900} fill="#241445" stroke="none">
-          20
+        <rect x={26} y={176} width={248} height={28} rx={12} fill={gold ? '#fff3a3' : '#ffd23f'} />
+        <path d="M40 204 H260 L272 360 a16 16 0 0 1 -16 16 H44 a16 16 0 0 1 -16 -16 Z" fill={gold ? '#ffc21f' : '#ff5d6e'} />
+        {gold && <path d="M58 300 L74 216 H96 L80 300 Z M224 300 L236 232 H250 L240 300 Z" fill="#fff3a3" stroke="none" opacity={0.7} />}
+        <rect x={58} y={226} width={86} height={56} rx={10} fill={free ? '#fff' : '#fff3b0'} />
+        <text x={101} y={free ? 265 : 266} textAnchor="middle" fontSize={free ? 30 : 34} fontWeight={900} fill={free ? '#e8452c' : '#241445'} stroke="none">
+          {free ? 'タダ' : '20'}
         </text>
         <g className="gacha-handle">
           <circle cx={204} cy={256} r={36} fill="#fff" />
           <rect x={194} y={222} width={20} height={68} rx={8} fill="#ffd23f" />
         </g>
         <path d="M104 312 h92 v44 a10 10 0 0 1 -10 10 h-72 a10 10 0 0 1 -10 -10 Z" fill="#3a2060" />
-        <rect x={14} y={372} width={272} height={22} rx={10} fill="#c83a52" />
+        <rect x={14} y={372} width={272} height={22} rx={10} fill={gold ? '#d18a0a' : '#c83a52'} />
+        {gold && (
+          <g fill="#fff" strokeWidth={3}>
+            <path className="daily-twinkle" d="M30 150 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6 Z" />
+            <path className="daily-twinkle daily-twinkle-2" d="M270 60 l5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5 Z" />
+            <path className="daily-twinkle daily-twinkle-3" d="M262 300 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 Z" />
+          </g>
+        )}
       </g>
     </svg>
   );
@@ -126,8 +136,9 @@ export function GachaScreen() {
   // 光・マシン・カプセルの中心。たてむきは 下のボタン3つぶんを あけて、高さに合わせる
   const CENTER: [number, number] = fit.portrait ? [fit.w / 2, clamp(Math.round(fit.h * 0.44), 340, fit.h - 480)] : CENTER_LANDSCAPE;
 
+  const today = useToday();
   const [stage, setStage] = useState<Stage>('idle');
-  const [result, setResult] = useState<GachaResult | null>(null);
+  const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');
   const [starsLit, setStarsLit] = useState(0);
   const [sfx, setSfx] = useState<Sfx | null>(null);
@@ -147,14 +158,18 @@ export function GachaScreen() {
     [],
   );
 
-  const canDraw = save.medals >= GACHA_COST;
+  // きょうの チケットが あれば つぎの1回は タダ。7こめの スタンプの あとは いろちがい かくてい（金色マシン）
+  const tickets = save.dailyTickets;
+  const canDraw = canDrawNext(save);
+  const freeNext = tickets > 0;
+  const goldNext = nextDrawShiny(save);
 
   const pop = (text: string, tone: Sfx['tone'], dx = 0, dy = 0, rot = -8) => {
     sfxKey.current += 1;
     setSfx({ key: sfxKey.current, text, tone, dx, dy, rot });
   };
 
-  const reveal = (r: GachaResult) => {
+  const reveal = (r: GachaDraw) => {
     setStage('reveal');
     setLight(r.light);
     setStarsLit(r.rarity);
@@ -348,6 +363,12 @@ export function GachaScreen() {
   const toSuper = drawsToSuper(save);
   const toRare = drawsToRare(save);
   const legends = WILD_IDS.filter((id) => MONS[id].rarity === 3);
+  // まわしている間は、その回の ねだん・色の マシンを 見せる（チケットは もう へっている）
+  const machineFree = stage === 'rolling' ? !!result?.free : freeNext;
+  const machineGold = stage === 'rolling' ? !!result?.boosted : goldNext;
+  const dailyMode = stage === 'idle' ? freeNext : !!result?.free;
+  // きょうの ガチャを ひいた あと（チケットが もう ない）:「また あした！」の札
+  const dailyDone = !playing && !freeNext && (stage === 'reveal' ? !!result?.free : dailyPhase(save, today) === 'done');
 
   return (
     <div
@@ -362,8 +383,8 @@ export function GachaScreen() {
         <div className={`gacha-light gacha-light-${light}`} aria-hidden="true" />
 
         {(stage === 'idle' || stage === 'rolling') && (
-          <div className="gacha-machine">
-            <Machine />
+          <div className={`gacha-machine${machineGold ? ' gacha-machine-gold' : ''}`}>
+            <Machine free={machineFree} gold={machineGold} />
           </div>
         )}
 
@@ -434,7 +455,7 @@ export function GachaScreen() {
       <div className="gacha-flash" aria-hidden="true" />
 
       <header className="home-head">
-        <h1 className="home-title outlined">メダルガチャ</h1>
+        <h1 className="home-title outlined">{dailyMode ? 'きょうの ガチャ' : 'メダルガチャ'}</h1>
         <MedalCounter value={save.medals} />
       </header>
 
@@ -476,6 +497,8 @@ export function GachaScreen() {
         </>
       )}
 
+      {dailyDone && <p className="gacha-daily-done">きょうの ガチャは おしまい。また あした！</p>}
+
       {!playing && (
         <div className={`gacha-buttons${showJoin ? ' gacha-buttons-join' : ''}`}>
           {showJoin && (
@@ -491,7 +514,9 @@ export function GachaScreen() {
           {canDraw ? (
             <button className={`btn btn-gacha btn-big${showJoin ? '' : ' btn-ready'}`} onClick={roll}>
               {stage === 'reveal' ? 'もういちど！' : 'まわす！'}
-              <small>{GACHA_COST}メダル</small>
+              <small className={freeNext ? 'gacha-free-tag' : undefined}>
+                {goldNext ? 'タダ・いろちがい かくてい！' : freeNext ? (tickets > 1 ? `タダ（チケット ${tickets}まい）` : 'タダ！') : `${GACHA_COST}メダル`}
+              </small>
             </button>
           ) : (
             <div className="btn btn-big btn-locked">

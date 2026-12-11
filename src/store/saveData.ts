@@ -4,6 +4,7 @@
  */
 import { WILD_IDS, type PartnerKey } from '../data/monsters';
 import type { BattleMode } from '../engine/battle';
+import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import type { Collection } from '../engine/gacha';
 import { initialMastery } from '../engine/mastery';
 import { normalizeParty, recommendParty, type Party } from '../engine/party';
@@ -21,7 +22,7 @@ export interface PlayRecord {
 }
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
-export interface SaveData {
+export interface SaveData extends DailyState {
   partner: PartnerKey | null;
   partnerStage: 1 | 2;
   introDone: boolean;
@@ -42,6 +43,8 @@ export interface SaveData {
   sinceRare: number;
   /** ガチャ: ★3が 出ていない回数（スーパーレア天井） */
   sinceSuper: number;
+  // きょうの ガチャ（DailyState）: dailyDay・dailyTickets・stamps・shinyBoost。
+  // 日付は「YYYY-MM-DD」だけ（時刻や 場所は 入れない）。
 }
 
 export function freshSave(): SaveData {
@@ -63,6 +66,7 @@ export function freshSave(): SaveData {
     party: [],
     sinceRare: 0,
     sinceSuper: 0,
+    ...freshDaily(),
   };
 }
 
@@ -73,11 +77,14 @@ export function hasSaveData(save: SaveData): boolean {
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * 保存されていたデータを いまの形に合わせる。
  * - なかった項目は はじめの値で うめる（むかしのセーブも そのまま つづきから あそべる）。
  * - パーティが まだない むかしのセーブ: もっている子から おすすめの2体を ならべておく。
  * - パーティの中の、もっていない子・知らない id は 外す。
+ * - きょうの ガチャが まだない むかしのセーブ: チケット0・スタンプ0 から はじまる。
  */
 export function mergeSave(saved: Partial<SaveData> | null | undefined): SaveData {
   const base = freshSave();
@@ -93,5 +100,9 @@ export function mergeSave(saved: Partial<SaveData> | null | undefined): SaveData
     party,
     sinceRare: count(saved.sinceRare),
     sinceSuper: count(saved.sinceSuper),
+    dailyDay: typeof saved.dailyDay === 'string' && DAY_KEY.test(saved.dailyDay) ? saved.dailyDay : '',
+    dailyTickets: Math.min(MAX_DAILY_TICKETS, count(saved.dailyTickets)),
+    stamps: count(saved.stamps),
+    shinyBoost: saved.shinyBoost === true,
   };
 }

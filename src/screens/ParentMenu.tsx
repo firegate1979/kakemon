@@ -52,6 +52,10 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <b>{save.sessionCount} 回</b>
               </li>
               <li>
+                <span>学習した日数（スタンプ）</span>
+                <b>{save.stamps} 日</b>
+              </li>
+              <li>
                 <span>合計プレイ時間</span>
                 <b>{Math.round(totalSeconds / 60)} 分</b>
               </li>

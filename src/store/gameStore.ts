@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { rarityOf, WILD_IDS, type PartnerKey } from '../data/monsters';
 import type { BattleMode, BattleState } from '../engine/battle';
-import { draw, type GachaResult } from '../engine/gacha';
+import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
+import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
 import { joinParty, leaveParty, normalizeParty, recommendParty, swapIn, type Party } from '../engine/party';
 import type { MasteryMap } from '../engine/types';
@@ -29,6 +30,16 @@ export interface SessionSummary {
   allyMedals: number;
   /** なかまが コンボを まもった回数 */
   guardsUsed: number;
+  /** きょうの ごほうび（その日の さいしょの クリアなら チケット＋スタンプ） */
+  daily: DailyGrant;
+  /** クリアした あとの 通算スタンプ */
+  stamps: number;
+}
+
+/** ガチャ1回の結果（チケットで タダだったか・いろちがい かくていを つかったか も わかる）。 */
+export interface GachaDraw extends GachaResult {
+  free: boolean;
+  boosted: boolean;
 }
 
 const LOG_LIMIT = 60;
@@ -50,7 +61,8 @@ interface GameStore {
   finishIntro: () => void;
   startBattle: (mode: BattleMode) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
-  drawGacha: () => GachaResult | null;
+  /** ガチャを 1回。きょうの チケットが あれば 先に つかう（タダ） */
+  drawGacha: () => GachaDraw | null;
   /** なかまに くわえる。あきが なければ false（こうたい相手を えらんでもらう） */
   joinParty: (id: string) => boolean;
   swapParty: (slot: number, id: string) => void;
@@ -95,6 +107,9 @@ export const useGame = create<GameStore>()(
         const firstTry = battle.results.filter((r) => r.firstTryCorrect).length;
         const unlockedNow = allMastered(after);
         const bossFirstDefeat = battle.mode === 'boss' && !save.bossDefeated;
+        // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
+        const { state: daily, grant } = grantDaily(save, dayKey(new Date()));
+        const gained = battle.medalsEarned + grant.medalBonus;
         const record: PlayRecord = {
           at: Date.now(),
           mode: battle.mode,
@@ -117,6 +132,8 @@ export const useGame = create<GameStore>()(
           party: save.party,
           allyMedals: battle.allyMedals,
           guardsUsed: battle.guardsUsed,
+          daily: grant,
+          stamps: daily.stamps,
         };
         set({
           summary,
@@ -125,8 +142,12 @@ export const useGame = create<GameStore>()(
             ...save,
             mastery: after,
             sessionCount: sessionId,
-            medals: save.medals + battle.medalsEarned,
-            totalMedals: save.totalMedals + battle.medalsEarned,
+            medals: save.medals + gained,
+            totalMedals: save.totalMedals + gained,
+            dailyDay: daily.dailyDay,
+            dailyTickets: daily.dailyTickets,
+            stamps: daily.stamps,
+            shinyBoost: daily.shinyBoost,
             bossUnlocked: save.bossUnlocked || unlockedNow,
             bossDefeated: save.bossDefeated || battle.mode === 'boss',
             partnerStage: bossFirstDefeat ? 2 : save.partnerStage,
@@ -138,7 +159,7 @@ export const useGame = create<GameStore>()(
       drawGacha: () => {
         const { save } = get();
         try {
-          const { state, result } = draw(
+          const { gacha, daily, result, free, boosted } = drawWithTicket(
             {
               medals: save.medals,
               collection: save.collection,
@@ -146,12 +167,13 @@ export const useGame = create<GameStore>()(
               sinceRare: save.sinceRare,
               sinceSuper: save.sinceSuper,
             },
+            { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost },
             WILD_IDS,
             Math.random,
             rarityOf,
           );
-          set({ save: { ...save, ...state, gachaCount: save.gachaCount + 1 } });
-          return result;
+          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1 } });
+          return { ...result, free, boosted };
         } catch {
           return null;
         }

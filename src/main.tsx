@@ -5,6 +5,7 @@ import { installInputGuard } from './fx/inputGuard';
 import './styles.css';
 import './styles-portrait.css';
 import './styles-party.css';
+import './styles-daily.css';
 
 installInputGuard();
 

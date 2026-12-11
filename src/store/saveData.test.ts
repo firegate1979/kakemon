@@ -6,9 +6,84 @@ const entry = (kizuna = 0) => ({ count: 1, kizuna, shiny: false });
 
 /** Phase 0 のころの セーブ（party・天井カウンターが まだない）。 */
 function phase0Save(collection: SaveData['collection']): Partial<SaveData> {
-  const { party: _party, sinceRare: _r, sinceSuper: _s, ...old } = freshSave();
+  const { party: _party, sinceRare: _r, sinceSuper: _s, dailyDay: _d, dailyTickets: _t, stamps: _st, shinyBoost: _b, ...old } = freshSave();
   return { ...old, partner: 'fire', introDone: true, sessionCount: 4, medals: 35, totalMedals: 120, collection, dupStreak: 1, gachaCount: 3 };
 }
+
+/** きょうの ガチャが 入る前（Phase 0.5）の セーブ。 */
+function phase05Save(): Partial<SaveData> {
+  const { dailyDay: _d, dailyTickets: _t, stamps: _s, shinyBoost: _b, ...old } = freshSave();
+  return {
+    ...old,
+    partner: 'water',
+    partnerStage: 2,
+    introDone: true,
+    sessionCount: 12,
+    medals: 45,
+    totalMedals: 300,
+    collection: { hitoden: entry(1), hanago: { count: 2, kizuna: 1, shiny: true } },
+    party: ['hanago'],
+    dupStreak: 1,
+    gachaCount: 9,
+    sinceRare: 3,
+    sinceSuper: 8,
+    bossUnlocked: true,
+    bossDefeated: true,
+  };
+}
+
+describe('きょうの ガチャ: むかしのセーブとの 互換', () => {
+  it('まっさらな データ: チケット0・スタンプ0・いろちがい かくてい なし', () => {
+    expect(freshSave()).toMatchObject({ dailyDay: '', dailyTickets: 0, stamps: 0, shinyBoost: false });
+  });
+
+  it('きょうの ガチャが ない むかしのセーブ: すすみ具合は そのまま、4つの項目は はじめの値', () => {
+    const old = phase05Save();
+    expect('stamps' in old).toBe(false);
+    const save = mergeSave(old);
+    expect(save).toMatchObject({
+      partner: 'water',
+      partnerStage: 2,
+      sessionCount: 12,
+      medals: 45,
+      totalMedals: 300,
+      party: ['hanago'],
+      dupStreak: 1,
+      gachaCount: 9,
+      sinceRare: 3,
+      sinceSuper: 8,
+      bossDefeated: true,
+    });
+    expect(save.collection).toEqual(old.collection);
+    expect(save).toMatchObject({ dailyDay: '', dailyTickets: 0, stamps: 0, shinyBoost: false });
+  });
+
+  it('Phase 0 の セーブ（なかま・天井も ない）でも そのまま つづきから', () => {
+    const save = mergeSave(phase0Save({ hitoden: entry() }));
+    expect(save).toMatchObject({ medals: 35, party: ['hitoden'], dailyDay: '', dailyTickets: 0, stamps: 0, shinyBoost: false });
+  });
+
+  it('いまのセーブ: チケット・スタンプ・日付・いろちがい かくていは そのまま', () => {
+    const save = mergeSave({ ...freshSave(), dailyDay: '2026-12-12', dailyTickets: 2, stamps: 9, shinyBoost: true });
+    expect(save).toMatchObject({ dailyDay: '2026-12-12', dailyTickets: 2, stamps: 9, shinyBoost: true });
+  });
+
+  it('こわれた 値は きれいにする（チケットは 0〜3・スタンプは 0以上の整数）', () => {
+    const fix = (over: Record<string, unknown>) => mergeSave({ ...freshSave(), ...(over as Partial<SaveData>) });
+    expect(fix({ dailyTickets: 99 }).dailyTickets).toBe(3);
+    expect(fix({ dailyTickets: -1 }).dailyTickets).toBe(0);
+    expect(fix({ dailyTickets: 1.9 }).dailyTickets).toBe(1);
+    expect(fix({ dailyTickets: '2' }).dailyTickets).toBe(0);
+    expect(fix({ stamps: Number.NaN }).stamps).toBe(0);
+    expect(fix({ stamps: -5 }).stamps).toBe(0);
+    expect(fix({ stamps: 12.6 }).stamps).toBe(12);
+    expect(fix({ dailyDay: 20261212 }).dailyDay).toBe('');
+    expect(fix({ dailyDay: 'きのう' }).dailyDay).toBe('');
+    expect(fix({ dailyDay: null }).dailyDay).toBe('');
+    expect(fix({ shinyBoost: 'yes' }).shinyBoost).toBe(false);
+    expect(fix({ shinyBoost: 1 }).shinyBoost).toBe(false);
+  });
+});
 
 describe('セーブデータの後方互換', () => {
   it('はじめての時は まっさらな データ（なかまなし・天井カウンター0）', () => {
@@ -73,6 +148,8 @@ describe('セーブデータの後方互換', () => {
         'bossDefeated',
         'bossUnlocked',
         'collection',
+        'dailyDay',
+        'dailyTickets',
         'dupStreak',
         'gachaCount',
         'introDone',
@@ -84,8 +161,10 @@ describe('セーブデータの後方互換', () => {
         'party',
         'reducedFx',
         'sessionCount',
+        'shinyBoost',
         'sinceRare',
         'sinceSuper',
+        'stamps',
         'totalMedals',
       ].sort(),
     );

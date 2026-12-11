@@ -1,5 +1,7 @@
+import { DailyCapsule, StampCard } from '../components/daily';
 import { Backdrop, Gem, MedalCounter } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { canDrawNext, clearedToday, dailyPhase, MAX_DAILY_TICKETS } from '../engine/daily';
 import { GACHA_COST, ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
 import { PARTY_SIZE } from '../engine/party';
@@ -8,6 +10,7 @@ import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
   const save = useGame((s) => s.save);
@@ -16,12 +19,17 @@ export function HomeScreen() {
 
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const partner = MONS[partnerId];
-  const canGacha = save.medals >= GACHA_COST;
+  // きょうの ガチャ: きょうは まだ / チケットあり / きょうは ひいた（日付は 端末の ローカル・0時で かわる）
+  const today = useToday();
+  const phase = dailyPhase(save, today);
+  const cleared = clearedToday(save, today);
+  const tickets = save.dailyTickets;
+  const canGacha = canDrawNext(save);
   const found = ownedCount(save.collection, WILD_IDS) + 1 + (save.bossDefeated ? 1 : 0);
   const lit = masteredCount(save.mastery);
   const stage = useStage();
   // たてむきは、画面の高さに合わせて あいぼうの大きさを変える
-  const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 700, 190, 300)) : 300;
+  const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 760, 170, 300)) : 300;
   const party = save.party;
   const allySize = Math.round(partnerSize * 0.36);
   const ownedWild = ownedCount(save.collection, WILD_IDS);
@@ -47,14 +55,24 @@ export function HomeScreen() {
               <Mon id={id} size={allySize} shiny={!!save.collection[id]?.shiny} aura bob style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
             </button>
           ))}
+          {phase === 'done' && <span className="home-bubble">また あした！</span>}
         </div>
         <div className="name-plate">{partner.name}</div>
+        <StampCard stamps={save.stamps} today={cleared} size={stage.portrait ? 38 : 34} label="スタンプ" />
       </div>
 
       <nav className="home-menu">
-        <button className="btn btn-primary btn-adventure" onClick={() => startBattle('adventure')}>
+        <button className={`btn btn-primary btn-adventure${cleared ? '' : ' btn-adventure-daily'}`} onClick={() => startBattle('adventure')}>
           <span className="btn-main">ぼうけん</span>
-          <span className="btn-sub">やせいの かけモンと 12もん</span>
+          <span className="btn-sub">
+            {cleared ? 'やせいの かけモンと 12もん' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで きょうの ガチャ！' : '12もん クリアで スタンプ！'}
+          </span>
+          {/* きょうは まだ: モヤに つつまれた カプセル（クリアすると ガチャボタンへ うつる） */}
+          {!cleared && tickets < MAX_DAILY_TICKETS && (
+            <span className="daily-wait">
+              <DailyCapsule fog size={stage.portrait ? 70 : 84} />
+            </span>
+          )}
         </button>
 
         {save.bossUnlocked ? (
@@ -76,9 +94,15 @@ export function HomeScreen() {
         )}
 
         <div className="home-row">
-          <button className={`btn btn-gacha${canGacha ? ' btn-ready' : ''}`} onClick={() => go('gacha')}>
+          <button className={`btn btn-gacha${canGacha ? ' btn-ready' : ''}${tickets > 0 ? ' btn-gacha-free' : ''}`} onClick={() => go('gacha')}>
+            {tickets > 0 && (
+              <span className="daily-badge">
+                <DailyCapsule shiny={save.shinyBoost} size={stage.portrait ? 48 : 54} />
+                {tickets > 1 && <b className="daily-badge-count">×{tickets}</b>}
+              </span>
+            )}
             <span className="btn-main">ガチャ</span>
-            <span className="btn-sub">{canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</span>
+            <span className="btn-sub">{tickets > 0 ? 'タダで 1かい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</span>
           </button>
           <button className={`btn btn-party${partyHint ? ' btn-ready' : ''}`} onClick={() => go('party')}>
             <span className="btn-main">なかま</span>

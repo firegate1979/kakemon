@@ -61,8 +61,15 @@ export interface GachaResult {
   light: GachaLight;
 }
 
-export function canDraw(state: Pick<GachaState, 'medals'>): boolean {
-  return state.medals >= GACHA_COST;
+export function canDraw(state: Pick<GachaState, 'medals'>, cost: number = GACHA_COST): boolean {
+  return state.medals >= cost;
+}
+
+export interface DrawOptions {
+  /** この1回の ねだん（きょうの チケットで ひく時は 0）。わたさない時は 20メダル */
+  cost?: number;
+  /** いろちがい かくてい（スタンプカード 7こめの ごほうび）。だれが出るか・レア度の確率は かえない */
+  forceShiny?: boolean;
 }
 
 export function ownedCount(collection: Collection, pool: readonly string[]): number {
@@ -142,14 +149,17 @@ function rollRarity(rng: Rng, tiers: readonly GachaRarity[], min: GachaRarity): 
  *   レア天井・スーパーレア天井と かさなった回は そちらが先（かぶり天井は 次の回に もちこし）。
  *
  * rarityOf を わたさない時は 全員 ★1（レア度の抽選は しない）。
+ * opts.cost で ねだんを かえられる（きょうの チケット = 0）。タダの回も 天井カウンターは 同じように すすむ。
  */
 export function draw(
   state: GachaState,
   pool: readonly string[],
   rng: Rng,
   rarityOf: (id: string) => GachaRarity = () => 1,
+  opts: DrawOptions = {},
 ): { state: GachaState; result: GachaResult } {
-  if (!canDraw(state)) throw new Error('not enough medals');
+  const cost = Math.max(0, opts.cost ?? GACHA_COST);
+  if (!canDraw(state, cost)) throw new Error('not enough medals');
   if (pool.length === 0) throw new Error('empty gacha pool');
 
   const has = (id: string) => (state.collection[id]?.count ?? 0) > 0;
@@ -163,7 +173,9 @@ export function draw(
   const pityRare = !pitySuper && tiers.some((t) => t >= 2) && sinceRare >= RARE_PITY - 1;
   const dupDue = state.dupStreak >= PITY_STREAK;
 
+  // 乱数は いつも 同じ順に つかう（かくていの時も 1つ すすめる）
   let shiny = rng() < SHINY_RATE;
+  if (opts.forceShiny) shiny = true;
   const tier: GachaRarity = pitySuper ? 3 : rollRarity(rng, tiers, pityRare ? 2 : 1);
   const members = inTier(tier);
 
@@ -226,7 +238,7 @@ export function draw(
 
   return {
     state: {
-      medals: state.medals - GACHA_COST,
+      medals: state.medals - cost,
       collection: { ...state.collection, [id]: entry },
       dupStreak: isNew || dupPity ? 0 : state.dupStreak + 1,
       sinceRare: rarity >= 2 ? 0 : sinceRare + 1,

@@ -1,8 +1,9 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
+import { StampCard } from '../components/daily';
 import { Backdrop, Gem, MedalCounter, MedalIcon, SkillIcon } from '../components/ui';
 import { BOSS_ID, partnerMonId } from '../data/monsters';
-import { GACHA_COST } from '../engine/gacha';
+import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
 import { DAN, MULTIPLIERS } from '../engine/types';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
@@ -21,6 +22,23 @@ export function ResultScreen() {
   const gemsRef = useRef<HTMLDivElement>(null);
 
   const earned = summary?.medals ?? 0;
+  const daily = summary?.daily;
+  // きょうの スタンプを ポンッと おすのは、メダルを 数えた あと
+  const [stamped, setStamped] = useState(false);
+  const stampRef = useRef<HTMLLIElement>(null);
+  const freshStamp = daily?.granted ?? false;
+  const stampNo = daily?.stampNo ?? 0;
+
+  useEffect(() => {
+    if (!freshStamp) return;
+    const timer = window.setTimeout(() => {
+      setStamped(true);
+      const cell = stampRef.current?.querySelectorAll('.stamp-cell')[stampNo - 1];
+      const at = stagePoint(cell, 0.5, 0.5);
+      if (at) fx()?.stars(at[0], at[1], 8, 0.6, ['#ff8f7a', '#ffd23f', '#ffffff']);
+    }, 1250);
+    return () => window.clearTimeout(timer);
+  }, [freshStamp, stampNo]);
 
   useEffect(() => {
     fx()?.confetti(80);
@@ -63,12 +81,18 @@ export function ResultScreen() {
   }
 
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
-  const canGacha = save.medals >= GACHA_COST;
+  const canGacha = canDrawNext(save);
+  const freeGacha = save.dailyTickets > 0;
   const isBoss = summary.mode === 'boss';
   const allyRow = summary.allyMedals > 0 || summary.guardsUsed > 0;
+  const stampBonus = summary.daily.medalBonus;
+  // いま おした スタンプは、おす前の カードから 見せる
+  const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
+  // 7こ そろった おしらせ（ぬしの おしらせと かさなる時は ボタンの 小さい字に まかせる）
+  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked;
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0) - (allyRow ? 44 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0) - (allyRow ? 44 : 0) - 46 - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked ? 68 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -76,7 +100,7 @@ export function ResultScreen() {
       <Backdrop variant="day" />
       <header className="home-head">
         <span />
-        <MedalCounter value={save.medals - earned + shownMedals} />
+        <MedalCounter value={save.medals - earned - (stamped ? 0 : stampBonus) + shownMedals} />
       </header>
 
       <h1 className="screen-title result-title outlined">{isBoss ? 'ぬしバトル クリア！' : 'ぼうけん クリア！'}</h1>
@@ -124,6 +148,12 @@ export function ResultScreen() {
                 </b>
               </li>
             )}
+            <li className="result-stamp" ref={stampRef}>
+              <span>きょうの スタンプ</span>
+              <b>
+                <StampCard stamps={stampsShown} fresh={stamped ? stampNo : 0} today={stamped} size={26} />
+              </b>
+            </li>
           </ul>
         </div>
         {isBoss && (
@@ -153,11 +183,20 @@ export function ResultScreen() {
 
       {summary.bossJustUnlocked && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの ゴッチが めを さました…！</p>}
 
-      <div className="result-buttons">
-        {canGacha && (
-          <button className="btn btn-gacha btn-ready btn-big" onClick={() => go('gacha')}>
-            ガチャを まわす！
+      {stampFull && <p className="result-notice result-notice-stamp">スタンプが 7こ そろった！ つぎの きょうの ガチャは いろちがい かくてい！</p>}
+
+      <div className={`result-buttons${freeGacha ? ' result-buttons-daily' : ''}`}>
+        {freeGacha ? (
+          <button className="btn btn-gacha btn-ready btn-big btn-daily-gacha" onClick={() => go('gacha')}>
+            きょうの ガチャを まわす！
+            {save.shinyBoost && <small>いろちがい かくてい！</small>}
           </button>
+        ) : (
+          canGacha && (
+            <button className="btn btn-gacha btn-ready btn-big" onClick={() => go('gacha')}>
+              ガチャを まわす！
+            </button>
+          )
         )}
         {summary.bossJustUnlocked ? (
           <button className="btn btn-primary btn-big" onClick={() => startBattle('boss')}>
