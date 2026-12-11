@@ -81,9 +81,52 @@
   gap: 14px;
 }
 
-.is-portrait .title-start {
+.is-portrait .title-actions {
   top: auto;
   bottom: 13%;
+}
+
+.is-portrait .title-has-save .title-cast {
+  top: 31%;
+  height: 31%;
+}
+
+.is-portrait .title-has-save .title-actions {
+  top: auto;
+  bottom: clamp(64px, 7.5%, 108px);
+}
+
+.is-portrait .title-has-save .title-start {
+  min-height: 96px;
+}
+
+.is-portrait .title-new-game {
+  min-width: 240px;
+  min-height: 62px;
+  font-size: 24px;
+}
+
+.is-portrait .title-confirm-dialog {
+  width: 484px;
+  max-width: calc(100% - 40px);
+  min-width: 0;
+  padding: 30px 26px 36px;
+}
+
+.is-portrait .title-confirm-message {
+  font-size: 26px;
+  margin-bottom: 26px;
+}
+
+.is-portrait .title-confirm-cancel {
+  min-height: 92px;
+  font-size: 34px;
+}
+
+.is-portrait .title-confirm-ok {
+  min-width: 220px;
+  min-height: 58px;
+  font-size: 24px;
 }
 
 /* ───────── 保護者メニュー（2つの列をタブで切りかえ） ───────── */

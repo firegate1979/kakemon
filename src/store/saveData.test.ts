@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialMastery } from '../engine/mastery';
-import { freshSave, mergeSave, type SaveData } from './saveData';
+import { freshSave, hasSaveData, mergeSave, type SaveData } from './saveData';
 
 const entry = (kizuna = 0) => ({ count: 1, kizuna, shiny: false });
 
@@ -89,5 +89,12 @@ describe('セーブデータの後方互換', () => {
         'totalMedals',
       ].sort(),
     );
+  });
+
+  it('hasSaveData は あいぼう選択済みかどうかで セーブの有無を判定する', () => {
+    expect(hasSaveData(freshSave())).toBe(false);
+    expect(hasSaveData({ ...freshSave(), reducedFx: true })).toBe(false);
+    expect(hasSaveData({ ...freshSave(), partner: 'fire', introDone: false })).toBe(true);
+    expect(hasSaveData({ ...freshSave(), partner: 'fire', introDone: true })).toBe(true);
   });
 });

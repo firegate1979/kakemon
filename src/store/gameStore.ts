@@ -45,6 +45,7 @@ interface GameStore {
 
   go: (screen: Screen) => void;
   startFromTitle: () => void;
+  startNewGame: () => void;
   choosePartner: (key: PartnerKey) => void;
   finishIntro: () => void;
   startBattle: (mode: BattleMode) => void;
@@ -78,6 +79,8 @@ export const useGame = create<GameStore>()(
         else if (!save.introDone) set({ screen: 'intro' });
         else set({ screen: 'home' });
       },
+
+      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null }),
 
       choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro' })),
 

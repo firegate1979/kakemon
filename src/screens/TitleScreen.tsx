@@ -4,6 +4,7 @@ import { PARTNER_KEYS, partnerMonId } from '../data/monsters';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { hasSaveData } from '../store/saveData';
 import { ParentMenu } from './ParentMenu';
 
 const LOGO_TAPS = 5;
@@ -12,12 +13,16 @@ const LOGO_WINDOW_MS = 3000;
 export function TitleScreen() {
   const save = useGame((s) => s.save);
   const start = useGame((s) => s.startFromTitle);
+  const startNewGame = useGame((s) => s.startNewGame);
   const [menu, setMenu] = useState(false);
+  const [confirmNew, setConfirmNew] = useState(false);
   const { portrait } = useStage();
   const taps = useRef<number[]>([]);
+  const hasSave = hasSaveData(save);
 
   // ロゴを5回タップ → 保護者用かくしメニュー
   const onLogo = () => {
+    if (confirmNew) return;
     const now = performance.now();
     taps.current = [...taps.current.filter((t) => now - t < LOGO_WINDOW_MS), now];
     if (taps.current.length >= LOGO_TAPS) {
@@ -31,7 +36,7 @@ export function TitleScreen() {
     : PARTNER_KEYS.map((k) => partnerMonId(k, 1));
 
   return (
-    <div className="screen title-screen">
+    <div className={`screen title-screen${hasSave ? ' title-has-save' : ''}`}>
       <Backdrop variant="day" />
       <div className="title-logo" onPointerDown={onLogo}>
         <svg viewBox="0 0 760 240" width={760} height={240} aria-label="かけモン">
@@ -67,14 +72,53 @@ export function TitleScreen() {
 
       <div className="title-cast">
         {cast.map((id, i) => (
-          <Mon key={id} id={id} size={cast.length === 1 ? 230 : portrait ? 152 : 170} bob style={{ animationDelay: `${i * 0.3}s` }} />
+          <Mon
+            key={id}
+            id={id}
+            size={cast.length === 1 ? (portrait ? 220 : 200) : portrait ? 152 : 170}
+            bob
+            style={{ animationDelay: `${i * 0.3}s` }}
+          />
         ))}
       </div>
 
-      <button className="btn btn-primary btn-big title-start" onClick={start}>
-        {save.partner ? 'つづきから' : 'はじめる'}
-      </button>
+      <div className="title-actions">
+        <button className="btn btn-primary btn-big title-start" onClick={start}>
+          {hasSave ? 'つづきから' : 'はじめる'}
+        </button>
+        {hasSave && (
+          <button className="btn btn-small title-new-game" onClick={() => setConfirmNew(true)}>
+            はじめから
+          </button>
+        )}
+      </div>
       <p className="title-note">おとは でないよ</p>
+
+      {confirmNew && hasSave && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="title-confirm-title">
+          <div className="dialog title-confirm-dialog">
+            <p id="title-confirm-title" className="dialog-title title-confirm-message">
+              きろくが ぜんぶ きえるよ。
+              <br />
+              ほんとうに はじめから あそぶ？
+            </p>
+            <div className="dialog-buttons title-confirm-buttons">
+              <button className="btn btn-primary btn-big title-confirm-cancel" onClick={() => setConfirmNew(false)}>
+                やめる
+              </button>
+              <button
+                className="btn btn-small title-confirm-ok"
+                onClick={() => {
+                  setConfirmNew(false);
+                  startNewGame();
+                }}
+              >
+                はじめから
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {menu && <ParentMenu onClose={() => setMenu(false)} />}
     </div>

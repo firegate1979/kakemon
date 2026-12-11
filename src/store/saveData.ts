@@ -66,6 +66,11 @@ export function freshSave(): SaveData {
   };
 }
 
+/** セーブデータがあるか（あいぼうを えらび済みか）を 返す。 */
+export function hasSaveData(save: SaveData): boolean {
+  return save.partner !== null;
+}
+
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /**
