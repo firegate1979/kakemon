@@ -1,6 +1,6 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
-import { Backdrop, Gem, MedalCounter, MedalIcon } from '../components/ui';
+import { Backdrop, Gem, MedalCounter, MedalIcon, SkillIcon } from '../components/ui';
 import { BOSS_ID, partnerMonId } from '../data/monsters';
 import { GACHA_COST } from '../engine/gacha';
 import { DAN, MULTIPLIERS } from '../engine/types';
@@ -65,9 +65,10 @@ export function ResultScreen() {
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const canGacha = save.medals >= GACHA_COST;
   const isBoss = summary.mode === 'boss';
+  const allyRow = summary.allyMedals > 0 || summary.guardsUsed > 0;
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0) - (allyRow ? 44 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -81,8 +82,13 @@ export function ResultScreen() {
       <h1 className="screen-title result-title outlined">{isBoss ? 'ぬしバトル クリア！' : 'ぼうけん クリア！'}</h1>
 
       <div className="result-main">
-        <div className="result-mon">
+        <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>
           <Mon id={partnerId} size={portrait ? monSize : 230} bob />
+          {summary.party.map((id, i) => (
+            <span key={id} className={`home-ally home-ally-${i}`}>
+              <Mon id={id} size={Math.round((portrait ? monSize : 230) * 0.36)} shiny={!!save.collection[id]?.shiny} aura bob style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
+            </span>
+          ))}
         </div>
         <div className="result-card">
           <div className="result-medals">
@@ -100,6 +106,24 @@ export function ResultScreen() {
               <span>さいだい コンボ</span>
               <b>{summary.maxCombo}</b>
             </li>
+            {(summary.allyMedals > 0 || summary.guardsUsed > 0) && (
+              <li className="result-ally">
+                <span>なかまの おてがら</span>
+                <b>
+                  {summary.allyMedals > 0 && (
+                    <span className="result-ally-item">
+                      <SkillIcon kind="medal" size={26} />+{summary.allyMedals}
+                    </span>
+                  )}
+                  {summary.guardsUsed > 0 && (
+                    <span className="result-ally-item">
+                      <SkillIcon kind="guard" size={26} />
+                      {summary.guardsUsed}かい
+                    </span>
+                  )}
+                </b>
+              </li>
+            )}
           </ul>
         </div>
         {isBoss && (

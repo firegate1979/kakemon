@@ -1,4 +1,4 @@
-import { GEM_COLORS, TYPE_COLOR, type MonType } from '../data/monsters';
+import { GEM_COLORS, RARITY_LABEL, SKILL_NAME, skillShort, skillText, TYPE_COLOR, type MonType, type Rarity, type Skill, type SkillKind } from '../data/monsters';
 import type { Mastery } from '../engine/types';
 import { useStage } from '../layout/StageContext';
 
@@ -53,14 +53,31 @@ export function Gem({ index, level, size = 44, pulse = false }: { index: number;
   );
 }
 
-export function Stars({ count, max = 5, size = 26 }: { count: number; max?: number; size?: number }) {
+const STAR_PATH = 'M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z';
+
+/** レア度の ★（1〜3）。★3 は にじ色に光る。 */
+export function RarityStars({ rarity, size = 22, lit = rarity, label = false }: { rarity: Rarity; size?: number; lit?: number; label?: boolean }) {
   return (
-    <span className="stars" aria-label={`キズナ ${count}`}>
+    <span className={`rarity rarity-${rarity}`} aria-label={`★${rarity} ${RARITY_LABEL[rarity]}`}>
+      {Array.from({ length: rarity }, (_, i) => (
+        <svg key={i} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={i < lit ? 'rarity-star rarity-star-on' : 'rarity-star'}>
+          <path d={STAR_PATH} strokeWidth={2.2} strokeLinejoin="round" />
+        </svg>
+      ))}
+      {label && <span className="rarity-label">{RARITY_LABEL[rarity]}</span>}
+    </span>
+  );
+}
+
+/** キズナ（かぶり）の ハート。レア度の★と まぎれないように ハートにする。 */
+export function Hearts({ count, max = 5, size = 24 }: { count: number; max?: number; size?: number }) {
+  return (
+    <span className="hearts" aria-label={`キズナ ${count}`}>
       {Array.from({ length: max }, (_, i) => (
         <svg key={i} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
           <path
-            d="M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z"
-            fill={i < count ? '#ffd23f' : 'rgba(255,255,255,0.35)'}
+            d="M12 21 C4 15 2 11 2 7.500 A5 5 0 0 1 12 6 A5 5 0 0 1 22 7.500 C22 11 20 15 12 21 Z"
+            fill={i < count ? '#ff6f91' : 'rgba(255,255,255,0.35)'}
             stroke="#241445"
             strokeWidth={2}
             strokeLinejoin="round"
@@ -68,6 +85,59 @@ export function Stars({ count, max = 5, size = 26 }: { count: number; max?: numb
         </svg>
       ))}
     </span>
+  );
+}
+
+export function ShieldIcon({ size = 28 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="skill-icon">
+      <path d="M12 2 L21 5 V11.500 C21 17 17 20.500 12 22.500 C7 20.500 3 17 3 11.500 V5 Z" fill="#6ac6ff" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
+      <path d="M12 5 L18 7 V11.500 C18 15 15.500 17.500 12 19 Z" fill="#fff" opacity={0.45} />
+    </svg>
+  );
+}
+
+function FeverIcon({ size = 28 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="skill-icon">
+      <path d={STAR_PATH} fill="#ff8a3c" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
+      <path d="M12 7 L13.500 10.500 L17 11 L14.300 13.300 L15 17 L12 15 Z" fill="#fff7ae" />
+    </svg>
+  );
+}
+
+export function SkillIcon({ kind, size = 28 }: { kind: SkillKind; size?: number }) {
+  if (kind === 'medal') return <MedalIcon size={size} />;
+  if (kind === 'guard') return <ShieldIcon size={size} />;
+  return <FeverIcon size={size} />;
+}
+
+/** とくいわざの ふだ（アイコン＋「+2」）。full で わざの名前も出す。 */
+export function SkillChips({ skills, size = 26, full = false }: { skills: Skill[]; size?: number; full?: boolean }) {
+  return (
+    <span className="skill-chips">
+      {skills.map((sk) => (
+        <span key={sk.kind} className={`skill-chip skill-chip-${sk.kind}`}>
+          <SkillIcon kind={sk.kind} size={size} />
+          {full && <span className="skill-chip-name">{SKILL_NAME[sk.kind]}</span>}
+          <b>{skillShort(sk)}</b>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** とくいわざの せつめい（1ぎょうずつ）。 */
+export function SkillList({ skills, size = 26 }: { skills: Skill[]; size?: number }) {
+  return (
+    <ul className="skill-list">
+      {skills.map((sk) => (
+        <li key={sk.kind}>
+          <SkillIcon kind={sk.kind} size={size} />
+          <span>{skillText(sk)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

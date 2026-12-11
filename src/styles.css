@@ -1277,17 +1277,25 @@ ul {
 
 .home-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
 }
 
 .home-row .btn {
   height: 110px;
-  padding: 8px 6px;
+  padding: 8px 2px;
 }
 
 .home-row .btn-main {
-  font-size: 30px;
+  font-size: 28px;
+}
+
+.home-row .btn-sub {
+  font-size: 15px;
+}
+
+.btn-party {
+  background: linear-gradient(#ffe9c7, #ffb86b);
 }
 
 .btn-gacha {
@@ -2071,7 +2079,7 @@ ul {
   position: absolute;
   left: 0;
   right: 0;
-  top: 96px;
+  top: 84px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2107,26 +2115,26 @@ ul {
 }
 
 .gacha-name {
-  margin-top: 4px;
-  font-size: 50px;
+  margin-top: 2px;
+  font-size: 46px;
 }
 
 .gacha-message {
-  margin-top: 6px;
-  font-size: 28px;
+  margin-top: 2px;
+  font-size: 26px;
   color: #fff;
 }
 
 .gacha-kizuna {
-  margin-top: 8px;
-  padding: 4px 20px;
+  margin-top: 6px;
+  padding: 2px 20px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
   font-size: 24px;
   color: #fff;
 }
 
-.kizuna-up .stars {
+.kizuna-up .hearts {
   animation: pop-in 0.5s 0.4s cubic-bezier(0.2, 1.8, 0.4, 1) both;
 }
 
@@ -2145,7 +2153,7 @@ ul {
 }
 
 .stamp-new {
-  left: 250px;
+  left: 262px;
   background: #ff5d6e;
   color: #fff;
   --rot: -12deg;
@@ -2184,6 +2192,7 @@ ul {
 .gacha-buttons .btn-big {
   padding: 10px 30px;
   font-size: 30px;
+  white-space: nowrap;
 }
 
 /* ───────── しんか ───────── */
@@ -2310,14 +2319,14 @@ ul {
   top: 100px;
   width: 606px;
   display: grid;
-  grid-template-columns: repeat(4, 141px);
+  grid-template-columns: repeat(5, 110px);
   gap: 14px;
 }
 
 .zukan-cell {
   position: relative;
-  height: 182px;
-  padding: 20px 4px 6px;
+  height: 166px;
+  padding: 22px 2px 4px;
   border: 5px solid var(--ink);
   border-radius: 26px;
   background: linear-gradient(#ffffff, #e6f4ff);
@@ -2348,19 +2357,36 @@ ul {
 }
 
 .zukan-cell-name {
-  font-size: 19px;
+  font-size: 17px;
   white-space: nowrap;
+}
+
+.zukan-cell-stars {
+  line-height: 0;
+}
+
+.zukan-cell-r2 {
+  background: linear-gradient(#fffdf0, #ffeeb0);
+}
+
+.zukan-cell-r3 {
+  background: linear-gradient(135deg, #ffe3ef, #fff6c9 40%, #dff6ff 70%, #eadcff);
+}
+
+.zukan-cell-unknown.zukan-cell-r2,
+.zukan-cell-unknown.zukan-cell-r3 {
+  background: linear-gradient(#efecf6, #d6d0e4);
 }
 
 .zukan-kira {
   position: absolute;
-  right: 8px;
+  right: 6px;
   top: 6px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 3px solid var(--ink);
   border-radius: 999px;
   background: var(--sun);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .zukan-detail {
@@ -2389,8 +2415,9 @@ ul {
 }
 
 .zukan-art {
-  width: 270px;
-  height: 262px;
+  flex: none;
+  width: 250px;
+  height: 214px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2399,12 +2426,22 @@ ul {
 }
 
 .zukan-name {
-  font-size: 36px;
+  font-size: 34px;
+}
+
+.zukan-label-r2 {
+  background: linear-gradient(#fff3a3, #ffd23f);
+  color: var(--ink);
+}
+
+.zukan-label-r3 {
+  background: linear-gradient(90deg, #ffb3d1, #ffe98a, #b8f0a8, #a8e0ff, #d9c2ff);
+  color: var(--ink);
 }
 
 .zukan-desc {
-  font-size: 20px;
-  line-height: 1.5;
+  font-size: 18px;
+  line-height: 1.45;
   text-align: center;
   font-weight: 700;
 }
@@ -2413,7 +2450,8 @@ ul {
   font-size: 20px;
 }
 
-.zukan-kizuna .stars path[fill^='rgba'] {
+.zukan-kizuna .hearts path[fill^='rgba'],
+.party-detail-kizuna .hearts path[fill^='rgba'] {
   fill: #ddd6ea;
 }
 
@@ -2440,6 +2478,11 @@ ul {
 }
 
 .reduced-fx .evolve-rays,
+.reduced-fx .gacha-lines,
+.reduced-fx .mon-aura-ring,
+.reduced-fx .mon-aura-ring::before,
+.reduced-fx .gacha-rank-3,
+.reduced-fx .rarity-3 .rarity-star-on,
 .reduced-fx .bd-clouds,
 .reduced-fx .btn-ready,
 .reduced-fx .stone-next,
@@ -2455,6 +2498,8 @@ ul {
 
 @media (prefers-reduced-motion: reduce) {
   .evolve-rays,
+  .gacha-lines,
+  .mon-aura-ring,
   .bd-clouds,
   .is-fever .fever-bg {
     animation: none;

@@ -1,41 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { WILD_IDS, type PartnerKey } from '../data/monsters';
+import { rarityOf, WILD_IDS, type PartnerKey } from '../data/monsters';
 import type { BattleMode, BattleState } from '../engine/battle';
-import { draw, type Collection, type GachaResult } from '../engine/gacha';
-import { allMastered, applyResults, initialMastery } from '../engine/mastery';
+import { draw, type GachaResult } from '../engine/gacha';
+import { allMastered, applyResults } from '../engine/mastery';
+import { joinParty, leaveParty, normalizeParty, recommendParty, swapIn, type Party } from '../engine/party';
 import type { MasteryMap } from '../engine/types';
+import { freshSave, mergeSave, type PlayRecord, type SaveData } from './saveData';
 
-export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan';
+export { freshSave, type PlayRecord, type SaveData };
 
-/** 保護者用のプレイ記録（1セッション1行）。 */
-export interface PlayRecord {
-  at: number;
-  mode: BattleMode;
-  total: number;
-  firstTry: number;
-  medals: number;
-  maxCombo: number;
-  seconds: number;
-}
-
-/** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
-export interface SaveData {
-  partner: PartnerKey | null;
-  partnerStage: 1 | 2;
-  introDone: boolean;
-  mastery: MasteryMap;
-  sessionCount: number;
-  medals: number;
-  totalMedals: number;
-  collection: Collection;
-  dupStreak: number;
-  gachaCount: number;
-  bossUnlocked: boolean;
-  bossDefeated: boolean;
-  reducedFx: boolean;
-  log: PlayRecord[];
-}
+export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party';
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
@@ -48,25 +23,12 @@ export interface SessionSummary {
   after: MasteryMap;
   bossJustUnlocked: boolean;
   bossFirstDefeat: boolean;
-}
-
-export function freshSave(): SaveData {
-  return {
-    partner: null,
-    partnerStage: 1,
-    introDone: false,
-    mastery: initialMastery(),
-    sessionCount: 0,
-    medals: 0,
-    totalMedals: 0,
-    collection: {},
-    dupStreak: 0,
-    gachaCount: 0,
-    bossUnlocked: false,
-    bossDefeated: false,
-    reducedFx: false,
-    log: [],
-  };
+  /** いっしょに たたかった なかま */
+  party: Party;
+  /** なかまが あつめた おまけメダル（medals に ふくまれる） */
+  allyMedals: number;
+  /** なかまが コンボを まもった回数 */
+  guardsUsed: number;
 }
 
 const LOG_LIMIT = 60;
@@ -77,6 +39,8 @@ interface GameStore {
   /** バトル画面を作り直すためのキー */
   battleKey: number;
   summary: SessionSummary | null;
+  /** ガチャの「いっしょに いく！」で、こうたい相手を えらんでいる子（保存しない） */
+  pendingJoin: string | null;
   save: SaveData;
 
   go: (screen: Screen) => void;
@@ -86,6 +50,12 @@ interface GameStore {
   startBattle: (mode: BattleMode) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
   drawGacha: () => GachaResult | null;
+  /** なかまに くわえる。あきが なければ false（こうたい相手を えらんでもらう） */
+  joinParty: (id: string) => boolean;
+  swapParty: (slot: number, id: string) => void;
+  leaveParty: (id: string) => void;
+  autoParty: () => void;
+  setPendingJoin: (id: string | null) => void;
   setReducedFx: (on: boolean) => void;
   resetAll: () => void;
 }
@@ -97,6 +67,7 @@ export const useGame = create<GameStore>()(
       battleMode: 'adventure',
       battleKey: 0,
       summary: null,
+      pendingJoin: null,
       save: freshSave(),
 
       go: (screen) => set({ screen }),
@@ -140,6 +111,9 @@ export const useGame = create<GameStore>()(
           after,
           bossJustUnlocked: !save.bossUnlocked && unlockedNow,
           bossFirstDefeat,
+          party: save.party,
+          allyMedals: battle.allyMedals,
+          guardsUsed: battle.guardsUsed,
         };
         set({
           summary,
@@ -162,9 +136,16 @@ export const useGame = create<GameStore>()(
         const { save } = get();
         try {
           const { state, result } = draw(
-            { medals: save.medals, collection: save.collection, dupStreak: save.dupStreak },
+            {
+              medals: save.medals,
+              collection: save.collection,
+              dupStreak: save.dupStreak,
+              sinceRare: save.sinceRare,
+              sinceSuper: save.sinceSuper,
+            },
             WILD_IDS,
             Math.random,
+            rarityOf,
           );
           set({ save: { ...save, ...state, gachaCount: save.gachaCount + 1 } });
           return result;
@@ -173,9 +154,30 @@ export const useGame = create<GameStore>()(
         }
       },
 
+      joinParty: (id) => {
+        const { save } = get();
+        if ((save.collection[id]?.count ?? 0) === 0) return false;
+        const party = joinParty(save.party, id);
+        if (!party.includes(id)) return false;
+        set({ save: { ...save, party } });
+        return true;
+      },
+
+      swapParty: (slot, id) =>
+        set((s) => ({
+          pendingJoin: null,
+          save: { ...s.save, party: normalizeParty(swapIn(s.save.party, slot, id), s.save.collection, WILD_IDS) },
+        })),
+
+      leaveParty: (id) => set((s) => ({ save: { ...s.save, party: leaveParty(s.save.party, id) } })),
+
+      autoParty: () => set((s) => ({ pendingJoin: null, save: { ...s.save, party: recommendParty(s.save.collection, WILD_IDS) } })),
+
+      setPendingJoin: (id) => set({ pendingJoin: id }),
+
       setReducedFx: (on) => set((s) => ({ save: { ...s.save, reducedFx: on } })),
 
-      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null }),
+      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null }),
     }),
     {
       name: 'kakemon-phase0-save',
@@ -183,7 +185,7 @@ export const useGame = create<GameStore>()(
       partialize: (s) => ({ save: s.save }),
       merge: (persisted, current) => {
         const saved = (persisted as { save?: Partial<SaveData> } | undefined)?.save;
-        return { ...current, save: { ...current.save, ...saved, mastery: { ...current.save.mastery, ...saved?.mastery } } };
+        return { ...current, save: mergeSave(saved) };
       },
     },
   ),

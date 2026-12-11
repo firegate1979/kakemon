@@ -1,0 +1,1313 @@
+/* かけモン Phase 0.5 — なかま（パーティ）・レア度★・とくいわざ・豪華ガチャ演出。
+   よこむき（1024×768）が きほん。たてむきの上書きは 各ブロックの下の .is-portrait。
+   音は一切使わない。光の点滅は 1回ずつ・やわらかく（えんしゅつ ひかえめ では さらに弱く）。 */
+
+/* ───────── レア度の★・キズナのハート・とくいわざ ───────── */
+
+.rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  vertical-align: middle;
+  line-height: 0;
+}
+
+.rarity-star {
+  display: block;
+  overflow: visible;
+}
+
+.rarity-star path {
+  fill: rgba(255, 255, 255, 0.28);
+  stroke: var(--ink);
+}
+
+.rarity-1 .rarity-star-on path {
+  fill: #b9d3ff;
+}
+
+.rarity-2 .rarity-star-on path {
+  fill: #ffd23f;
+}
+
+.rarity-3 .rarity-star-on:nth-child(1) path {
+  fill: #ff8fc0;
+}
+
+.rarity-3 .rarity-star-on:nth-child(2) path {
+  fill: #ffd23f;
+}
+
+.rarity-3 .rarity-star-on:nth-child(3) path {
+  fill: #6fd3ff;
+}
+
+.rarity-3 .rarity-star-on {
+  animation: star-twinkle 1.8s ease-in-out infinite;
+}
+
+.rarity-3 .rarity-star-on:nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.rarity-3 .rarity-star-on:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+@keyframes star-twinkle {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16) rotate(6deg);
+  }
+}
+
+.rarity-label {
+  margin-left: 6px;
+  font-size: 0.9em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hearts {
+  display: inline-flex;
+  gap: 1px;
+  vertical-align: middle;
+}
+
+.skill-icon {
+  display: block;
+  flex: none;
+}
+
+.skill-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 10px 1px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.skill-chip b {
+  font-size: 1.15em;
+  color: #d9480f;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-chip-guard b {
+  color: #1c6fd0;
+}
+
+.skill-chip-name {
+  font-size: 0.92em;
+}
+
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.skill-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 6px;
+  border-radius: 14px;
+  background: #fff3b0;
+  font-size: 17px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* ───────── ★3 スーパーレアの にじのオーラ ───────── */
+
+.mon-aura {
+  isolation: isolate;
+}
+
+.mon-aura-ring {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: -3%;
+  height: 26%;
+  border-radius: 50%;
+  background: conic-gradient(#ff8fb4, #ffe066, #9be08a, #8fd8ff, #c9a7ff, #ff8fb4);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 34%, #000 52%, transparent 72%);
+  mask-image: radial-gradient(ellipse at center, transparent 34%, #000 52%, transparent 72%);
+  opacity: 0.9;
+  z-index: -1;
+  pointer-events: none;
+  animation: aura-pulse 1.7s ease-in-out infinite;
+}
+
+.mon-aura-ring::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 40%;
+  height: 330%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.55), rgba(255, 240, 170, 0.28) 45%, rgba(255, 255, 255, 0));
+  animation: aura-rise 1.7s ease-in-out infinite;
+}
+
+@keyframes aura-pulse {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes aura-rise {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* ───────── ホーム: あいぼうの 足もとの なかま ───────── */
+
+.home-team {
+  position: relative;
+  flex: none;
+}
+
+.home-ally {
+  position: absolute;
+  bottom: -5%;
+  line-height: 0;
+  z-index: 2;
+}
+
+.home-ally-0 {
+  left: -9%;
+}
+
+.home-ally-1 {
+  right: -9%;
+}
+
+/* ───────── バトル: なかま2体・ふきだし・コンボまもり ───────── */
+
+.battle-ally {
+  position: absolute;
+  z-index: 3;
+  transform-origin: 50% 100%;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.ally-in {
+  animation: ally-in 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes ally-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.5);
+  }
+}
+
+.fighter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.guard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 12px 2px 6px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #e9fbff;
+  font-size: 22px;
+  line-height: 1.1;
+  box-shadow: 0 4px 0 var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.guard-chip-used {
+  animation: guard-pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+.guard-chip-empty {
+  background: #e7e3f0;
+  color: #7b7196;
+}
+
+.guard-chip-empty .skill-icon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+@keyframes guard-pop {
+  0% {
+    transform: scale(1.9);
+    filter: brightness(1.6);
+  }
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+.ally-callout {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 5px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 20px 20px 20px 6px;
+  background: #fff;
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 22px;
+  line-height: 1.25;
+  word-break: keep-all;
+  pointer-events: none;
+  transform-origin: 12% 100%;
+}
+
+.ally-callout-cheer {
+  animation: callout-in 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+
+.ally-callout-skill {
+  background: #fff7ae;
+  animation: callout-skill 1.5s ease-out both;
+}
+
+/* ★3 の とくいわざ: にじ色の カットイン */
+.ally-callout-super {
+  padding: 4px 20px 6px;
+  border-width: 5px;
+  background: linear-gradient(90deg, #ffd0e4, #fff3a8, #c9f5bb, #bfe9ff, #e2d0ff);
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 5px rgba(255, 255, 255, 0.85);
+  font-size: 28px;
+  font-weight: 900;
+  animation: callout-super 1.7s ease-out both;
+}
+
+.ally-callout-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.62em;
+  line-height: 1.1;
+}
+
+@keyframes callout-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes callout-skill {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  22%,
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes callout-super {
+  0% {
+    opacity: 0;
+    transform: translateX(-120px) skewX(-14deg) scale(0.8);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(10px) skewX(-4deg) scale(1.1);
+  }
+  20%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+}
+
+.fever-burst small {
+  white-space: nowrap;
+}
+
+.is-portrait .guard-chip {
+  padding: 1px 9px 1px 4px;
+  border-width: 3px;
+  font-size: 18px;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.is-portrait .fighter-row {
+  gap: 5px;
+}
+
+.is-portrait .ally-callout {
+  padding: 4px 12px;
+  border-width: 3px;
+  font-size: 18px;
+}
+
+.is-portrait .ally-callout-super {
+  padding: 3px 14px 4px;
+  font-size: 21px;
+}
+
+/* ───────── リザルト: なかまの おてがら ───────── */
+
+.result-team {
+  position: relative;
+}
+
+.result-ally b {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 28px;
+}
+
+.result-ally-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.result-list:has(.result-ally) li {
+  padding: 3px 4px;
+}
+
+.result-card:has(.result-ally) .result-plus {
+  font-size: 72px;
+}
+
+.is-portrait .result-ally b {
+  font-size: 25px;
+}
+
+/* ───────── なかま画面 ───────── */
+
+.party-home {
+  min-width: 130px;
+}
+
+.party-team {
+  position: absolute;
+  left: 36px;
+  top: 92px;
+  width: 606px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.party-slot {
+  position: relative;
+  height: 226px;
+  padding: 30px 4px 8px;
+  border: 5px solid var(--ink);
+  border-radius: 28px;
+  background: linear-gradient(#ffffff, #e6f4ff);
+  box-shadow: 0 7px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.15s;
+}
+
+.party-slot-partner {
+  background: linear-gradient(#fffbe0, #ffe98a);
+}
+
+.party-slot-label {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  padding: 1px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.party-slot-name {
+  font-size: 21px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.party-slot .skill-chips {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.party-slot .skill-chip {
+  padding: 0 7px 0 3px;
+  border-width: 2px;
+  font-size: 15px;
+}
+
+.party-slot-empty {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: none;
+}
+
+.party-slot-plus {
+  margin: auto;
+  font-size: 84px;
+  line-height: 1;
+  opacity: 0.3;
+}
+
+.party-slot-on {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 0 var(--ink), 0 0 0 6px rgba(255, 255, 255, 0.8);
+}
+
+.is-swapping button.party-slot {
+  animation: swap-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes swap-pulse {
+  50% {
+    transform: translateY(-7px);
+    filter: brightness(1.08);
+  }
+}
+
+.party-slot-swap {
+  position: absolute;
+  left: 50%;
+  bottom: -16px;
+  transform: translateX(-50%);
+  padding: 1px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 19px;
+  white-space: nowrap;
+  box-shadow: 0 4px 0 var(--ink);
+  z-index: 2;
+}
+
+.party-perks {
+  position: absolute;
+  left: 36px;
+  top: 340px;
+  width: 606px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(36, 20, 69, 0.8);
+  color: #fff;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  white-space: nowrap;
+}
+
+.party-perk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.party-perk b {
+  color: var(--sun);
+  font-size: 24px;
+}
+
+.party-ask {
+  color: #ffe066;
+  font-size: 26px;
+}
+
+.party-roster {
+  position: absolute;
+  left: 36px;
+  top: 398px;
+  width: 606px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+
+.party-card {
+  position: relative;
+  height: 112px;
+  padding: 4px 0 4px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: linear-gradient(#ffffff, #e6f4ff);
+  box-shadow: 0 5px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.15s;
+}
+
+.party-card-r2 {
+  background: linear-gradient(#fffdf0, #ffeeb0);
+}
+
+.party-card-r3 {
+  background: linear-gradient(135deg, #ffe3ef, #fff6c9 40%, #dff6ff 70%, #eadcff);
+}
+
+.party-card-unknown,
+.party-card-unknown:disabled {
+  background: linear-gradient(#efecf6, #d6d0e4);
+  filter: none;
+  cursor: default;
+}
+
+.party-card-on {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 0 var(--ink), 0 0 0 5px rgba(255, 255, 255, 0.85);
+}
+
+.party-card-in {
+  position: absolute;
+  right: -6px;
+  top: -9px;
+  padding: 0 8px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.party-detail {
+  position: absolute;
+  left: 664px;
+  top: 92px;
+  width: 324px;
+  height: 536px;
+  padding: 14px 16px 16px;
+  border: 6px solid var(--ink);
+  border-radius: 34px;
+  background: var(--paper);
+  box-shadow: 0 10px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.party-detail-art {
+  flex: none;
+  width: 250px;
+  height: 188px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 28px;
+  background: radial-gradient(circle, #fff 30%, #dff1ff 100%);
+}
+
+.party-detail-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.party-detail-rank {
+  font-size: 19px;
+}
+
+.party-detail-name {
+  font-size: 32px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.party-detail-kizuna {
+  font-size: 18px;
+}
+
+.party-action {
+  margin-top: auto;
+  width: 100%;
+  min-height: 70px;
+  font-size: 27px;
+  white-space: nowrap;
+}
+
+.party-empty {
+  margin: auto;
+  font-size: 24px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.party-buttons {
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  bottom: 30px;
+  display: flex;
+  gap: 22px;
+}
+
+.party-buttons .btn-big {
+  padding: 10px 30px;
+  font-size: 32px;
+  white-space: nowrap;
+}
+
+.party-buttons > :first-child {
+  width: 606px;
+}
+
+.party-start {
+  flex: 1;
+}
+
+.is-portrait .party-screen .home-title {
+  font-size: 34px;
+}
+
+.is-portrait .party-team {
+  left: 20px;
+  top: 84px;
+  width: 500px;
+  gap: 10px;
+}
+
+.is-portrait .party-slot {
+  height: 188px;
+  padding: 26px 2px 6px;
+  border-width: 4px;
+  border-radius: 24px;
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.is-portrait .party-slot-empty {
+  box-shadow: none;
+}
+
+.is-portrait .party-slot-on {
+  box-shadow: 0 10px 0 var(--ink), 0 0 0 5px rgba(255, 255, 255, 0.8);
+}
+
+.is-portrait .party-slot-label {
+  top: 5px;
+  font-size: 13px;
+}
+
+.is-portrait .party-slot-name {
+  font-size: 18px;
+}
+
+.is-portrait .party-slot .skill-chip {
+  padding: 0 7px 0 3px;
+  border-width: 2px;
+  font-size: 14px;
+}
+
+.is-portrait .party-slot .skill-chips {
+  gap: 3px;
+}
+
+.is-portrait .party-slot-swap {
+  font-size: 17px;
+}
+
+.is-portrait .party-perks {
+  left: 20px;
+  top: 292px;
+  width: 500px;
+  height: 40px;
+  gap: 10px;
+  font-size: 16px;
+}
+
+.is-portrait .party-perk b {
+  font-size: 19px;
+}
+
+.is-portrait .party-ask {
+  font-size: 22px;
+}
+
+.is-portrait .party-roster {
+  left: 20px;
+  top: 344px;
+  width: 500px;
+  gap: 8px;
+}
+
+.is-portrait .party-card {
+  height: 88px;
+  border-radius: 18px;
+}
+
+.is-portrait .party-card-in {
+  font-size: 11px;
+}
+
+.is-portrait .party-detail {
+  left: 20px;
+  top: 548px;
+  bottom: 124px;
+  width: 500px;
+  height: auto;
+  padding: 10px 14px 12px;
+  border-radius: 30px;
+  display: grid;
+  grid-template-columns: 136px 1fr;
+  grid-template-rows: 1fr auto;
+  column-gap: 14px;
+  row-gap: 8px;
+  align-items: center;
+}
+
+.is-portrait .party-detail-art {
+  width: 136px;
+  height: 136px;
+  border-radius: 24px;
+}
+
+.is-portrait .party-detail-info {
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.is-portrait .party-detail-rank {
+  font-size: 16px;
+}
+
+.is-portrait .party-detail-name {
+  font-size: 27px;
+}
+
+.is-portrait .party-detail-kizuna {
+  font-size: 16px;
+}
+
+.is-portrait .party-detail .skill-list li {
+  padding: 2px 10px 2px 5px;
+  font-size: 16px;
+}
+
+.is-portrait .party-action {
+  grid-column: 1 / 3;
+  min-height: 62px;
+  font-size: 25px;
+}
+
+.is-portrait .party-empty {
+  grid-column: 1 / 3;
+  font-size: 22px;
+}
+
+.is-portrait .party-buttons {
+  left: 20px;
+  right: 20px;
+  bottom: 28px;
+  gap: 12px;
+}
+
+.is-portrait .party-buttons .btn-big {
+  flex: 1;
+  width: auto;
+  min-height: 78px;
+  padding: 6px 8px;
+  font-size: 27px;
+}
+
+.is-portrait .party-buttons .btn-big small {
+  font-size: 14px;
+}
+
+/* ───────── ずかん: とくいわざ ───────── */
+
+.zukan-skill {
+  line-height: 1.2;
+}
+
+.zukan-detail .skill-list li {
+  font-size: 16px;
+}
+
+/* ───────── 豪華ガチャ演出（無音）───────── */
+
+.gacha-shake {
+  position: absolute;
+  inset: 0;
+}
+
+/* やわらかい光（全画面を まっ白にはしない。JS が 0〜0.42 の間で 1回ずつ動かす） */
+.gacha-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 46%, #fff 0%, rgba(255, 255, 255, 0.7) 40%, rgba(255, 255, 255, 0.25) 100%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* 集中線 */
+.gacha-lines {
+  position: absolute;
+  left: -88px;
+  top: -250px;
+  width: 1200px;
+  height: 1200px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.9) 0deg 1.6deg, rgba(255, 255, 255, 0) 1.6deg 7.5deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 22%, #000 40%, #000 52%, transparent 70%);
+  mask-image: radial-gradient(circle, transparent 0 22%, #000 40%, #000 52%, transparent 70%);
+  animation: lines-spin 26s linear infinite;
+}
+
+.gacha-lines-gold {
+  background: repeating-conic-gradient(from 0deg, rgba(255, 224, 102, 0.95) 0deg 1.8deg, rgba(255, 224, 102, 0) 1.8deg 7.5deg);
+}
+
+.gacha-lines-rainbow {
+  background: repeating-conic-gradient(
+    from 0deg,
+    #ff9cc4 0deg 1.9deg,
+    transparent 1.9deg 7.5deg,
+    #ffe066 7.5deg 9.4deg,
+    transparent 9.4deg 15deg,
+    #a4ec92 15deg 16.9deg,
+    transparent 16.9deg 22.5deg,
+    #9bdcff 22.5deg 24.4deg,
+    transparent 24.4deg 30deg,
+    #d3b8ff 30deg 31.9deg,
+    transparent 31.9deg 37.5deg,
+    #ffffff 37.5deg 39.4deg,
+    transparent 39.4deg 45deg
+  );
+}
+
+@keyframes lines-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* カプセルは 白 → 青 → 金 → 虹 と 昇格する */
+.gacha-capsule-blue {
+  filter: drop-shadow(0 0 10px rgba(106, 198, 255, 0.9));
+}
+
+.gacha-capsule-gold {
+  filter: drop-shadow(0 0 14px rgba(255, 224, 102, 0.95));
+}
+
+.gacha-capsule-rainbow {
+  filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.95));
+}
+
+/* 擬音（ガチャッ！ / ゴゴゴ… / ピカッ！ / ドッカーン！） */
+.gacha-sfx {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.gacha-sfx span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  font-size: 62px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow: var(--outline-5), 0 9px 0 rgba(36, 20, 69, 0.45);
+  transform: translate(-50%, -50%) rotate(var(--rot, -8deg));
+  animation: sfx-pop 0.85s ease-out both;
+}
+
+.gacha-sfx-flash span {
+  color: #fff7ae;
+  font-size: 68px;
+}
+
+.gacha-sfx-boom span {
+  color: var(--sun);
+  font-size: 104px;
+  animation: sfx-boom 0.9s ease-out both;
+}
+
+.gacha-sfx-rumble span {
+  color: #d9c8ff;
+  font-size: 58px;
+  letter-spacing: 0.06em;
+  animation: sfx-rumble 0.16s linear infinite;
+}
+
+@keyframes sfx-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--rot, -8deg)) scale(0.2);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--rot, -8deg)) scale(1.25);
+  }
+  28%,
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--rot, -8deg)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%) rotate(var(--rot, -8deg)) scale(1.05);
+  }
+}
+
+@keyframes sfx-boom {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--rot, -5deg)) scale(0.2);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--rot, -5deg)) scale(1.4);
+  }
+  26%,
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--rot, -5deg)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--rot, -5deg)) scale(1.2);
+  }
+}
+
+@keyframes sfx-rumble {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(var(--rot, -6deg));
+  }
+  25% {
+    transform: translate(calc(-50% - 3px), calc(-50% + 2px)) rotate(var(--rot, -6deg));
+  }
+  75% {
+    transform: translate(calc(-50% + 3px), calc(-50% - 2px)) rotate(var(--rot, -6deg));
+  }
+}
+
+.reduced-fx .gacha-sfx-rumble span {
+  animation: none;
+}
+
+/* レア度の★: シルエットの上で 1つずつ はじけて点灯 */
+.gacha-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: -6px 0 6px;
+  padding: 2px 24px 2px 16px;
+  border: 5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+  position: relative;
+  z-index: 5;
+  animation: rank-slam 0.5s 0.12s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.gacha-rank-2 {
+  background: linear-gradient(#fff3a3, #ffd23f);
+  font-size: 30px;
+}
+
+.gacha-rank-3 {
+  margin-bottom: 12px;
+  padding: 4px 30px 4px 20px;
+  background: linear-gradient(90deg, #ffb3d1, #ffe98a, #b8f0a8, #a8e0ff, #d9c2ff, #ffb3d1);
+  background-size: 200% 100%;
+  box-shadow: 0 7px 0 var(--ink), 0 0 0 6px rgba(255, 255, 255, 0.85);
+  font-size: 38px;
+  animation: rank-slam 0.6s 0.12s cubic-bezier(0.2, 1.4, 0.4, 1) both, rank-flow 3s 0.8s linear infinite;
+}
+
+.gacha-rank-wait {
+  height: 66px;
+  margin: 0 0 -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.gacha-rank-wait .rarity {
+  gap: 10px;
+}
+
+.gacha-rank-wait .rarity-star-on,
+.gacha-rank-wait .rarity-3 .rarity-star-on {
+  animation: star-burst 0.4s cubic-bezier(0.2, 1.9, 0.4, 1) both;
+}
+
+@keyframes star-burst {
+  0% {
+    transform: scale(0.2) rotate(-70deg);
+    filter: brightness(2.4);
+  }
+  60% {
+    transform: scale(1.5) rotate(8deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    filter: none;
+  }
+}
+
+@keyframes rank-slam {
+  0% {
+    opacity: 0;
+    transform: scale(3.4) rotate(-7deg);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(0.9) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes rank-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.gacha-r3 .mon {
+  animation-duration: 0.7s;
+}
+
+.gacha-skill {
+  margin-top: 6px;
+  line-height: 1.2;
+}
+
+.gacha-skill .skill-chip {
+  font-size: 19px;
+}
+
+/* まわす前: 天井までの かいすう と でんせつの かけモン */
+.gacha-pity,
+.gacha-lineup {
+  position: absolute;
+  top: 142px;
+  width: 310px;
+  padding: 12px 14px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 0 var(--ink);
+  z-index: 2;
+  animation: pop-in 0.3s 0.1s both;
+}
+
+.gacha-pity {
+  left: 686px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 18px;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.gacha-lineup {
+  left: 28px;
+}
+
+.gacha-pity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gacha-pity-row .rarity {
+  flex: none;
+  width: 74px;
+  justify-content: center;
+}
+
+.gacha-pity-row b {
+  font-size: 30px;
+  line-height: 1;
+  color: #e8452c;
+  font-variant-numeric: tabular-nums;
+}
+
+.gacha-rates {
+  padding-top: 6px;
+  border-top: 3px dashed rgba(36, 20, 69, 0.18);
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.gacha-lineup-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 19px;
+}
+
+.gacha-lineup-mons {
+  margin-top: 6px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.gacha-lineup-mon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.gacha-lineup-mon .mon-silhouette .mon-body {
+  opacity: 0.4;
+}
+
+.is-portrait .gacha-lines {
+  left: calc(50% - 600px);
+  top: calc(var(--cy) - 600px);
+}
+
+.is-portrait .gacha-sfx span {
+  font-size: 46px;
+}
+
+.is-portrait .gacha-sfx-flash span {
+  font-size: 50px;
+}
+
+.is-portrait .gacha-sfx-boom span {
+  font-size: 72px;
+}
+
+.is-portrait .gacha-sfx-rumble span {
+  font-size: 42px;
+}
+
+.is-portrait .gacha-rank {
+  font-size: 21px;
+}
+
+.is-portrait .gacha-rank-2 {
+  font-size: 26px;
+}
+
+.is-portrait .gacha-rank-3 {
+  font-size: 31px;
+}
+
+.is-portrait .gacha-rank-wait {
+  height: 58px;
+}
+
+.is-portrait .gacha-skill .skill-chip {
+  font-size: 16px;
+}
+
+.is-portrait .gacha-pity {
+  left: 20px;
+  right: 20px;
+  top: 78px;
+  width: auto;
+  padding: 6px 12px;
+  gap: 2px;
+  border-radius: 20px;
+  font-size: 16px;
+}
+
+.is-portrait .gacha-pity-row b {
+  font-size: 24px;
+}
+
+.is-portrait .gacha-rates {
+  display: none;
+}
+
+.is-portrait .gacha-lineup {
+  display: none;
+}

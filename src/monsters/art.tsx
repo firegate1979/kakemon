@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { GEM_COLORS } from '../data/monsters';
 
 /**
- * かけモン12ひきのインラインSVG。
+ * かけモン19ひきのインラインSVG。
  * 色は CSS 変数（--a --b --c --d --o）で受けとるので、色違いは変数を差し替えるだけ。
  */
 const A = 'var(--a)';
@@ -468,6 +468,310 @@ export function Tentogo() {
       <Eyes x1={86} x2={114} y={86} r={9.500} />
       <Smile x={100} y={99} w={15} />
       <Blush x1={73} x2={127} y={98} r={6.500} />
+    </g>
+  );
+}
+
+/* ───────── ★2 レア・★3 スーパーレア ───────── */
+
+const RAINBOW = ['#ff7aa8', '#ffb347', '#ffe066', '#7bd86a', '#6ac6ff'];
+
+function starPoints(x: number, y: number, r: number, inner = 0.45): string {
+  return Array.from({ length: 10 }, (_, i) => {
+    const rad = (Math.PI / 5) * i - Math.PI / 2;
+    const rr = i % 2 === 0 ? r : r * inner;
+    return `${(x + Math.cos(rad) * rr).toFixed(1)},${(y + Math.sin(rad) * rr).toFixed(1)}`;
+  }).join(' ');
+}
+
+function Star({ x, y, r, fill = C, outlined = false }: { x: number; y: number; r: number; fill?: string; outlined?: boolean }) {
+  return outlined ? (
+    <polygon points={starPoints(x, y, r)} fill={fill} stroke={O} strokeWidth={3.5} strokeLinejoin="round" />
+  ) : (
+    <polygon points={starPoints(x, y, r)} fill={fill} stroke="none" />
+  );
+}
+
+/** 5まいの はなびら。 */
+function Flower5({ x, y, r, fill = C, center = D }: { x: number; y: number; r: number; fill?: string; center?: string }) {
+  return (
+    <g>
+      {[0, 72, 144, 216, 288].map((deg) => (
+        <ellipse key={deg} cx={x} cy={y - r * 0.62} rx={r * 0.42} ry={r * 0.6} transform={`rotate(${deg} ${x} ${y})`} fill={fill} stroke={O} strokeWidth={2.5} />
+      ))}
+      <circle cx={x} cy={y} r={r * 0.26} fill={center} stroke="none" />
+    </g>
+  );
+}
+
+/** ★2 コイノボン: そらを およぐ こいのぼり。5しょくの うろこ。 */
+export function Koinobon() {
+  const scales: [number, number][] = [[82, 122], [100, 122], [118, 122], [91, 138], [109, 138]];
+  return (
+    <g {...line}>
+      {/* おびれ */}
+      <path d="M100 150 L62 190 Q100 176 138 190 Z" fill={C} />
+      {/* むなびれ */}
+      <path d="M56 100 C28 100 20 124 34 138 C46 130 54 118 58 108 Z" fill={C} />
+      <path d="M144 100 C172 100 180 124 166 138 C154 130 146 118 142 108 Z" fill={C} />
+      {/* せびれ */}
+      <path className="mon-flame" d="M100 36 C88 24 94 10 103 3 C107 16 118 22 112 36 Z" fill={D} />
+      {/* からだ */}
+      <path d="M50 84 C50 20 150 20 150 84 L144 138 C140 172 60 172 56 138 Z" fill={A} />
+      <path d="M64 112 C64 96 136 96 136 112 L132 138 C128 160 72 160 68 138 Z" fill={B} {...flat} />
+      {/* うろこ 5まい */}
+      {scales.map(([x, y], i) => (
+        <path key={i} d={`M${x - 9} ${y - 4} a9 9 0 0 0 18 0 Z`} fill={RAINBOW[i]} stroke={O} strokeWidth={2.5} />
+      ))}
+      <Shine x={66} y={54} />
+      {/* おおきな め */}
+      <circle cx={78} cy={72} r={17} fill="#fff" strokeWidth={4} />
+      <circle cx={122} cy={72} r={17} fill="#fff" strokeWidth={4} />
+      <Eyes x1={79} x2={121} y={73} r={10.5} />
+      <ellipse cx={100} cy={93} rx={7.5} ry={6} fill="#b8324f" strokeWidth={3.5} />
+      <Blush x1={62} x2={138} y={94} r={7} />
+    </g>
+  );
+}
+
+/** ★2 サクコン: しっぽに 5まいの はなびらを つけた きつね。 */
+export function Sakukon() {
+  return (
+    <g {...line}>
+      {/* しっぽ */}
+      <path d="M124 166 C176 180 200 132 180 92 C172 76 152 78 150 94 C160 116 148 134 124 138 Z" fill={A} />
+      <path d="M180 92 C172 76 152 78 150 94 C156 104 164 108 174 106 Z" fill={B} {...flat} />
+      <Flower5 x={168} y={96} r={17} />
+      {/* みみ */}
+      <path d="M58 72 L42 12 L94 44 Z" fill={A} />
+      <path d="M142 72 L158 12 L106 44 Z" fill={A} />
+      <path d="M61 60 L52 30 L80 47 Z" fill={C} {...flat} />
+      <path d="M139 60 L148 30 L120 47 Z" fill={C} {...flat} />
+      {/* あし・からだ */}
+      <ellipse cx={80} cy={186} rx={16} ry={9.5} fill={A} />
+      <ellipse cx={120} cy={186} rx={16} ry={9.5} fill={A} />
+      <ellipse cx={100} cy={152} rx={38} ry={35} fill={A} />
+      <ellipse cx={100} cy={160} rx={22} ry={22} fill={B} {...flat} />
+      <ellipse cx={64} cy={150} rx={10} ry={15} transform="rotate(22 64 150)" fill={A} />
+      <ellipse cx={136} cy={150} rx={10} ry={15} transform="rotate(-22 136 150)" fill={A} />
+      {/* あたま */}
+      <ellipse cx={100} cy={88} rx={55} ry={46} fill={A} />
+      <path d="M50 98 C60 132 140 132 150 98 C132 110 116 98 100 106 C84 98 68 110 50 98 Z" fill={B} {...flat} />
+      <Flower5 x={100} y={56} r={11} />
+      <Shine x={62} y={72} />
+      <Eyes x1={78} x2={122} y={90} r={11} />
+      <ellipse cx={100} cy={102} rx={4.5} ry={3.2} fill={O} {...flat} />
+      <CatMouth x={100} y={106} />
+      <Blush x1={60} x2={140} y={105} r={7.5} />
+    </g>
+  );
+}
+
+/** ★2 ゴカクン: ごかっけいの すいしょうの きし。 */
+export function Gokakun() {
+  const outer = '100,30 168,80 142,160 58,160 32,80';
+  const inner = '100,62 138,90 124,134 76,134 62,90';
+  const spokes: [number, number, number, number][] = [[100, 30, 100, 62], [168, 80, 138, 90], [142, 160, 124, 134], [58, 160, 76, 134], [32, 80, 62, 90]];
+  return (
+    <g {...line}>
+      {/* あし */}
+      <ellipse cx={80} cy={186} rx={16} ry={9.5} fill={C} />
+      <ellipse cx={120} cy={186} rx={16} ry={9.5} fill={C} />
+      {/* すいしょうの からだ */}
+      <polygon points={outer} fill={O} stroke={O} strokeWidth={20} />
+      <polygon points={outer} fill={A} stroke={A} strokeWidth={10} />
+      <polygon points={inner} fill={B} stroke={B} strokeWidth={6} opacity={0.85} />
+      <g stroke={C} strokeWidth={3} opacity={0.55} fill="none">
+        {spokes.map(([x1, y1, x2, y2], i) => (
+          <path key={i} d={`M${x1} ${y1} L${x2} ${y2}`} />
+        ))}
+      </g>
+      <path d="M52 78 L92 44" stroke="#fff" strokeWidth={7} opacity={0.5} fill="none" />
+      {/* かんむりの ほうせき */}
+      <path className="mon-flame" d="M100 6 L110 20 L100 34 L90 20 Z" fill={D} strokeWidth={4} />
+      {/* かお */}
+      <Eyes x1={86} x2={114} y={96} r={9.5} brave />
+      <Smile x={100} y={110} w={16} />
+      <Blush x1={72} x2={128} y={110} r={6} />
+      {/* て と ごかっけいの たて */}
+      <circle cx={160} cy={136} r={11} fill={A} />
+      <polygon points="46,118 72,128 66,160 46,174 26,160 20,128" fill={D} strokeWidth={4.5} />
+      <polygon points="46,130 60,136 57,154 46,162 35,154 32,136" fill={B} stroke="none" opacity={0.8} />
+      <Star x={46} y={146} r={8} fill={C} />
+    </g>
+  );
+}
+
+/** ★2 ゴエンニャ: ごえんだまを もつ まねきねこ。 */
+export function Goennya() {
+  return (
+    <g {...line}>
+      {/* しっぽ */}
+      <path d="M136 168 C166 172 176 150 166 134" fill="none" strokeWidth={15} />
+      <path d="M136 168 C166 172 176 150 166 134" fill="none" stroke={A} strokeWidth={7} />
+      {/* みみ */}
+      <path d="M56 66 L46 16 L92 42 Z" fill={A} />
+      <path d="M144 66 L154 16 L108 42 Z" fill={A} />
+      <path d="M60 54 L55 32 L77 45 Z" fill={D} {...flat} />
+      <path d="M140 54 L145 32 L123 45 Z" fill={D} {...flat} />
+      {/* あし・からだ */}
+      <ellipse cx={78} cy={186} rx={17} ry={9.5} fill={A} />
+      <ellipse cx={122} cy={186} rx={17} ry={9.5} fill={A} />
+      <ellipse cx={100} cy={152} rx={42} ry={36} fill={A} />
+      {/* あたま */}
+      <ellipse cx={100} cy={84} rx={55} ry={46} fill={A} />
+      <path d="M48 70 C52 50 68 40 90 39 C86 56 70 68 50 78 Z" fill={C} {...flat} opacity={0.9} />
+      {/* まねく て */}
+      <ellipse cx={158} cy={98} rx={13} ry={19} transform="rotate(14 158 98)" fill={A} />
+      <path d="M152 90 L156 84 M160 89 L163 83" stroke={O} strokeWidth={3} fill="none" />
+      {/* くびわ と すず */}
+      <path d="M62 120 Q100 138 138 120" fill="none" strokeWidth={13} />
+      <path d="M62 120 Q100 138 138 120" fill="none" stroke={D} strokeWidth={6.5} />
+      {/* ごえんだま */}
+      <circle cx={100} cy={154} r={25} fill={C} />
+      <circle cx={100} cy={154} r={18} fill="none" stroke="#fff" strokeWidth={2.5} opacity={0.7} />
+      <circle cx={100} cy={154} r={7} fill={B} strokeWidth={3.5} />
+      <Shine x={86} y={142} rx={3.5} ry={8} rot={40} />
+      <ellipse cx={72} cy={156} rx={10} ry={12} fill={A} />
+      {/* かお */}
+      <Shine x={128} y={62} rot={25} />
+      <Eyes x1={78} x2={122} y={86} r={11} />
+      <path d="M96 97 L104 97 L100 102 Z" fill={D} strokeWidth={2.5} />
+      <CatMouth x={100} y={103} />
+      <g stroke={O} strokeWidth={3} fill="none">
+        <path d="M58 96 L40 92 M58 103 L40 106" />
+        <path d="M142 96 L160 92 M142 103 L160 106" />
+      </g>
+      <Blush x1={62} x2={138} y={102} r={7} />
+    </g>
+  );
+}
+
+/** ★3 リュウセイ: むねに 5つの ほしを もつ でんせつの りゅう。 */
+export function Ryusei() {
+  const belly: [number, number][] = [[100, 141], [116, 153], [110, 171], [90, 171], [84, 153]];
+  return (
+    <g {...line}>
+      {/* つばさ */}
+      <path d="M62 118 C26 108 6 74 12 34 C26 52 40 54 50 46 C50 64 58 76 72 82 Z" fill={D} />
+      <path d="M138 118 C174 108 194 74 188 34 C174 52 160 54 150 46 C150 64 142 76 128 82 Z" fill={D} />
+      <g stroke={O} strokeWidth={3} opacity={0.5} fill="none">
+        <path d="M60 112 C40 92 28 70 22 50" />
+        <path d="M140 112 C160 92 172 70 178 50" />
+      </g>
+      {/* しっぽ＋ほし */}
+      <path d="M128 168 C168 184 198 152 182 118 C178 136 162 146 138 146 Z" fill={A} />
+      <polygon className="mon-flame" points={starPoints(183, 108, 15)} fill={C} strokeWidth={4} />
+      {/* あし・からだ */}
+      <ellipse cx={78} cy={186} rx={18} ry={10} fill={A} />
+      <ellipse cx={122} cy={186} rx={18} ry={10} fill={A} />
+      <ellipse cx={100} cy={150} rx={44} ry={38} fill={A} />
+      <ellipse cx={100} cy={157} rx={29} ry={27} fill={B} {...flat} />
+      {belly.map(([x, y], i) => (
+        <Star key={i} x={x} y={y} r={6.5} />
+      ))}
+      <ellipse cx={58} cy={146} rx={11} ry={16} transform="rotate(25 58 146)" fill={A} />
+      <ellipse cx={142} cy={146} rx={11} ry={16} transform="rotate(-25 142 146)" fill={A} />
+      {/* つの */}
+      <path d="M66 54 L48 6 L88 42 Z" fill={C} />
+      <path d="M134 54 L152 6 L112 42 Z" fill={C} />
+      {/* あたま */}
+      <ellipse cx={100} cy={86} rx={54} ry={44} fill={A} />
+      <path className="mon-flame" d="M100 48 C86 36 94 18 103 6 C108 22 122 30 116 44 C112 52 104 52 100 48 Z" fill={D} />
+      <ellipse cx={100} cy={106} rx={27} ry={15} fill={B} {...flat} />
+      <Star x={100} y={64} r={8} outlined />
+      <Shine x={62} y={70} />
+      <Eyes x1={78} x2={122} y={88} r={11} brave />
+      <circle cx={93} cy={101} r={2.2} fill={O} {...flat} />
+      <circle cx={107} cy={101} r={2.2} fill={O} {...flat} />
+      <Smile x={100} y={108} w={22} open />
+      <path d="M92 109.5 L95 116 L98 110.5 Z" fill="#fff" stroke={O} strokeWidth={2} />
+      <path d="M102 110.5 L105 116 L108 109.5 Z" fill="#fff" stroke={O} strokeWidth={2} />
+      <Blush x1={60} x2={140} y={104} r={7} />
+    </g>
+  );
+}
+
+/** ★3 ニジペガ: にじの たてがみの でんせつの てんま。 */
+export function Nijipega() {
+  const lock = 'M0 0 C-13 8 -15 30 0 42 C13 30 13 10 0 0 Z';
+  const mane: [number, number, number][] = [[118, 36, -150], [136, 46, -128], [148, 62, -106], [153, 82, -86], [150, 102, -66]];
+  const tail: [number, number, number][] = [[138, 150, -128], [142, 160, -100], [138, 170, -72]];
+  return (
+    <g {...line}>
+      {/* つばさ */}
+      <path d="M58 128 C22 124 4 96 10 62 C20 76 28 78 36 72 C36 86 42 92 50 90 C50 102 56 108 66 110 Z" fill={B} />
+      <path d="M142 128 C178 124 196 96 190 62 C180 76 172 78 164 72 C164 86 158 92 150 90 C150 102 144 108 134 110 Z" fill={B} />
+      {/* にじの しっぽ */}
+      {tail.map(([x, y, rot], i) => (
+        <path key={i} d={lock} transform={`translate(${x} ${y}) rotate(${rot}) scale(1.15)`} fill={RAINBOW[i * 2]} strokeWidth={4} />
+      ))}
+      {/* あし・からだ */}
+      <ellipse cx={80} cy={186} rx={15} ry={9.5} fill={C} />
+      <ellipse cx={120} cy={186} rx={15} ry={9.5} fill={C} />
+      <ellipse cx={100} cy={152} rx={40} ry={35} fill={A} />
+      <Star x={100} y={160} r={10} fill={D} />
+      {/* にじの たてがみ（5しょく） */}
+      {mane.map(([x, y, rot], i) => (
+        <path key={i} d={lock} transform={`translate(${x} ${y}) rotate(${rot})`} fill={RAINBOW[i]} strokeWidth={4} />
+      ))}
+      {/* みみ */}
+      <path d="M60 60 L52 22 L84 44 Z" fill={A} />
+      <path d="M63 52 L59 34 L75 45 Z" fill={D} {...flat} />
+      <path d="M140 60 L148 22 L116 44 Z" fill={A} />
+      <path d="M137 52 L141 34 L125 45 Z" fill={D} {...flat} />
+      {/* あたま */}
+      <ellipse cx={100} cy={88} rx={52} ry={44} fill={A} />
+      <ellipse cx={100} cy={108} rx={25} ry={15} fill={B} {...flat} />
+      {/* つの */}
+      <path d="M90 52 L100 4 L110 52 Z" fill={C} />
+      <path d="M95 36 L105 30 M93 46 L107 39" stroke={O} strokeWidth={2.5} fill="none" opacity={0.6} />
+      {/* まえがみ */}
+      <path d="M76 52 C84 40 100 44 104 54 C96 54 90 62 80 62 C74 62 72 56 76 52 Z" fill={RAINBOW[0]} strokeWidth={4} />
+      <Shine x={62} y={74} />
+      <Eyes x1={80} x2={120} y={90} r={11} />
+      <g stroke={O} strokeWidth={3} fill="none">
+        <path d="M68 82 L62 78 M70 77 L65 72" />
+        <path d="M132 82 L138 78 M130 77 L135 72" />
+      </g>
+      <circle cx={94} cy={106} r={2} fill={O} {...flat} />
+      <circle cx={106} cy={106} r={2} fill={O} {...flat} />
+      <Smile x={100} y={111} w={14} />
+      <Blush x1={64} x2={136} y={106} r={7.5} />
+    </g>
+  );
+}
+
+/** ★3 ミカヅキン: みかづきに のった ずきんの でんせつの うさぎ。 */
+export function Mikazukin() {
+  const cape: [number, number][] = [[76, 150], [124, 150], [84, 170], [116, 170], [100, 180]];
+  return (
+    <g {...line}>
+      {/* みかづきの ゆりかご */}
+      <path className="mon-flame" d="M14 112 C22 168 60 196 100 196 C140 196 178 168 186 112 C168 150 138 168 100 168 C62 168 32 150 14 112 Z" fill={C} />
+      {/* みみ（ずきん） */}
+      <path d="M72 62 C56 34 58 6 74 4 C90 6 94 34 90 58 Z" fill={A} />
+      <path d="M75 52 C66 34 68 18 75 16 C83 18 85 34 82 50 Z" fill={B} {...flat} opacity={0.85} />
+      <path d="M110 58 C108 32 116 8 134 8 C150 12 148 30 136 42 C130 48 130 56 128 62 Z" fill={A} />
+      <path d="M118 52 C117 34 122 20 133 19 C141 21 139 30 131 38 C125 44 125 48 124 52 Z" fill={B} {...flat} opacity={0.85} />
+      {/* マント と ほし5こ */}
+      <path d="M60 128 C54 164 66 186 100 186 C134 186 146 164 140 128 Z" fill={A} />
+      {cape.map(([x, y], i) => (
+        <Star key={i} x={x} y={y} r={5.5} />
+      ))}
+      {/* て と ほしの つえ */}
+      <Star x={100} y={146} r={15} fill={D} outlined />
+      <circle cx={84} cy={150} r={8.5} fill={B} />
+      <circle cx={116} cy={150} r={8.5} fill={B} />
+      {/* ずきん と かお */}
+      <ellipse cx={100} cy={94} rx={54} ry={46} fill={A} />
+      <ellipse cx={100} cy={102} rx={40} ry={33} fill={B} strokeWidth={4} />
+      <path d="M100 54 A10 10 0 1 0 110 66 A7.5 7.5 0 1 1 100 54 Z" fill={C} strokeWidth={2.5} />
+      <Shine x={60} y={76} />
+      <Eyes x1={84} x2={116} y={102} r={10.5} brave />
+      <path d="M97 112 L103 112 L100 116 Z" fill="#ff8fa3" stroke={O} strokeWidth={2} />
+      <CatMouth x={100} y={117} />
+      <Blush x1={70} x2={130} y={114} r={7} />
     </g>
   );
 }

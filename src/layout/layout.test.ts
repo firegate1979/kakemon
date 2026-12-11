@@ -119,3 +119,111 @@ describe('バトルの配置', () => {
     expect(9 * (s + 1) + 8 * blockGap(s + 1) + 86).toBeGreaterThan(300);
   });
 });
+
+describe('なかま2体の配置（式・ヒント・選択肢の位置は 変えない）', () => {
+  interface Rect {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }
+  const rect = (box: { left: number; top: number }, w: number, h = w): Rect => ({ left: box.left, top: box.top, right: box.left + w, bottom: box.top + h });
+  const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const cheerRect = (c: { left: number; bottom: number; maxWidth: number; maxHeight: number }): Rect => ({
+    left: c.left,
+    top: c.bottom - c.maxHeight,
+    right: c.left + c.maxWidth,
+    bottom: c.bottom,
+  });
+
+  // よこむき（1024×768）の 固定パーツ（styles.css と同じ数字）
+  const L_QUESTION: Rect = { left: 322, top: 76, right: 702, bottom: 184 };
+  /** ブロック図カード: まん中 512・はば 190、いちばん高い時（9れつ）で 198〜488 */
+  const L_HINT: Rect = { left: 417, top: 198, right: 607, bottom: 198 + 9 * 20 + 8 * blockGap(20) + 86 };
+  const L_ANSWER: Rect = { left: 0, top: 596, right: 1024, bottom: 736 };
+
+  it('よこむき: あいぼうの足もとに 2体。あいぼう・てき・式・ヒント・選択肢の どれとも 重ならない', () => {
+    for (const [isBoss, count] of [[false, 3], [true, 4]] as const) {
+      const L = battleLayout({ w: 1024, h: 768, portrait: false }, isBoss, count);
+      const partner = rect(L.partnerBox, L.partnerSize);
+      const enemy = rect(L.enemyBox, L.enemySize);
+      const allies = L.allyBoxes.map((b) => rect(b, L.allySize));
+      expect(allies).toHaveLength(2);
+      expect(L.allySize).toBeGreaterThanOrEqual(80);
+      expect(overlaps(allies[0], allies[1])).toBe(false);
+      for (const a of allies) {
+        for (const other of [partner, enemy, L_QUESTION, L_HINT, L_ANSWER]) expect(overlaps(a, other)).toBe(false);
+        // あいぼうの すぐ下（足もと）・画面の中
+        expect(a.top).toBeGreaterThanOrEqual(partner.bottom);
+        expect(a.left).toBeGreaterThanOrEqual(0);
+        expect(a.right).toBeLessThanOrEqual(1024);
+        expect(a.bottom).toBeLessThanOrEqual(L_ANSWER.top);
+        // あいぼうの よこ幅の あたりに ならぶ（てきの がわへ 出ない）
+        expect(a.right).toBeLessThanOrEqual(L_HINT.left);
+      }
+      // ふきだしも 式・ヒント・選択肢・てきに かからない
+      const cheer = cheerRect(L.cheer);
+      for (const other of [enemy, L_QUESTION, L_HINT, L_ANSWER]) expect(overlaps(cheer, other)).toBe(false);
+      expect(cheer.left).toBeGreaterThanOrEqual(0);
+      expect(cheer.bottom).toBeLessThanOrEqual(allies[0].top);
+    }
+  });
+
+  it('よこむき: なかまを足しても これまでの配置は 1px も 変わらない', () => {
+    const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
+    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
+    expect(wild.allySize).toBe(100);
+    expect(wild.allyBoxes).toEqual([
+      { left: 83, top: 480 },
+      { left: 207, top: 480 },
+    ]);
+  });
+
+  it('たてむき: どの高さでも、なかま2体は あいぼうの右の足もと。あいぼう・てき・式と 重ならない', () => {
+    for (let h = PORTRAIT_MIN_H; h <= PORTRAIT_MAX_H; h += 5) {
+      for (const [isBoss, count] of [[false, 3], [true, 4]] as const) {
+        const L = battleLayout({ w: PORTRAIT_W, h, portrait: true }, isBoss, count);
+        const p = L.portrait!;
+        const partner = rect(L.partnerBox, L.partnerSize);
+        const enemy = rect(L.enemyBox, L.enemySize);
+        const question: Rect = { left: 0, top: p.questionTop, right: PORTRAIT_W, bottom: p.questionTop + p.questionHeight };
+        const allies = L.allyBoxes.map((b) => rect(b, L.allySize));
+        // 見える大きさ
+        expect(L.allySize).toBeGreaterThanOrEqual(40);
+        expect(L.allySize).toBeLessThan(L.partnerSize);
+        expect(overlaps(allies[0], allies[1])).toBe(false);
+        for (const a of allies) {
+          for (const other of [partner, enemy, question]) expect(overlaps(a, other), `h=${h} boss=${isBoss}`).toBe(false);
+          // 足もと: あいぼうと 同じ地面に 立つ
+          expect(a.bottom).toBe(partner.bottom);
+          expect(a.left).toBeGreaterThanOrEqual(partner.right);
+          expect(a.right).toBeLessThanOrEqual(PORTRAIT_W);
+          // HUD・なまえ（〜130）の下
+          expect(a.top).toBeGreaterThanOrEqual(130);
+        }
+        // 式から下（ブロック図・選択肢）には いっさい 入らない
+        expect(Math.max(...allies.map((a) => a.bottom))).toBeLessThanOrEqual(p.questionTop);
+
+        // ふきだし: なかまの上。てき・式に かからず、画面の中
+        const cheer = cheerRect(L.cheer);
+        expect(overlaps(cheer, enemy), `cheer h=${h} boss=${isBoss}`).toBe(false);
+        expect(overlaps(cheer, question)).toBe(false);
+        expect(cheer.bottom).toBeLessThanOrEqual(allies[0].top);
+        expect(cheer.right).toBeLessThanOrEqual(PORTRAIT_W);
+        expect(cheer.left).toBeGreaterThanOrEqual(0);
+        expect(L.cheer.maxWidth).toBeGreaterThanOrEqual(120);
+      }
+    }
+  });
+
+  it('たてむき: なかまを足しても、式・ブロック図・選択肢の位置は なかまなしの時と同じ式で決まる', () => {
+    for (let h = PORTRAIT_MIN_H; h <= PORTRAIT_MAX_H; h += 50) {
+      const L = battleLayout({ w: PORTRAIT_W, h, portrait: true }, false, 3);
+      const p = L.portrait!;
+      // 式は あいぼうの足もとの すぐ下（なかまの大きさに よらない）
+      expect(p.questionTop).toBe(L.partnerBox.top + L.partnerSize + 18);
+      expect(p.hintTop).toBe(p.questionTop + p.questionHeight + 21);
+    }
+  });
+});

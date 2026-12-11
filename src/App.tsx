@@ -7,6 +7,7 @@ import { EvolveScreen } from './screens/EvolveScreen';
 import { GachaScreen } from './screens/GachaScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { IntroScreen } from './screens/IntroScreen';
+import { PartyScreen } from './screens/PartyScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { ZukanScreen } from './screens/ZukanScreen';
@@ -34,6 +35,8 @@ function CurrentScreen() {
       return <EvolveScreen />;
     case 'zukan':
       return <ZukanScreen />;
+    case 'party':
+      return <PartyScreen />;
   }
 }
 

@@ -431,10 +431,10 @@ describe('メダルガチャ', () => {
     expect(result.kizunaUp).toBe(false);
   });
 
-  it('色違いは 乱数が 1/8 未満のとき（金の光 / NEWなら虹）', () => {
-    const rainbow = draw(fresh(), POOL, scripted([0.1, 0.0]));
-    expect(rainbow.result).toMatchObject({ shiny: true, newShiny: true, isNew: true, light: 'rainbow' });
-    const gold = draw(rainbow.state, POOL, scripted([0.1249, 0.0]));
+  it('色違いは 乱数が 1/8 未満のとき（★1の色違いは 金の光。虹は ★3 と ★2の色違いだけ）', () => {
+    const first = draw(fresh(), POOL, scripted([0.1, 0.0]));
+    expect(first.result).toMatchObject({ shiny: true, newShiny: true, isNew: true, light: 'gold' });
+    const gold = draw(first.state, POOL, scripted([0.1249, 0.0]));
     expect(gold.result).toMatchObject({ shiny: true, newShiny: false, isNew: false, light: 'gold' });
     const none = draw(fresh(), POOL, scripted([0.125, 0.0]));
     expect(none.result.shiny).toBe(false);

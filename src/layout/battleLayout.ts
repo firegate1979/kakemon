@@ -3,7 +3,7 @@
  * よこむきは これまでの固定値そのまま。たてむきは
  * 「上: ステータス・モンスター・モヤHP → 中: 式とブロック図 → 下: 大きな選択肢」に ならべる。
  */
-import { PORTRAIT_W, tallness } from './stage';
+import { clamp, PORTRAIT_W, tallness } from './stage';
 
 export interface Box {
   left: number;
@@ -15,6 +15,14 @@ export interface BattleLayout {
   partnerBox: Box;
   enemySize: number;
   enemyBox: Box;
+  /**
+   * なかま2体の場所（あいぼうの足もとの あき領域）。
+   * あいぼう・てき・式・ヒント・選択肢の 位置と大きさは 変えずに、あいている所へ置く。
+   */
+  allySize: number;
+  allyBoxes: [Box, Box];
+  /** なかまの ふきだし（おうえん・とくいわざ）。ここを下はしにして 上へ のびる */
+  cheer: { left: number; bottom: number; maxWidth: number; maxHeight: number };
   /** 正解のとき あいぼうが突進する きょり */
   rushX: number;
   rushY: number;
@@ -74,6 +82,13 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
       partnerBox: { left: 80, top: 236 },
       enemySize,
       enemyBox: isBoss ? { left: 676, top: 168 } : { left: 714, top: 236 },
+      // あいぼう（下はし 466）と 選択肢（上はし 596）の間、ヒントボタン（左はし 417）より左
+      allySize: 100,
+      allyBoxes: [
+        { left: 83, top: 480 },
+        { left: 207, top: 480 },
+      ],
+      cheer: { left: 70, bottom: 476, maxWidth: 280, maxHeight: 48 },
       rushX: isBoss ? 340 : 380,
       rushY: 0,
       missRushX: 300,
@@ -102,6 +117,28 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
   const partnerBox: Box = { left: partnerLeft, top: enemyBox.top + enemySize - partnerSize + drop };
   const fightersBottom = partnerBox.top + partnerSize;
 
+  // なかま: あいぼうの すぐ右の足もと（あいぼうと てきの間の あき）。式より上。
+  // てきと高さが重なる時は、すきまに2体入る大きさまで小さくする。
+  const gapLeft = partnerLeft + partnerSize;
+  const gapWidth = enemyBox.left - gapLeft;
+  const wantAlly = Math.round(62 + 14 * k);
+  const overlapsEnemyRow = fightersBottom - wantAlly < enemyBox.top + enemySize + 4;
+  const allySize = overlapsEnemyRow ? clamp(Math.floor((gapWidth - 12) / 2), 40, wantAlly) : wantAlly;
+  const allyTop = fightersBottom - allySize;
+  const allyBoxes: [Box, Box] = [
+    { left: gapLeft + 4, top: allyTop },
+    { left: gapLeft + 4 + allySize + 4, top: allyTop },
+  ];
+  // ふきだしは なかまの上。てきの下はしより上に出る時は、てきに かからない幅にする
+  const cheerBottom = allyTop - 4;
+  const cheerUnderEnemy = cheerBottom - 60 >= enemyBox.top + enemySize;
+  const cheer = {
+    left: gapLeft - 20,
+    bottom: cheerBottom,
+    maxWidth: cheerUnderEnemy ? 220 : Math.max(120, enemyBox.left - 6 - (gapLeft - 20)),
+    maxHeight: 60,
+  };
+
   const rushX = Math.max(40, enemyBox.left - 14 - (partnerLeft + partnerSize));
   const rushY = -Math.round(drop * 0.8);
 
@@ -126,6 +163,9 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     partnerBox,
     enemySize,
     enemyBox,
+    allySize,
+    allyBoxes,
+    cheer,
     rushX,
     rushY,
     missRushX: Math.round(rushX * 0.75),

@@ -4,6 +4,7 @@ import { App } from './App';
 import { installInputGuard } from './fx/inputGuard';
 import './styles.css';
 import './styles-portrait.css';
+import './styles-party.css';
 
 installInputGuard();
 
@@ -11,6 +12,10 @@ installInputGuard();
 if (import.meta.env.DEV) {
   void import('gsap').then((m) => {
     (window as unknown as { gsap: unknown }).gsap = m.default;
+  });
+  // 開発時だけ: 画面の切りかえ・セーブの書きかえを コンソールから できるようにする
+  void import('./store/gameStore').then((m) => {
+    (window as unknown as { useGame: unknown }).useGame = m.useGame;
   });
 }
 

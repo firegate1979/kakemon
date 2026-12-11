@@ -1,6 +1,26 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { MONS } from '../data/monsters';
-import { Chikutan, Gotchi, Hanago, Happan, Hitoden, Homurao, Homuri, Moripan, Shizupi, Shizuryu, Tebukuron, Tentogo } from './art';
+import {
+  Chikutan,
+  Goennya,
+  Gokakun,
+  Gotchi,
+  Hanago,
+  Happan,
+  Hitoden,
+  Homurao,
+  Homuri,
+  Koinobon,
+  Mikazukin,
+  Moripan,
+  Nijipega,
+  Ryusei,
+  Sakukon,
+  Shizupi,
+  Shizuryu,
+  Tebukuron,
+  Tentogo,
+} from './art';
 
 interface MonProps {
   id: string;
@@ -14,6 +34,8 @@ interface MonProps {
   bob?: boolean;
   /** ゴッチの ほうせき（光っている数 or 1こずつ） */
   gems?: number | boolean[];
+  /** ★3 スーパーレアの にじのオーラ（足もとの光の輪）を出す */
+  aura?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -30,21 +52,37 @@ const ART: Record<string, (gems?: number | boolean[]) => ReactNode> = {
   hanago: () => <Hanago />,
   chikutan: () => <Chikutan />,
   tentogo: () => <Tentogo />,
+  koinobon: () => <Koinobon />,
+  sakukon: () => <Sakukon />,
+  gokakun: () => <Gokakun />,
+  goennya: () => <Goennya />,
+  ryusei: () => <Ryusei />,
+  nijipega: () => <Nijipega />,
+  mikazukin: () => <Mikazukin />,
   gotchi: (gems) => <Gotchi gems={gems} />,
 };
 
 const VIEW: Record<string, number> = { gotchi: 240 };
 
-export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = false, bob = false, gems, className, style }: MonProps) {
+export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = false, bob = false, gems, aura = false, className, style }: MonProps) {
   const def = MONS[id];
   const pal = shiny ? def.shiny : def.palette;
   const view = VIEW[id] ?? 200;
   const vars = { '--a': pal.a, '--b': pal.b, '--c': pal.c, '--d': pal.d, '--o': pal.o } as CSSProperties;
-  const cls = ['mon', bob ? 'mon-bob' : '', silhouette ? 'mon-silhouette' : '', shiny && !silhouette ? 'mon-shiny' : '', className ?? '']
+  const showAura = aura && !silhouette && def.rarity === 3;
+  const cls = [
+    'mon',
+    bob ? 'mon-bob' : '',
+    silhouette ? 'mon-silhouette' : '',
+    shiny && !silhouette ? 'mon-shiny' : '',
+    showAura ? 'mon-aura' : '',
+    className ?? '',
+  ]
     .filter(Boolean)
     .join(' ');
   return (
     <div className={cls} style={{ width: size, height: size, ...style }}>
+      {showAura && <span className="mon-aura-ring" aria-hidden="true" />}
       <svg
         viewBox={`0 0 ${view} ${view}`}
         width={size}

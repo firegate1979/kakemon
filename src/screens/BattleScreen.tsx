@@ -1,21 +1,24 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BlockDiagram } from '../components/BlockDiagram';
-import { Backdrop, MedalCounter, TypeBadge } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId, WILD_IDS } from '../data/monsters';
+import { Backdrop, MedalCounter, RarityStars, ShieldIcon, TypeBadge } from '../components/ui';
+import { BOSS_ID, MONS, partnerMonId, rarityOf, TYPE_COLOR, WILD_IDS, type SkillKind } from '../data/monsters';
 import {
   answer,
   createBattle,
   currentQuestion,
+  feverLength,
   markHint,
   totalQuestions,
   type BattleState,
   type HitEvent,
+  type MissEvent,
 } from '../engine/battle';
 import { needsAutoHint } from '../engine/mastery';
+import { allyMove, assistSlot, CHEERS, PARTY_SIZE, partyPerks, pickEnemies, skillOwners } from '../engine/party';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
-import { shuffle } from '../engine/rng';
-import { buildAdventure, buildBoss } from '../engine/session';
+import { pick } from '../engine/rng';
+import { BATTLES_PER_SESSION, buildAdventure, buildBoss } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout } from '../layout/battleLayout';
@@ -32,6 +35,16 @@ const IMPACT_AT = 0.14;
 const RELEASE_AT = IMPACT_AT + HITSTOP;
 /** 答えたタップで演出を飛ばしてしまわないための猶予（ミリ秒）。 */
 const SKIP_GRACE_MS = 160;
+/** ★3 スーパーレアの こうげきに まざる にじ色。 */
+const RAINBOW = ['#ff7aa8', '#ffb347', '#ffe066', '#7bd86a', '#6ac6ff', '#c9a7ff'];
+
+/** なかまの ふきだし。cheer: おうえん / skill: とくいわざ / super: ★3の とくいわざ（カットイン） */
+interface Callout {
+  key: number;
+  slot: number;
+  text: string;
+  variant: 'cheer' | 'skill' | 'super';
+}
 
 export function BattleScreen() {
   const mode = useGame((s) => s.battleMode);
@@ -42,10 +55,13 @@ export function BattleScreen() {
   const isBoss = mode === 'boss';
   const stage = useStage();
 
+  // なかま（あいぼうの足もとに ならぶ2体）。数字は変えず、とくいわざだけ もちこむ
+  const [allies] = useState<string[]>(() => (save.party ?? []).filter((id) => MONS[id]).slice(0, PARTY_SIZE));
   const [initial] = useState<BattleState>(() =>
-    createBattle(mode, isBoss ? buildBoss(Math.random) : buildAdventure(save.mastery, Math.random)),
+    createBattle(mode, isBoss ? buildBoss(Math.random) : buildAdventure(save.mastery, Math.random), partyPerks(allies)),
   );
-  const [enemyIds] = useState<string[]>(() => (isBoss ? [BOSS_ID] : shuffle(Math.random, WILD_IDS).slice(0, 3)));
+  // パーティにいる子は てきに ならない
+  const [enemyIds] = useState<string[]>(() => (isBoss ? [BOSS_ID] : pickEnemies(Math.random, WILD_IDS, allies, BATTLES_PER_SESSION)));
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
 
   const battleRef = useRef<BattleState>(initial);
@@ -66,6 +82,8 @@ export function BattleScreen() {
   const dodgeRef = useRef<HTMLDivElement>(null);
   const missRef = useRef<HTMLDivElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
+  const allyRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const calloutKey = useRef(0);
 
   const [phase, setPhaseState] = useState<Phase>('enter');
   const [enemyIdx, setEnemyIdx] = useState(0);
@@ -87,6 +105,9 @@ export function BattleScreen() {
   const [happy, setHappy] = useState(false);
   const [answered, setAnswered] = useState<QuestionResult[]>([]);
   const [paused, setPaused] = useState(false);
+  const [callout, setCallout] = useState<Callout | null>(null);
+  const [guardsLeft, setGuardsLeft] = useState(initial.guardsLeft);
+  const [guardFlash, setGuardFlash] = useState(0);
 
   const setPhase = (p: Phase) => {
     phaseRef.current = p;
@@ -101,6 +122,26 @@ export function BattleScreen() {
   const enemyCenter: [number, number] = [enemyBox.left + enemySize / 2, enemyBox.top + enemySize / 2];
   const maxHp = initial.enemies[enemyIdx].maxHp;
   const total = totalQuestions(initial);
+
+  const allyEls = () => allies.map((_, i) => allyRefs.current[i]).filter((el): el is HTMLDivElement => !!el);
+  const allyCenter = (slot: number): [number, number] => [L.allyBoxes[slot].left + L.allySize / 2, L.allyBoxes[slot].top + L.allySize / 2];
+  /** なかまが てきに とびかかる きょり。 */
+  const allyRush = (slot: number) => ({
+    x: enemyBox.left + enemySize * 0.22 - (L.allyBoxes[slot].left + L.allySize),
+    y: enemyBox.top + enemySize * (0.5 + 0.22 * slot) - (L.allyBoxes[slot].top + L.allySize / 2),
+  });
+
+  const say = (slot: number, text: string, variant: Callout['variant']) => {
+    calloutKey.current += 1;
+    setCallout({ key: calloutKey.current, slot, text, variant });
+  };
+
+  /** とくいわざが はたらいた時の ふきだし。★3 の子は にじ色のカットイン。 */
+  const saySkill = (kind: SkillKind, text: string) => {
+    const owner = skillOwners(allies, kind)[0];
+    if (!owner) return;
+    say(allies.indexOf(owner), text, rarityOf(owner) === 3 ? 'super' : 'skill');
+  };
 
   const later = (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
@@ -124,6 +165,7 @@ export function BattleScreen() {
       setHintOpen(auto);
       setLabels(false);
     }
+    setCallout((c) => (c?.variant === 'cheer' ? null : c));
     setQ(question);
     setQKey((k) => k + 1);
     setRevealed(false);
@@ -139,7 +181,9 @@ export function BattleScreen() {
   const playEnter = (state: BattleState) => {
     const name = MONS[enemyIds[state.enemyIndex]].name;
     setPhase('enter');
-    setBanner(isBoss ? `5のしまの ぬし ${name}！` : `やせいの ${name}が あらわれた！`);
+    const rarity = rarityOf(enemyIds[state.enemyIndex]);
+    const kind = rarity === 3 ? 'でんせつの' : rarity === 2 ? 'レアな' : 'やせいの';
+    setBanner(isBoss ? `5のしまの ぬし ${name}！` : `${kind} ${name}が あらわれた！`);
     const E = enemyRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
@@ -162,8 +206,43 @@ export function BattleScreen() {
     const power = event.enemyDefeated ? 1.5 : event.fever || event.combo >= 5 ? 1.25 : event.combo >= 3 ? 1.1 : 1;
     const starCount = event.enemyDefeated ? 20 : event.combo >= 3 ? 16 : 12;
     const wordScale = Math.min(power, L.wordScaleMax);
+    // メダルあつめの おまけは、モヤが はれる演出のほうで 見せる
+    const ownMedals = event.medals - event.allyMedals;
+    const move = allyMove(event);
 
     const tl = gsap.timeline({ onComplete: () => afterHit(event, state) });
+    // なかまの連携（数字なし・時間は足さない）: 小ジャンプ / 1体追撃 / 全員集合
+    allies.forEach((id, i) => {
+      const el = allyRefs.current[i];
+      if (!el) return;
+      const [ax, ay] = allyCenter(i);
+      const color = TYPE_COLOR[MONS[id].type];
+      const legend = rarityOf(id) === 3;
+      const dash = move === 'allin' || (move === 'assist' && i === assistSlot(event.combo, allies.length));
+      if (dash) {
+        // あいぼうの 30ms あとに とびだし、ヒットストップの中で着弾する
+        const start = 0.03 + i * 0.03;
+        const rush = allyRush(i);
+        tl.to(el, { x: rush.x, y: rush.y, scaleX: 1.12, scaleY: 0.9, duration: IMPACT_AT, ease: 'power2.in' }, start)
+          .call(
+            () => {
+              const hx = ex - enemySize * 0.18;
+              const hy = ey + enemySize * (0.22 * i - 0.05);
+              fx()?.stars(hx, hy, legend ? 10 : 6, legend ? 0.9 : 0.7, legend ? RAINBOW : [color, '#ffffff']);
+              if (legend) fx()?.ring(hx, hy, RAINBOW[(event.combo + i) % RAINBOW.length], 90);
+            },
+            [],
+            start + IMPACT_AT,
+          )
+          .to(el, { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.3, ease: 'back.out(1.8)' }, RELEASE_AT + 0.03 + i * 0.03);
+      } else {
+        tl.to(el, { y: -L.allySize * 0.24, duration: 0.11, ease: 'power2.out', yoyo: true, repeat: 1 }, RELEASE_AT + i * 0.05).call(
+          () => fx()?.stars(ax, ay - L.allySize * 0.2, 4, 0.4, [color, '#ffffff']),
+          [],
+          RELEASE_AT + 0.02 + i * 0.05,
+        );
+      }
+    });
     // 突進
     tl.to(P, { x: L.rushX, y: L.rushY, scaleX: 1.1, scaleY: 0.92, duration: IMPACT_AT, ease: 'power2.in' }, 0);
     // インパクト → ヒットストップ 80ms（全員ぴたっと止まる）
@@ -216,15 +295,15 @@ export function BattleScreen() {
     // メダルが カウンターへ すいこまれる
     tl.call(
       () => {
-        if (event.medals > 0) fx()?.medals(ex, ey, event.medals, L.medalTarget[0], L.medalTarget[1]);
+        if (ownMedals > 0) fx()?.medals(ex, ey, ownMedals, L.medalTarget[0], L.medalTarget[1]);
       },
       [],
       0.46,
     );
     tl.call(
       () => {
-        if (event.medals > 0) {
-          setMedals(state.medalsEarned);
+        if (ownMedals > 0) {
+          setMedals(state.medalsEarned - event.allyMedals);
           setMedalPulse((n) => n + 1);
         }
       },
@@ -243,7 +322,10 @@ export function BattleScreen() {
       playDefeat(event, state);
       return;
     }
-    if (event.feverStarted) setFeverKey((k) => k + 1);
+    if (event.feverStarted) {
+      setFeverKey((k) => k + 1);
+      if (state.perks.feverBonus > 0) saySkill('fever', `フィーバー +${state.perks.feverBonus}もん！`);
+    }
     startQuestion(state);
   };
 
@@ -269,6 +351,33 @@ export function BattleScreen() {
     )
       .fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.05)
       .to(E, { y: -46, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.12);
+    // みんなで バンザイ（もとからある 1.3秒の中で）
+    tl.to(partnerRef.current, { y: -26, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.16);
+    allyEls().forEach((el, i) => {
+      tl.to(el, { y: -L.allySize * 0.34, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.2 + i * 0.05);
+    });
+    // とくいわざ「メダルあつめ」: なかまから メダルが とんでいく
+    if (event.allyMedals > 0) {
+      tl.call(
+        () => {
+          saySkill('medal', `メダル +${event.allyMedals}！`);
+          skillOwners(allies, 'medal').forEach((id) => {
+            const [ax, ay] = allyCenter(allies.indexOf(id));
+            const n = MONS[id].skills?.find((sk) => sk.kind === 'medal')?.level ?? 1;
+            fx()?.medals(ax, ay, n, L.medalTarget[0], L.medalTarget[1]);
+          });
+        },
+        [],
+        0.2,
+      ).call(
+        () => {
+          setMedals(state.medalsEarned);
+          setMedalPulse((n) => n + 1);
+        },
+        [],
+        0.78,
+      );
+    }
     if (isBoss) {
       tl.call(() => fx()?.fountain(ex, ey + 80, 36), [], 0.7).call(() => fx()?.stars(ex - 60, ey - 40, 18, 1.2), [], 1.1);
     } else {
@@ -295,7 +404,7 @@ export function BattleScreen() {
   };
 
   /* ───── まちがい: 責めない。「ひらり」→「おしい！」→ ブロック図 → もういちど ───── */
-  const playMiss = () => {
+  const playMiss = (event: MissEvent, state: BattleState) => {
     const P = partnerRef.current;
     const E = enemyRef.current;
     const Dg = dodgeRef.current;
@@ -303,7 +412,7 @@ export function BattleScreen() {
     const tl = gsap.timeline({
       onComplete: () => {
         setPicked(null);
-        setCombo(0);
+        setCombo(event.guarded ? (event.combo ?? 0) : 0);
         setHintOpen(true);
         setLabels(true);
         setRevealed(true);
@@ -318,6 +427,28 @@ export function BattleScreen() {
       .to(Dg, { opacity: 0, duration: 0.12 }, 0.5)
       .fromTo(Ms, { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2.2)' }, 0.3)
       .to(Ms, { opacity: 0, duration: 0.15 }, 0.95);
+    // なかまは こうげきしない。うなずいて おうえんする（おしい！の 0.95秒の中で）
+    if (allies.length > 0) {
+      const guardOwner = event.guarded ? skillOwners(allies, 'guard')[0] : undefined;
+      const slot = guardOwner ? allies.indexOf(guardOwner) : state.misses % allies.length;
+      const el = allyRefs.current[slot];
+      tl.to(el, { rotation: 9, duration: 0.11, ease: 'sine.inOut', yoyo: true, repeat: 3 }, 0.34).call(
+        () => {
+          if (event.guarded) {
+            // とくいわざ「コンボまもり」
+            saySkill('guard', 'コンボ まもった！');
+            setGuardsLeft(state.guardsLeft);
+            setGuardFlash((n) => n + 1);
+            const [ax, ay] = allyCenter(slot);
+            fx()?.ring(ax, ay, '#9be7ff', 80);
+          } else {
+            say(slot, pick(Math.random, CHEERS), 'cheer');
+          }
+        },
+        [],
+        0.34,
+      );
+    }
     run(tl);
   };
 
@@ -330,7 +461,7 @@ export function BattleScreen() {
     setPicked(choice);
     setPhase('anim'); // 連打防止: 演出が終わるまで次の答えは受けつけない
     if (event.type === 'hit') playHit(event, state);
-    else playMiss();
+    else playMiss(event, state);
   };
 
   const onHint = () => {
@@ -421,7 +552,15 @@ export function BattleScreen() {
         </header>
 
         <div className="fighter-info fighter-left">
-          <span className="fighter-name">{MONS[partnerId].name}</span>
+          <span className="fighter-row">
+            <span className="fighter-name">{MONS[partnerId].name}</span>
+            {initial.perks.guards > 0 && (
+              <span key={guardFlash} className={`guard-chip${guardsLeft === 0 ? ' guard-chip-empty' : ''}${guardFlash > 0 ? ' guard-chip-used' : ''}`}>
+                <ShieldIcon size={stage.portrait ? 22 : 26} />
+                {guardsLeft}
+              </span>
+            )}
+          </span>
           {combo >= 2 && (
             <span key={combo} className="combo-badge">
               <b>{combo}</b>コンボ！
@@ -452,6 +591,27 @@ export function BattleScreen() {
         <div className="battle-partner" ref={partnerRef} style={L.partnerBox}>
           <Mon id={partnerId} size={L.partnerSize} bob={phase === 'ask'} />
         </div>
+
+        {allies.map((id, i) => (
+          <div
+            key={id}
+            className="battle-ally"
+            ref={(el) => {
+              allyRefs.current[i] = el;
+            }}
+            style={{ ...L.allyBoxes[i], width: L.allySize, height: L.allySize }}
+          >
+            <Mon
+              id={id}
+              size={L.allySize}
+              shiny={!!save.collection[id]?.shiny}
+              aura
+              bob={phase === 'ask'}
+              className="ally-in"
+              style={{ animationDelay: `${0.15 + i * 0.12}s` }}
+            />
+          </div>
+        ))}
 
         <div className="battle-enemy" ref={enemyRef} style={{ ...enemyBox, width: enemySize, height: enemySize }}>
           <div className="haze" style={{ opacity: hazeOpacity }} aria-hidden="true">
@@ -492,9 +652,27 @@ export function BattleScreen() {
         <div className="battle-banner" ref={bannerRef}>
           {banner}
         </div>
+        {callout && allies[callout.slot] && (
+          <div
+            key={callout.key}
+            className={`ally-callout ally-callout-${callout.variant}`}
+            style={{ left: L.cheer.left, bottom: stage.h - L.cheer.bottom, maxWidth: L.cheer.maxWidth }}
+          >
+            {callout.variant === 'super' && (
+              <span className="ally-callout-who">
+                <RarityStars rarity={3} size={15} />
+                {MONS[allies[callout.slot]].name}
+              </span>
+            )}
+            <span className="ally-callout-text">{callout.text}</span>
+          </div>
+        )}
         {feverKey > 0 && (
           <div key={feverKey} className="fever-burst">
-            フィーバー！<small>メダル 2ばい</small>
+            フィーバー！
+            <small>
+              メダル 2ばい{initial.perks.feverBonus > 0 ? `・${feverLength(initial)}もん つづく！` : ''}
+            </small>
           </div>
         )}
 

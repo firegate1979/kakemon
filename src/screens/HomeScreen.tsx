@@ -1,7 +1,8 @@
 import { Backdrop, Gem, MedalCounter } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId, WILD_IDS } from '../data/monsters';
+import { BOSS_ID, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { GACHA_COST, ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
+import { PARTY_SIZE } from '../engine/party';
 import { DAN, MULTIPLIERS } from '../engine/types';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
@@ -21,6 +22,11 @@ export function HomeScreen() {
   const stage = useStage();
   // たてむきは、画面の高さに合わせて あいぼうの大きさを変える
   const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 700, 190, 300)) : 300;
+  const party = save.party;
+  const allySize = Math.round(partnerSize * 0.36);
+  const ownedWild = ownedCount(save.collection, WILD_IDS);
+  // なかまに できる子が いるのに、せきが あいている
+  const partyHint = party.length < Math.min(PARTY_SIZE, ownedWild);
 
   return (
     <div className="screen home-screen">
@@ -33,7 +39,15 @@ export function HomeScreen() {
       </header>
 
       <div className="home-partner">
-        <Mon id={partnerId} size={partnerSize} bob />
+        <div className="home-team" style={{ width: partnerSize, height: partnerSize }}>
+          <Mon id={partnerId} size={partnerSize} bob />
+          {/* なかまは あいぼうの 足もとに ならぶ（タップで なかま画面） */}
+          {party.map((id, i) => (
+            <button key={id} className={`home-ally home-ally-${i}`} onClick={() => go('party')} aria-label={`なかまの ${MONS[id].name}`}>
+              <Mon id={id} size={allySize} shiny={!!save.collection[id]?.shiny} aura bob style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
+            </button>
+          ))}
+        </div>
         <div className="name-plate">{partner.name}</div>
       </div>
 
@@ -66,9 +80,15 @@ export function HomeScreen() {
             <span className="btn-main">ガチャ</span>
             <span className="btn-sub">{canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</span>
           </button>
+          <button className={`btn btn-party${partyHint ? ' btn-ready' : ''}`} onClick={() => go('party')}>
+            <span className="btn-main">なかま</span>
+            <span className="btn-sub">{ownedWild === 0 ? 'ガチャで あえる' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
+          </button>
           <button className="btn btn-zukan" onClick={() => go('zukan')}>
             <span className="btn-main">ずかん</span>
-            <span className="btn-sub">{found}/7 ひき</span>
+            <span className="btn-sub">
+              {found}/{ZUKAN_TOTAL} ひき
+            </span>
           </button>
           <button className="btn btn-stones" onClick={() => go('intro')}>
             <span className="btn-main">とびいし</span>
