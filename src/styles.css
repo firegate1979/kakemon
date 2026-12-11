@@ -1896,12 +1896,30 @@ ul {
   position: absolute;
   left: 50%;
   top: -92px;
-  width: 190px;
-  margin-left: -95px;
+  transform: translateX(-50%);
+  min-width: 190px;
   min-height: 66px;
+  padding: 10px 22px;
+  gap: 8px;
   font-size: 28px;
+  white-space: nowrap;
   background: linear-gradient(#e9fbff, #9be7ff);
-  animation: pop-in 0.3s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  animation: hint-btn-in 0.3s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+}
+
+.btn-hint:active {
+  transform: translateX(-50%) translateY(6px);
+}
+
+.btn-hint svg {
+  flex: none;
+}
+
+@keyframes hint-btn-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.4);
+  }
 }
 
 .choices {
