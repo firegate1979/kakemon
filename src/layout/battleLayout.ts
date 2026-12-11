@@ -1,0 +1,144 @@
+/**
+ * バトル画面の配置を決める純粋なロジック（Vitest でテスト）。
+ * よこむきは これまでの固定値そのまま。たてむきは
+ * 「上: ステータス・モンスター・モヤHP → 中: 式とブロック図 → 下: 大きな選択肢」に ならべる。
+ */
+import { PORTRAIT_W, tallness } from './stage';
+
+export interface Box {
+  left: number;
+  top: number;
+}
+
+export interface BattleLayout {
+  partnerSize: number;
+  partnerBox: Box;
+  enemySize: number;
+  enemyBox: Box;
+  /** 正解のとき あいぼうが突進する きょり */
+  rushX: number;
+  rushY: number;
+  /** まちがいのとき（手前で止まる） */
+  missRushX: number;
+  missRushY: number;
+  /** てきが「ひらり」と よける うごき */
+  dodgeX: number;
+  dodgeY: number;
+  /** のけぞり・登場・退場の よこ移動 */
+  knockX: number;
+  enterX: number;
+  leaveX: number;
+  /** メダルが すいこまれる先（メダルカウンター） */
+  medalTarget: [number, number];
+  /** ヒントのブロック1この大きさ */
+  hintBlock: (rows: number) => number;
+  /** 擬音が大きくなりすぎて はみ出さないための上限 */
+  wordScaleMax: number;
+  /** たてむき: 4択を 2×2 に ならべる */
+  choiceGrid: boolean;
+  /** たてむき用の寸法（CSS変数として わたす）。よこむきは null */
+  portrait: {
+    questionTop: number;
+    questionHeight: number;
+    hintTop: number;
+    answerHeight: number;
+    choiceHeight: number;
+  } | null;
+}
+
+const HUD_MEDAL_LANDSCAPE: [number, number] = [938, 36];
+const HUD_MEDAL_PORTRAIT: [number, number] = [468, 34];
+
+/** ブロック図カードの、ブロック以外の高さ（余白・ふち・ひとこと）。 */
+const HINT_CHROME = 86;
+const HINT_MAX_ROWS = 9;
+/** 2×2 の選択肢にしてよい、ブロックの最小サイズ。 */
+const GRID_MIN_BLOCK = 17;
+
+/** ブロック図の すきま（BlockDiagram と同じ式）。 */
+export const blockGap = (size: number) => Math.max(3, Math.round(size / 7));
+
+/** 高さ zone に 9れつ入る、いちばん大きいブロック。 */
+export function fitHintBlock(zone: number, min = 10, max = 30): number {
+  for (let s = max; s > min; s--) {
+    if (HINT_MAX_ROWS * s + (HINT_MAX_ROWS - 1) * blockGap(s) + HINT_CHROME <= zone) return s;
+  }
+  return min;
+}
+
+export function battleLayout(stage: { w: number; h: number; portrait: boolean }, isBoss: boolean, choiceCount: number): BattleLayout {
+  if (!stage.portrait) {
+    const enemySize = isBoss ? 310 : 230;
+    return {
+      partnerSize: 230,
+      partnerBox: { left: 80, top: 236 },
+      enemySize,
+      enemyBox: isBoss ? { left: 676, top: 168 } : { left: 714, top: 236 },
+      rushX: isBoss ? 340 : 380,
+      rushY: 0,
+      missRushX: 300,
+      missRushY: 0,
+      dodgeX: 64,
+      dodgeY: -22,
+      knockX: 46,
+      enterX: 380,
+      leaveX: 420,
+      medalTarget: HUD_MEDAL_LANDSCAPE,
+      hintBlock: (rows) => (rows >= 8 ? 20 : 22),
+      wordScaleMax: 2,
+      choiceGrid: false,
+      portrait: null,
+    };
+  }
+
+  const H = stage.h;
+  const k = tallness(H);
+  const partnerSize = Math.round(130 + 40 * k);
+  const enemySize = Math.round((isBoss ? 190 : 150) + 50 * k);
+  const partnerLeft = 18;
+  const enemyBox: Box = { left: PORTRAIT_W - (isBoss ? 10 : 18) - enemySize, top: isBoss ? 132 : 150 };
+  // のっぽな画面では、てきを右上・あいぼうを左下に ずらして ななめに向かい合わせる
+  const drop = Math.round((isBoss ? 40 : 120) * k);
+  const partnerBox: Box = { left: partnerLeft, top: enemyBox.top + enemySize - partnerSize + drop };
+  const fightersBottom = partnerBox.top + partnerSize;
+
+  const rushX = Math.max(40, enemyBox.left - 14 - (partnerLeft + partnerSize));
+  const rushY = -Math.round(drop * 0.8);
+
+  const questionTop = fightersBottom + 18;
+  const questionHeight = Math.round(104 + 22 * k);
+
+  // 式の下 〜 選択肢の上 が ブロック図の場所。
+  // 4択は、ブロック図が小さくなりすぎない高さがあれば 2×2 の大きなボタン。なければ 1れつ。
+  const hintTop = questionTop + questionHeight + 9 + 12;
+  const plan = (grid: boolean) => {
+    const choiceHeight = grid ? Math.round(100 + 12 * k) : Math.round(118 + 30 * k);
+    const answerHeight = (grid ? choiceHeight * 2 + 18 : choiceHeight) + 12;
+    const answerTop = H - 26 - answerHeight;
+    return { choiceHeight, answerHeight, block: fitHintBlock(answerTop - 12 - hintTop) };
+  };
+  const gridPlan = choiceCount >= 4 ? plan(true) : null;
+  const choiceGrid = gridPlan !== null && gridPlan.block >= GRID_MIN_BLOCK;
+  const { choiceHeight, answerHeight, block } = choiceGrid ? gridPlan : plan(false);
+
+  return {
+    partnerSize,
+    partnerBox,
+    enemySize,
+    enemyBox,
+    rushX,
+    rushY,
+    missRushX: Math.round(rushX * 0.75),
+    missRushY: Math.round(rushY * 0.75),
+    dodgeX: 22,
+    dodgeY: -26,
+    knockX: 26,
+    enterX: 300,
+    leaveX: 320,
+    medalTarget: HUD_MEDAL_PORTRAIT,
+    hintBlock: () => block,
+    wordScaleMax: 1.2,
+    choiceGrid,
+    portrait: { questionTop, questionHeight, hintTop, answerHeight, choiceHeight },
+  };
+}

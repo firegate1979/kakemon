@@ -1,0 +1,19 @@
+# 依存・ビルド成果物
+node_modules
+dist
+dev-dist
+coverage
+
+# ローカル設定・ログ
+*.local
+.env
+.env.*
+*.log
+.vite
+
+# OS・エディタ
+.DS_Store
+Thumbs.db
+.idea
+.vscode/*
+!.vscode/extensions.json

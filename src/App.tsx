@@ -1,0 +1,71 @@
+import type { CSSProperties } from 'react';
+import { FxCanvas } from './fx/FxCanvas';
+import { StageProvider, useStageFit } from './layout/StageContext';
+import { BattleScreen } from './screens/BattleScreen';
+import { ChooseScreen } from './screens/ChooseScreen';
+import { EvolveScreen } from './screens/EvolveScreen';
+import { GachaScreen } from './screens/GachaScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { IntroScreen } from './screens/IntroScreen';
+import { ResultScreen } from './screens/ResultScreen';
+import { TitleScreen } from './screens/TitleScreen';
+import { ZukanScreen } from './screens/ZukanScreen';
+import { useGame } from './store/gameStore';
+
+function CurrentScreen() {
+  const screen = useGame((s) => s.screen);
+  const battleKey = useGame((s) => s.battleKey);
+  switch (screen) {
+    case 'title':
+      return <TitleScreen />;
+    case 'choose':
+      return <ChooseScreen />;
+    case 'intro':
+      return <IntroScreen />;
+    case 'home':
+      return <HomeScreen />;
+    case 'battle':
+      return <BattleScreen key={battleKey} />;
+    case 'result':
+      return <ResultScreen />;
+    case 'gacha':
+      return <GachaScreen />;
+    case 'evolve':
+      return <EvolveScreen />;
+    case 'zukan':
+      return <ZukanScreen />;
+  }
+}
+
+/**
+ * 固定サイズのステージ（よこむき 1024×768 / たてむき 540×高さ）を、画面に合わせて拡大縮小する。
+ * スマホを たてに持っても、iPad を よこに置いても、そのまま あそべる。
+ */
+export function App() {
+  const fit = useStageFit();
+  const screen = useGame((s) => s.screen);
+  const reduced = useGame((s) => s.save.reducedFx);
+
+  const stageStyle = {
+    width: fit.w,
+    height: fit.h,
+    left: `calc(50% + ${fit.offsetX}px)`,
+    top: `calc(50% + ${fit.offsetY}px)`,
+    transform: `translate(-50%, -50%) scale(${fit.scale})`,
+    '--stage-w': `${fit.w}px`,
+    '--stage-h': `${fit.h}px`,
+  } as CSSProperties;
+
+  return (
+    <StageProvider value={fit}>
+      <div className={`viewport${reduced ? ' reduced-fx' : ''}`}>
+        <div className={`stage ${fit.portrait ? 'is-portrait' : 'is-landscape'}`} style={stageStyle}>
+          <div className="screen-holder" key={screen}>
+            <CurrentScreen />
+          </div>
+          <FxCanvas />
+        </div>
+      </div>
+    </StageProvider>
+  );
+}
