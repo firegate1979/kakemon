@@ -1,0 +1,956 @@
+/* かけモン 九九RPGバトル v1 — げんき（HP）ゲージ・モヤモヤだま・ついげき・ひっさつ・ロール。
+   よこむき（1024×768）が きほん。たてむきの上書きは 各ブロックの下の .is-portrait。
+   場所と大きさは battleLayout() が決める（style で わたす）。ここは 見た目だけ。
+   音は一切使わない。光は 1回ずつ・やわらかく（えんしゅつ ひかえめ では さらに弱く）。 */
+
+/* ───────── ロールの ふだ（⚔ こうげき / ❤ たいりょく / 🛡 ぼうぎょ / ✨ ひっさつ） ───────── */
+
+.skill-chip-hp b {
+  color: #d6336c;
+}
+
+.skill-chip-def b {
+  color: #1c6fd0;
+}
+
+.skill-chip-sp b {
+  color: #a86a00;
+}
+
+/* ───────── バトル: げんき（味方HP）ゲージ ───────── */
+
+.team-hp {
+  position: absolute;
+  z-index: 4;
+}
+
+.team-hp-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.team-hp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(#8fe37f, #3fba58);
+  border-radius: 999px 0 0 999px;
+}
+
+.team-hp-low {
+  background: linear-gradient(#ffc078, #ff922b);
+}
+
+.team-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 17px;
+  line-height: 1;
+  color: #fff;
+  white-space: nowrap;
+  text-shadow: -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 2px 2px 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink),
+    2px 0 0 var(--ink), -2px 0 0 var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-hp-hit {
+  animation: team-hp-hit 0.4s ease-out both;
+}
+
+@keyframes team-hp-hit {
+  0% {
+    transform: translateX(0);
+    filter: brightness(1.5);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  100% {
+    transform: translateX(0);
+    filter: none;
+  }
+}
+
+/* ───────── バトル: てきの ぎょう（モヤモヤだま ＋ モヤゲージ） ───────── */
+
+.moya-row {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.moya-row .hp-bar {
+  flex: 1;
+  width: auto;
+  height: 100%;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.moya-row .hp-text {
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* へった ぶんの 帯: 白 = 答えの ぶん / なかまの色 = ついげきの ぶん */
+.hp-ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  opacity: 0;
+}
+
+.hp-ghost-answer {
+  background: #fff;
+}
+
+.hp-text {
+  z-index: 1;
+}
+
+.orbs {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.orb {
+  flex: none;
+  position: relative;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.orb-on {
+  background: radial-gradient(circle at 34% 30%, #f3e2ff 0 14%, #b98bff 34%, #6b3fc4 78%);
+  box-shadow: 0 0 0 2px rgba(201, 167, 255, 0.7);
+  animation: orb-on 0.34s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+@keyframes orb-on {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+/* つぎの 正解の あとに こうげきが くる: たまが ゆっくり ふくらむ（点滅は しない） */
+.orbs-warn .orb-on {
+  animation: orb-warn 1s ease-in-out infinite;
+}
+
+@keyframes orb-warn {
+  50% {
+    transform: scale(1.16);
+  }
+}
+
+.orbs-fire .orb-on {
+  background: radial-gradient(circle at 34% 30%, #fff 0 16%, #e2b8ff 36%, #8a4fe0 80%);
+  animation: orb-fire 0.3s ease-in-out 2;
+}
+
+@keyframes orb-fire {
+  50% {
+    transform: translateY(-4px) scale(1.2);
+  }
+}
+
+.orbs-off {
+  opacity: 0.4;
+}
+
+/* ───────── バトル: コンボの ふだ（場所は battleLayout） ───────── */
+
+.battle-screen .combo-badge {
+  position: absolute;
+  z-index: 4;
+  padding: 0 10px 0 4px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.battle-screen .combo-badge b {
+  font-size: 46px;
+  line-height: 1;
+}
+
+/* ───────── バトル: ひっさつ ゲージ（★5つ）と まるい ボタン ───────── */
+
+.special-gauge {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 6px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(36, 20, 69, 0.72);
+}
+
+.special-star {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+}
+
+.special-star path {
+  fill: rgba(255, 255, 255, 0.25);
+  stroke: var(--ink);
+}
+
+.special-star-on path {
+  fill: var(--sun);
+}
+
+.special-star-on {
+  animation: orb-on 0.34s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+.special-gauge-full {
+  background: linear-gradient(90deg, #ff9f43, #ffd23f);
+}
+
+.btn-special {
+  position: absolute;
+  z-index: 6;
+  padding: 0;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: linear-gradient(#f1edf8, #cfc8dd);
+  box-shadow: 0 6px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.1;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.btn-special:disabled {
+  cursor: default;
+}
+
+.btn-special-charging .skill-icon {
+  filter: grayscale(0.9);
+  opacity: 0.6;
+}
+
+.btn-special-charging .btn-special-text {
+  opacity: 0.6;
+}
+
+.btn-special-ready {
+  background: radial-gradient(circle at 35% 28%, #fffbe0, #ffd23f 55%, #ff9f43);
+  box-shadow: 0 6px 0 var(--ink), 0 0 0 6px rgba(255, 255, 255, 0.85);
+  animation: special-ready 0.9s ease-in-out infinite;
+}
+
+@keyframes special-ready {
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+.btn-special-ready:active {
+  animation: none;
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--ink), 0 0 0 6px rgba(255, 255, 255, 0.85);
+}
+
+.btn-special-armed {
+  background: radial-gradient(circle at 35% 28%, #fff3a8, #ff9f43 50%, #ff5d5d);
+  color: #fff;
+  text-shadow: var(--outline-3);
+  box-shadow: 0 6px 0 var(--ink), 0 0 0 6px rgba(255, 224, 102, 0.9);
+}
+
+.btn-special-finish {
+  background: conic-gradient(#ffb3d1, #ffe98a, #b8f0a8, #a8e0ff, #d9c2ff, #ffb3d1);
+  font-size: 14px;
+  box-shadow: 0 6px 0 var(--ink), 0 0 0 6px rgba(255, 255, 255, 0.85);
+}
+
+.btn-special-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  padding: 0 10px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+/* かまえ中: あいぼうが ひかる（gsap が transform を使うので filter だけ） */
+.battle-partner.is-armed .mon {
+  filter: drop-shadow(0 0 10px #ffe066) drop-shadow(0 0 3px #fff);
+}
+
+/* ───────── バトル: ついげき・連続ヒット・てきの こうげき ───────── */
+
+.pop-multi,
+.pop-pursuit,
+.pop-loss,
+.pop-kakin,
+.moya-ball,
+.guard-shield,
+.special-cutin,
+.special-dim {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* ひっさつの 連続ヒット: ぜんぶ 答えの数（45！45！45！） */
+.pop-multi {
+  z-index: 8;
+  text-align: center;
+  font-size: 104px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow: var(--outline-5), 0 10px 0 rgba(232, 69, 44, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+/* なかまの ついげき: 答えより ずっと 小さい べつの数字 */
+.pop-pursuit {
+  z-index: 8;
+  width: 120px;
+  text-align: center;
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: var(--outline-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-loss {
+  z-index: 8;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffd0e4;
+  text-shadow: var(--outline-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-kakin {
+  z-index: 8;
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 1;
+  color: #9be7ff;
+  text-shadow: var(--outline-5), 0 6px 0 rgba(36, 20, 69, 0.4);
+}
+
+.moya-ball {
+  z-index: 7;
+  width: 54px;
+  height: 54px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #f3e2ff 0 12%, #b98bff 34%, #5b34a8 80%);
+  box-shadow: 0 0 0 5px rgba(201, 167, 255, 0.45);
+}
+
+.guard-shield {
+  z-index: 7;
+  line-height: 0;
+  filter: drop-shadow(0 0 8px rgba(155, 231, 255, 0.9));
+}
+
+/* ───────── バトル: ひっさつの カットイン ───────── */
+
+.special-dim {
+  inset: 0;
+  z-index: 7;
+  background: #1a0f33;
+}
+
+.special-cutin {
+  left: 0;
+  right: 0;
+  z-index: 9;
+  height: 176px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-top: 6px solid var(--ink);
+  border-bottom: 6px solid var(--ink);
+  background: repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.28) 0 14px, rgba(255, 255, 255, 0) 14px 46px), linear-gradient(90deg, #ff9f43, #ffd23f 50%, #ff9f43);
+}
+
+.special-cutin-finish {
+  background: repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.32) 0 14px, rgba(255, 255, 255, 0) 14px 46px),
+    linear-gradient(90deg, #ffb3d1, #ffe98a, #b8f0a8, #a8e0ff, #d9c2ff);
+}
+
+.special-cutin-text {
+  font-size: 84px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #fff;
+  text-shadow: var(--outline-5), 0 9px 0 rgba(36, 20, 69, 0.45);
+  transform: rotate(-3deg);
+}
+
+.special-cutin-finish .special-cutin-text {
+  font-size: 50px;
+}
+
+/* ───────── バトル: ぬしの「ふらふら」 ───────── */
+
+.dizzy-stars {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  width: 0;
+  height: 0;
+  animation: dizzy-spin 1.6s linear infinite;
+  pointer-events: none;
+}
+
+.dizzy-stars span {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  background: var(--sun);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+
+.dizzy-stars span:nth-child(1) {
+  transform: translateX(54px);
+}
+
+.dizzy-stars span:nth-child(2) {
+  transform: rotate(120deg) translateX(54px);
+}
+
+.dizzy-stars span:nth-child(3) {
+  transform: rotate(240deg) translateX(54px);
+}
+
+@keyframes dizzy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ───────── バトル: ぬし戦の まえの ひとこと ───────── */
+
+.boss-tip {
+  max-width: 620px;
+  padding: 22px 36px 30px;
+}
+
+.boss-tip .dialog-title {
+  margin-bottom: 10px;
+  font-size: 36px;
+  white-space: nowrap;
+}
+
+.boss-tip-line {
+  font-size: 24px;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.boss-tip-line b {
+  color: #e8452c;
+  font-size: 1.15em;
+}
+
+.boss-tip-advice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 8px 0 18px;
+  padding: 6px 14px;
+  border-radius: 18px;
+  background: #fff3b0;
+  font-size: 21px;
+}
+
+.boss-tip .dialog-buttons {
+  gap: 14px;
+}
+
+/* ───────── たてむき ───────── */
+
+.is-portrait .battle-screen .fighter-info {
+  top: 66px;
+}
+
+/* たてむきは なまえの ふだを 1ぎょうの 高さに そろえる（すぐ下が ゲージ） */
+.is-portrait .battle-screen .fighter-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.is-portrait .battle-screen .fighter-name .type-badge {
+  padding: 1px 8px;
+  border-width: 2px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.is-portrait .team-hp-bar {
+  border-width: 3px;
+}
+
+.is-portrait .team-hp-text,
+.is-portrait .moya-row .hp-text {
+  font-size: 15px;
+}
+
+.is-portrait .moya-row {
+  gap: 5px;
+}
+
+.is-portrait .moya-row .hp-bar {
+  border-width: 3px;
+}
+
+.is-portrait .orb {
+  border-width: 2.5px;
+}
+
+.is-portrait .battle-screen .combo-badge b {
+  font-size: 40px;
+}
+
+.is-portrait .special-gauge {
+  padding: 0 4px;
+  border-width: 2.5px;
+}
+
+.is-portrait .special-star {
+  width: 17px;
+  height: 17px;
+}
+
+.is-portrait .btn-special {
+  font-size: 16px;
+}
+
+.is-portrait .btn-special-finish {
+  font-size: 13px;
+}
+
+.is-portrait .pop-multi {
+  font-size: 76px;
+}
+
+.is-portrait .pop-pursuit {
+  font-size: 36px;
+}
+
+.is-portrait .pop-kakin {
+  font-size: 36px;
+}
+
+.is-portrait .special-cutin {
+  height: 138px;
+  gap: 6px;
+}
+
+.is-portrait .special-cutin-text {
+  font-size: 60px;
+}
+
+.is-portrait .special-cutin-finish .special-cutin-text {
+  font-size: 34px;
+}
+
+.is-portrait .special-cutin-finish .special-cutin-text span {
+  display: block;
+}
+
+.is-portrait .boss-tip {
+  max-width: 500px;
+  padding: 18px 22px 26px;
+}
+
+.is-portrait .boss-tip .dialog-title {
+  font-size: 29px;
+}
+
+.is-portrait .boss-tip-line {
+  font-size: 21px;
+}
+
+.is-portrait .boss-tip-advice {
+  font-size: 18px;
+}
+
+/* ───────── なかま画面: 「パーティの ちから」4本メーター ───────── */
+
+.party-power {
+  position: absolute;
+  left: 36px;
+  top: 334px;
+  width: 606px;
+  height: 56px;
+  padding: 0 14px 0 16px;
+  border-radius: 22px;
+  background: rgba(36, 20, 69, 0.82);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.party-power-title {
+  flex: none;
+  font-size: 15px;
+  line-height: 1.2;
+  color: #ffe066;
+}
+
+.power-meter {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 5px;
+  row-gap: 3px;
+  align-items: center;
+}
+
+.power-meter .skill-icon {
+  grid-row: 1 / 3;
+}
+
+.power-meter-text {
+  font-size: 21px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: pop-in 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  transform-origin: 0 50%;
+}
+
+.power-meter-bar {
+  position: relative;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.power-meter-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: #ffb347;
+  transition: width 0.35s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.power-meter-hp .power-meter-fill {
+  background: #ff8fb4;
+}
+
+.power-meter-def .power-meter-fill {
+  background: #6ac6ff;
+}
+
+.power-meter-sp .power-meter-fill {
+  background: #ffe066;
+}
+
+/* 13体（ガチャの12体 ＋ ぬし）を 7れつ × 2だん に ならべる */
+.party-roster {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px 8px;
+}
+
+.party-card-boss {
+  background: linear-gradient(135deg, #e9dcff, #ffe3ef 55%, #fff6c9);
+}
+
+.party-card-nushi,
+.party-detail-nushi {
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffe066;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.party-detail-nushi {
+  display: inline-block;
+  padding: 1px 16px;
+  font-size: 18px;
+}
+
+.party-detail .skill-chips {
+  max-width: 280px;
+}
+
+.party-slot .skill-chip-all {
+  gap: 2px;
+  padding: 1px 6px;
+}
+
+.is-portrait .party-power {
+  left: 20px;
+  top: 288px;
+  width: 500px;
+  height: 48px;
+  padding: 0 10px 0 12px;
+  gap: 8px;
+  border-radius: 18px;
+}
+
+.is-portrait .party-power-title {
+  font-size: 13px;
+}
+
+.is-portrait .power-meter {
+  column-gap: 4px;
+  row-gap: 2px;
+}
+
+.is-portrait .power-meter-text {
+  font-size: 18px;
+}
+
+.is-portrait .power-meter-bar {
+  height: 9px;
+}
+
+.is-portrait .party-roster {
+  gap: 8px 6px;
+}
+
+.is-portrait .party-card-nushi {
+  font-size: 11px;
+}
+
+.is-portrait .party-detail-nushi {
+  font-size: 15px;
+}
+
+.is-portrait .party-detail .skill-chips {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 3px;
+}
+
+.is-portrait .party-detail .skill-chip {
+  padding: 0 6px 0 2px;
+  border-width: 2px;
+  font-size: 14px;
+}
+
+/* ───────── リザルト: はらした かず・げんきボーナス・ノーダウンおうかん ───────── */
+
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 0;
+  border-top: 3px dashed rgba(36, 20, 69, 0.18);
+}
+
+.result-stats li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0 2px;
+  border-radius: 14px;
+  background: #fff3b0;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.result-stats b {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 30px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-stats small {
+  font-size: 17px;
+  opacity: 0.7;
+}
+
+.result-stats .result-stat-cleared {
+  background: #eadcff;
+}
+
+.result-stats .result-stat-genki {
+  background: #ffe0ea;
+}
+
+.result-card:has(.result-stats) .result-plus {
+  font-size: 72px;
+}
+
+.result-crown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding: 4px 12px 4px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: linear-gradient(#fffbe0, #ffe066);
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+  animation: pop-in 0.4s 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.is-portrait .result-stats li {
+  font-size: 14px;
+}
+
+.is-portrait .result-stats b {
+  font-size: 28px;
+}
+
+.is-portrait .result-card:has(.result-stats) .result-plus {
+  font-size: 64px;
+}
+
+/* ───────── 保護者メニュー: てきの つよさ ───────── */
+
+.segmented {
+  flex: none;
+  display: inline-flex;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #cfc8dd;
+  overflow: hidden;
+}
+
+.segmented-btn {
+  min-width: 78px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.segmented-on {
+  background: var(--leaf);
+  color: #fff;
+}
+
+/* 設定が 3ぎょうに なったので つめる。入りきらない 小さな画面は たてに スクロール */
+.parent-row {
+  padding: 6px 0;
+}
+
+.parent-col {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.parent-col h3 {
+  margin: 8px 0 5px;
+}
+
+.parent-table td {
+  padding: 2px 6px;
+}
+
+.parent-note {
+  margin-top: 6px;
+  line-height: 1.4;
+}
+
+.is-portrait .parent-col h3 {
+  margin: 12px 0 6px;
+}
+
+.is-portrait .parent-panel {
+  max-height: 960px;
+}
+
+.is-portrait .parent-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.is-portrait .parent-col {
+  overflow-y: visible;
+}
+
+.is-portrait .parent-row {
+  padding: 10px 0;
+}
+
+/* ───────── えんしゅつ ひかえめ ───────── */
+
+.reduced-fx .orbs-warn .orb-on,
+.reduced-fx .orbs-fire .orb-on,
+.reduced-fx .btn-special-ready,
+.reduced-fx .dizzy-stars,
+.reduced-fx .team-hp-hit {
+  animation: none;
+}
+
+.reduced-fx .battle-partner.is-armed .mon {
+  filter: drop-shadow(0 0 4px #ffe066);
+}

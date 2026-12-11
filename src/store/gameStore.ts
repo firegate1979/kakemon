@@ -5,7 +5,8 @@ import type { BattleMode, BattleState } from '../engine/battle';
 import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
 import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
-import { joinParty, leaveParty, normalizeParty, recommendParty, swapIn, type Party } from '../engine/party';
+import { joinParty, leaveParty, normalizeParty, PARTY_POOL, partyCollection, recommendParty, swapIn, type Party } from '../engine/party';
+import type { Difficulty } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
 import { freshSave, mergeSave, type PlayRecord, type SaveData } from './saveData';
 
@@ -26,10 +27,17 @@ export interface SessionSummary {
   bossFirstDefeat: boolean;
   /** いっしょに たたかった なかま */
   party: Party;
-  /** なかまが あつめた おまけメダル（medals に ふくまれる） */
-  allyMedals: number;
-  /** なかまが コンボを まもった回数 */
-  guardsUsed: number;
+  /** モヤを はらした かず */
+  cleared: number;
+  /** げんきボーナス（medals に ふくまれる）: HP 80%以上 +3 / 50%以上 +2 / ダウンなし +1 */
+  genkiBonus: number;
+  /** ノーダウンおうかん（げんきが 1回も 0 に ならなかった） */
+  crown: boolean;
+  /** おわった時の げんき（HP）と さいだい */
+  hp: number;
+  maxHp: number;
+  /** ひっさつを 出した回数 */
+  specials: number;
   /** きょうの ごほうび（その日の さいしょの クリアなら チケット＋スタンプ） */
   daily: DailyGrant;
   /** クリアした あとの 通算スタンプ */
@@ -70,6 +78,7 @@ interface GameStore {
   autoParty: () => void;
   setPendingJoin: (id: string | null) => void;
   setReducedFx: (on: boolean) => void;
+  setDifficulty: (difficulty: Difficulty) => void;
   resetAll: () => void;
 }
 
@@ -130,8 +139,12 @@ export const useGame = create<GameStore>()(
           bossJustUnlocked: !save.bossUnlocked && unlockedNow,
           bossFirstDefeat,
           party: save.party,
-          allyMedals: battle.allyMedals,
-          guardsUsed: battle.guardsUsed,
+          cleared: battle.cleared,
+          genkiBonus: battle.genkiBonus,
+          crown: battle.downs === 0,
+          hp: battle.partyHp,
+          maxHp: battle.team.maxHp,
+          specials: battle.specials,
           daily: grant,
           stamps: daily.stamps,
         };
@@ -181,7 +194,7 @@ export const useGame = create<GameStore>()(
 
       joinParty: (id) => {
         const { save } = get();
-        if ((save.collection[id]?.count ?? 0) === 0) return false;
+        if ((partyCollection(save.collection, save.bossDefeated)[id]?.count ?? 0) === 0) return false;
         const party = joinParty(save.party, id);
         if (!party.includes(id)) return false;
         set({ save: { ...save, party } });
@@ -191,16 +204,25 @@ export const useGame = create<GameStore>()(
       swapParty: (slot, id) =>
         set((s) => ({
           pendingJoin: null,
-          save: { ...s.save, party: normalizeParty(swapIn(s.save.party, slot, id), s.save.collection, WILD_IDS) },
+          save: {
+            ...s.save,
+            party: normalizeParty(swapIn(s.save.party, slot, id), partyCollection(s.save.collection, s.save.bossDefeated), PARTY_POOL),
+          },
         })),
 
       leaveParty: (id) => set((s) => ({ save: { ...s.save, party: leaveParty(s.save.party, id) } })),
 
-      autoParty: () => set((s) => ({ pendingJoin: null, save: { ...s.save, party: recommendParty(s.save.collection, WILD_IDS) } })),
+      autoParty: () =>
+        set((s) => ({
+          pendingJoin: null,
+          save: { ...s.save, party: recommendParty(partyCollection(s.save.collection, s.save.bossDefeated), PARTY_POOL) },
+        })),
 
       setPendingJoin: (id) => set({ pendingJoin: id }),
 
       setReducedFx: (on) => set((s) => ({ save: { ...s.save, reducedFx: on } })),
+
+      setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty } })),
 
       resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null }),
     }),

@@ -1,11 +1,12 @@
 /**
  * なかま（パーティ）の純粋なロジック（Vitest でテスト）。
  *
- * - あいぼう（固定）＋ なかま2体 ＝ 3体。ここで あつかうのは なかま2体ぶん（やせいモンの id）。
- * - なかまは ダメージもHPも変えない。変えるのは「とくいわざ」（メダル・コンボまもり・フィーバー）だけ。
- * - ★が高いほど とくいわざが強い（★1: 1 / ★2: 2 / ★3: 3 ＋ もう1つ）。
+ * - あいぼう（固定）＋ なかま2体 ＝ 3体。ここで あつかうのは なかま2体ぶん（やせいモン と、たおした あとの ぬし）。
+ * - なかまは「ロール」で パーティを 強くする（⚔ついげき・❤げんき・🛡ぼうぎょ・✨ひっさつ）。
+ *   大きく出る こうげきの数字は いつも「答えの数」。出題・おぼえ度の判定には いっさい さわらない。
+ * - ★が高いほど ロールが強い（★1: 1 / ★2: 2 / ★3: 3 ＋ もう1つ）。
  */
-import { rarityOf, skillsOf, type Rarity, type Skill, type SkillKind } from '../data/monsters';
+import { BOSS_ID, rarityOf, rolesOf, roleValue, WILD_IDS, type Rarity, type Role, type RoleKind } from '../data/monsters';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
 
@@ -15,17 +16,111 @@ export const PARTY_SIZE = 2;
 /** なかまの id（スロット順）。 */
 export type Party = string[];
 
-/** なかまの とくいわざを 合計したもの。バトルに わたす。 */
-export interface PartyPerks {
-  /** モヤを はらすたびに もらえる おまけメダル */
-  medalBonus: number;
-  /** まちがえても コンボが きえない回数（1ぼうけん） */
-  guards: number;
-  /** フィーバーが のびる問題数 */
-  feverBonus: number;
+/** なかまに できる子: やせい12ひき ＋ ぬし（たおした あと）。 */
+export const PARTY_POOL: readonly string[] = [...WILD_IDS, BOSS_ID];
+
+/**
+ * なかま編成で つかう「もっている子」。ぬしは ガチャに 出ないので、
+ * たおした あとだけ もっている ことにする（たおす前は いない）。
+ */
+export function partyCollection(collection: Collection, bossDefeated: boolean): Collection {
+  const { [BOSS_ID]: _boss, ...rest } = collection;
+  return bossDefeated ? { ...rest, [BOSS_ID]: { count: 1, kizuna: 0, shiny: false } } : rest;
 }
 
-export const NO_PERKS: PartyPerks = { medalBonus: 0, guards: 0, feverBonus: 0 };
+/* ───── パーティの ちから（ロールの合計）───── */
+
+/** あいぼうの もとの げんき（HP）。しんかすると ふえる。 */
+export const BASE_HP = 100;
+export const EVOLVED_HP = 120;
+/** ひっさつわざの もとの ヒット数。しんかすると ふえる。 */
+export const BASE_SPECIAL_HITS = 3;
+export const EVOLVED_SPECIAL_HITS = 4;
+/** ⚔ロールが ない なかまの ついげき。 */
+export const BASE_PURSUIT = 5;
+/** 🛡で ふせいでも、これだけは うける。 */
+export const MIN_ENEMY_DAMAGE = 5;
+
+/** バトルに わたす、パーティぜんたいの つよさ。 */
+export interface TeamStats {
+  /** みんなの げんき（HP）の さいだい */
+  maxHp: number;
+  /** なかま 1体ずつの ついげき（いっぱつ せいかいの 時だけ。スロット順） */
+  pursuits: number[];
+  /** モヤモヤだまを へらす量（🛡の合計） */
+  defense: number;
+  /** ひっさつわざの ヒット数 */
+  specialHits: number;
+}
+
+/** なかまなし・しんか前。 */
+export const SOLO_TEAM: TeamStats = { maxHp: BASE_HP, pursuits: [], defense: 0, specialHits: BASE_SPECIAL_HITS };
+
+/** その子の ロールの数字（もっていなければ 0）。 */
+export function roleOf(id: string, kind: RoleKind, roles: (id: string) => Role[] = rolesOf): number {
+  const r = roles(id).find((x) => x.kind === kind);
+  return r ? roleValue(r) : 0;
+}
+
+/** なかま 1体の ついげき（⚔ロールなら +10/+15/+20、ほかは +5）。 */
+export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf): number {
+  return Math.max(BASE_PURSUIT, roleOf(id, 'atk', roles));
+}
+
+/** パーティの つよさ。ロールは たし算。 */
+export function teamStats(party: readonly string[], evolved = false, roles: (id: string) => Role[] = rolesOf): TeamStats {
+  const members = party.slice(0, PARTY_SIZE);
+  const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles), 0);
+  return {
+    maxHp: (evolved ? EVOLVED_HP : BASE_HP) + sum('hp'),
+    pursuits: members.map((id) => pursuitOf(id, roles)),
+    defense: sum('def'),
+    specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
+  };
+}
+
+/** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5）。 */
+export function damageTaken(attack: number, defense: number): number {
+  if (attack <= 0) return 0;
+  return Math.max(Math.min(MIN_ENEMY_DAMAGE, attack), attack - defense);
+}
+
+/** 「パーティの ちから」メーター 4本（なかま画面）。 */
+export interface PowerMeter {
+  kind: RoleKind;
+  /** メーターに出す みじかい数字（+15 / 140 / −10 / ×4） */
+  text: string;
+  /** 0〜1 */
+  ratio: number;
+}
+
+/** メーターが まんたんに なる数字（いちばん強い編成より すこし上）。 */
+export const POWER_MAX: Record<RoleKind, number> = { atk: 30, hp: 220, def: 25, sp: 9 };
+
+export function powerMeters(team: TeamStats): PowerMeter[] {
+  const pursuit = team.pursuits.reduce((n, v) => n + v, 0);
+  const ratio = (v: number, kind: RoleKind) => Math.max(0, Math.min(1, v / POWER_MAX[kind]));
+  return [
+    { kind: 'atk', text: `+${pursuit}`, ratio: ratio(pursuit, 'atk') },
+    { kind: 'hp', text: `${team.maxHp}`, ratio: ratio(team.maxHp, 'hp') },
+    { kind: 'def', text: `−${team.defense}`, ratio: ratio(team.defense, 'def') },
+    { kind: 'sp', text: `×${team.specialHits}`, ratio: ratio(team.specialHits, 'sp') },
+  ];
+}
+
+/** その ロールを もつ なかま（演出で だれが 前に出るか）。強い順。 */
+export function roleOwners(party: readonly string[], kind: RoleKind, roles: (id: string) => Role[] = rolesOf): string[] {
+  return party
+    .filter((id) => roleOf(id, kind, roles) > 0)
+    .sort((x, y) => roleOf(y, kind, roles) - roleOf(x, kind, roles));
+}
+
+/** なかまの つよさ（ロールの レベル合計）。★1=1 / ★2=2 / ★3=4 / ぬし=4。 */
+export function rolePower(id: string, roles: (id: string) => Role[] = rolesOf): number {
+  return roles(id).reduce((n, r) => n + r.level, 0);
+}
+
+/* ───── 編成 ───── */
 
 const owned = (collection: Collection, id: string) => (collection[id]?.count ?? 0) > 0;
 
@@ -77,55 +172,31 @@ export function leaveParty(party: readonly string[], id: string): Party {
   return party.filter((p) => p !== id);
 }
 
-/** とくいわざの合計。同じ わざは たし算。 */
-export function partyPerks(party: readonly string[], skills: (id: string) => Skill[] = skillsOf): PartyPerks {
-  const perks = { ...NO_PERKS };
-  for (const id of party.slice(0, PARTY_SIZE)) {
-    for (const s of skills(id)) {
-      if (s.kind === 'medal') perks.medalBonus += s.level;
-      else if (s.kind === 'guard') perks.guards += s.level;
-      else perks.feverBonus += s.level;
-    }
-  }
-  return perks;
-}
-
-/** その わざを もつ なかま（発動の演出で だれが光るか）。強い順。 */
-export function skillOwners(party: readonly string[], kind: SkillKind, skills: (id: string) => Skill[] = skillsOf): string[] {
-  const level = (id: string) => skills(id).find((s) => s.kind === kind)?.level ?? 0;
-  return party
-    .filter((id) => level(id) > 0)
-    .sort((x, y) => level(y) - level(x));
-}
-
-/** なかまの つよさ（とくいわざの レベル合計）。★1=1 / ★2=2 / ★3=4。 */
-export function skillPower(id: string, skills: (id: string) => Skill[] = skillsOf): number {
-  return skills(id).reduce((n, s) => n + s.level, 0);
-}
-
 /**
- * おすすめ編成: もっている子から ★が高い順に2体。
- * 同じ★なら、1体目と ちがう わざの子 → キズナが高い子 → ずかん順。
+ * おすすめ編成: もっている子から つよい順（ロールの レベル合計）に2体。
+ * 同じ つよさなら、1体目と ちがう ロールの子 → キズナが高い子 → ずかん順。
  */
 export function recommendParty(
   collection: Collection,
   pool: readonly string[],
-  rarity: (id: string) => Rarity = rarityOf,
-  skills: (id: string) => Skill[] = skillsOf,
+  power: (id: string) => number = rolePower,
+  roles: (id: string) => Role[] = rolesOf,
 ): Party {
   const mine = pool.filter((id) => owned(collection, id));
-  const rank = (id: string) => rarity(id) * 100 + (collection[id]?.kizuna ?? 0);
+  const rank = (id: string) => power(id) * 100 + (collection[id]?.kizuna ?? 0);
   const sorted = mine.slice().sort((x, y) => rank(y) - rank(x) || pool.indexOf(x) - pool.indexOf(y));
   const first = sorted[0];
   if (!first) return [];
-  const mainKind = skills(first)[0]?.kind;
+  const mainKind = roles(first)[0]?.kind;
   const rest = sorted.slice(1);
   const top = rest[0];
   if (!top) return [first];
-  // 同じ★の中に ちがう わざの子が いれば、そちらを えらぶ
-  const second = rest.find((id) => rarity(id) === rarity(top) && skills(id)[0]?.kind !== mainKind) ?? top;
+  // 同じ つよさの中に ちがう ロールの子が いれば、そちらを えらぶ
+  const second = rest.find((id) => power(id) === power(top) && roles(id)[0]?.kind !== mainKind) ?? top;
   return [first, second];
 }
+
+/* ───── てきの抽選 ───── */
 
 /** てきの 出やすさ（★が高いほど めずらしい）。 */
 export const ENEMY_WEIGHT: Record<Rarity, number> = { 1: 6, 2: 3, 3: 1 };
@@ -157,26 +228,28 @@ export function pickEnemies(
   return out;
 }
 
-/* ───── バトル中の 無音の連携（コンボ連動）───── */
-
 /**
- * なかまの うごき。
- * - hop: その場で 小ジャンプ（コンボ1〜2・やり直し正解）
- * - assist: 1体が 追撃（コンボ3〜4）
- * - allin: 全員集合（コンボ5以上 / フィーバー中）
+ * ぼうけん1回ぶんの てきの ならび（count ひき）。
+ * モヤを はらすたびに 次の子が 出るので、多めに ならべておく。
+ * ひとまわり するまで かぶらず、ふたまわり目も 同じ子が つづけては 出ない。
  */
-export type AllyMove = 'hop' | 'assist' | 'allin';
-
-export function allyMove(e: { combo: number; fever: boolean; retry: boolean }): AllyMove {
-  if (e.retry) return 'hop';
-  if (e.fever || e.combo >= 5) return 'allin';
-  if (e.combo >= 3) return 'assist';
-  return 'hop';
-}
-
-/** 追撃する なかまの スロット（コンボごとに こうたい）。 */
-export function assistSlot(combo: number, partySize: number): number {
-  return partySize <= 1 ? 0 : combo % partySize;
+export function pickLineup(
+  rng: Rng,
+  pool: readonly string[],
+  party: readonly string[],
+  count: number,
+  rarity: (id: string) => Rarity = rarityOf,
+): string[] {
+  const out: string[] = [];
+  const size = enemyPool(pool, party).length;
+  if (size === 0) return out;
+  while (out.length < count) {
+    let round = pickEnemies(rng, pool, party, size, rarity);
+    // ひとまわり目の さいごと、次の さいしょが 同じに ならないように する
+    if (out.length > 0 && round.length > 1 && round[0] === out[out.length - 1]) round = [...round.slice(1), round[0]];
+    out.push(...round);
+  }
+  return out.slice(0, count);
 }
 
 export const CHEERS = ['だいじょうぶ！', 'いっしょに かぞえよ！', 'つぎは いけるよ！'] as const;

@@ -2,19 +2,60 @@ import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import { MULTIPLIERS, type MasteryMap, type Question } from './types';
 
-export const BATTLES_PER_SESSION = 3;
-export const QUESTIONS_PER_BATTLE = 4;
-export const SESSION_LENGTH = BATTLES_PER_SESSION * QUESTIONS_PER_BATTLE; // 12
+/** ぼうけん1回の問題数（かならず 12問 出る）。 */
+export const SESSION_LENGTH = 12;
 export const ADVENTURE_CHOICES = 3;
 export const BOSS_CHOICES = 4;
 
+/** てきの つよさ（保護者メニュー）。 */
+export type Difficulty = 'easy' | 'normal';
+
+/** てき1体ぶん。モヤ（HP）を はらしたら 次の てきが 出る。 */
 export interface EnemyPlan {
-  questions: Question[];
-  /** HP = この敵に出る問題の答えの合計。全問正解でちょうど0になる。 */
+  /** モヤの量（HP） */
   hp: number;
+  /** モヤモヤだまの つよさ */
+  attack: number;
 }
 
-function isFirstEver(mastery: MasteryMap): boolean {
+/**
+ * バトル1回ぶんの よてい。
+ * 問題は かならず ぜんぶ 出る（ぼうけん12問・ぬし9問）。てきの HP は 問題数を 変えない。
+ */
+export interface BattlePlan {
+  questions: Question[];
+  /** 出てくる順。たりなくならないよう 問題数ぶん ある（1問で 1体 はらしても 足りる） */
+  enemies: EnemyPlan[];
+  /** てきが こうげきしてくる間かく（ぼうけん 3問ごと / ぬし 2問ごと） */
+  attackEvery: number;
+}
+
+/** やせいの つよさ: ★1 やせい / ★2 レア / ★3 でんせつ。 */
+export const ENEMY_STATS: Record<1 | 2 | 3, EnemyPlan> = {
+  1: { hp: 80, attack: 10 },
+  2: { hp: 100, attack: 20 },
+  3: { hp: 120, attack: 30 },
+};
+/** ぬし ゴッチ。HP0 で「ふらふら」になり こうげきを やめる（さいごの問題で フィニッシュ）。 */
+export const BOSS_STATS: EnemyPlan = { hp: 300, attack: 20 };
+export const ADVENTURE_ATTACK_EVERY = 3;
+export const BOSS_ATTACK_EVERY = 2;
+
+/**
+ * はじめての ぼうけん専用の モヤ（5×1 から じゅんばんに 出る 9問に 合わせてある）。
+ * - 1体目 30 = 5+10+15: 3問目で はれる（さいしょの モヤモヤだまは とんでこない）
+ * - 2体目 100: 6問目で はじめて こうげきを うけ、7問目で はれる
+ * - 3体目 85 = 40+45: 9問目で はれる
+ */
+export const FIRST_ADVENTURE_HP: readonly number[] = [30, 100, 85];
+
+/** 「やさしい」: モヤは 7わり（5きざみ）・モヤモヤだまは はんぶん。 */
+export function scaleEnemy(e: EnemyPlan, difficulty: Difficulty): EnemyPlan {
+  if (difficulty !== 'easy') return { ...e };
+  return { hp: Math.max(5, Math.round((e.hp * 0.7) / 5) * 5), attack: Math.max(5, Math.round(e.attack / 2 / 5) * 5) };
+}
+
+export function isFirstEver(mastery: MasteryMap): boolean {
   return MULTIPLIERS.every((b) => (mastery[b]?.seen ?? 0) === 0);
 }
 
@@ -82,22 +123,30 @@ export function buildOrder(mastery: MasteryMap, rng: Rng): number[] {
   return order;
 }
 
-function toEnemy(bs: readonly number[], choiceCount: number, rng: Rng): EnemyPlan {
-  const questions = bs.map((b) => makeQuestion(b, choiceCount, rng));
-  return { questions, hp: questions.reduce((s, q) => s + q.answer, 0) };
+export interface PlanOptions {
+  /** 出てくる てきの レア度（順番どおり）。たりない分は ★1 */
+  rarities?: readonly (1 | 2 | 3)[];
+  difficulty?: Difficulty;
 }
 
-/** ぼうけん: やせい3戦 × 4問。 */
-export function buildAdventure(mastery: MasteryMap, rng: Rng): EnemyPlan[] {
-  const order = buildOrder(mastery, rng);
-  const enemies: EnemyPlan[] = [];
-  for (let i = 0; i < BATTLES_PER_SESSION; i++) {
-    enemies.push(toEnemy(order.slice(i * QUESTIONS_PER_BATTLE, (i + 1) * QUESTIONS_PER_BATTLE), ADVENTURE_CHOICES, rng));
-  }
-  return enemies;
+/**
+ * ぼうけん: 12問を とおしで 出す。モヤを はらしたら 次の てき。
+ * 強い パーティほど 同じ 12問で 多くの てきを はらせる（問題数は へらない）。
+ */
+export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions = {}): BattlePlan {
+  const difficulty = opts.difficulty ?? 'normal';
+  const first = isFirstEver(mastery);
+  const questions = buildOrder(mastery, rng).map((b) => makeQuestion(b, ADVENTURE_CHOICES, rng));
+  const enemies = questions.map((_, i) => {
+    const e = scaleEnemy(ENEMY_STATS[opts.rarities?.[i] ?? 1], difficulty);
+    // はじめての ぼうけんは、5とびの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
+    return first && i < FIRST_ADVENTURE_HP.length ? { ...e, hp: FIRST_ADVENTURE_HP[i] } : e;
+  });
+  return { questions, enemies, attackEvery: ADVENTURE_ATTACK_EVERY };
 }
 
-/** ぬしバトル: 5×1〜5×9 を1回ずつ（ばらばら）。HPは答えの合計＝225。 */
-export function buildBoss(rng: Rng): EnemyPlan[] {
-  return [toEnemy(shuffle(rng, MULTIPLIERS), BOSS_CHOICES, rng)];
+/** ぬしバトル: 5×1〜5×9 を1回ずつ（ばらばら）。ゴッチ 1体。 */
+export function buildBoss(rng: Rng, opts: PlanOptions = {}): BattlePlan {
+  const questions = shuffle(rng, MULTIPLIERS).map((b) => makeQuestion(b, BOSS_CHOICES, rng));
+  return { questions, enemies: [scaleEnemy(BOSS_STATS, opts.difficulty ?? 'normal')], attackEvery: BOSS_ATTACK_EVERY };
 }

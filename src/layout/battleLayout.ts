@@ -10,6 +10,11 @@ export interface Box {
   top: number;
 }
 
+export interface Rect extends Box {
+  width: number;
+  height: number;
+}
+
 export interface BattleLayout {
   partnerSize: number;
   partnerBox: Box;
@@ -23,6 +28,18 @@ export interface BattleLayout {
   allyBoxes: [Box, Box];
   /** なかまの ふきだし（おうえん・とくいわざ）。ここを下はしにして 上へ のびる */
   cheer: { left: number; bottom: number; maxWidth: number; maxHeight: number };
+  /** みんなの げんき（HP）ゲージ。あいぼうの なまえの すぐ下 */
+  teamHp: Rect;
+  /** てきの 1ぎょう: モヤモヤだま（よこく）→ モヤ（HP）ゲージ。てきの なまえの すぐ下・かけモンより 上 */
+  enemyRow: Rect;
+  /** モヤモヤだま 1この 大きさと すきま */
+  orbSize: number;
+  orbGap: number;
+  /** コンボの ふだ（げんきゲージの 下。せまい時は あいぼうの 右上） */
+  combo: Box;
+  /** ひっさつボタン（まるい）と ★5つの ゲージ。式・ヒント・選択肢・かけモンの どれとも 重ならない あき領域 */
+  special: Rect;
+  specialGauge: Rect;
   /** 正解のとき あいぼうが突進する きょり */
   rushX: number;
   rushY: number;
@@ -63,6 +80,15 @@ const HINT_MAX_ROWS = 9;
 /** 2×2 の選択肢にしてよい、ブロックの最小サイズ。 */
 const GRID_MIN_BLOCK = 17;
 
+/** たてむき: ゲージの ぎょう（なまえの下）。 */
+const PORTRAIT_BAR_TOP = 106;
+const PORTRAIT_BAR_H = 24;
+/** たてむき: コンボの ふだの 高さ。 */
+export const PORTRAIT_COMBO_H = 46;
+
+/** モヤモヤだま n この はば。 */
+export const orbsWidth = (n: number, size: number, gap: number) => (n <= 0 ? 0 : n * size + (n - 1) * gap);
+
 /** ブロック図の すきま（BlockDiagram と同じ式）。 */
 export const blockGap = (size: number) => Math.max(3, Math.round(size / 7));
 
@@ -89,6 +115,16 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
         { left: 207, top: 480 },
       ],
       cheer: { left: 70, bottom: 476, maxWidth: 280, maxHeight: 48 },
+      // なまえ（〜128）の下。式（左はし 322）より左、あいぼう（上はし 236）より上
+      teamHp: { left: 36, top: 134, width: 250, height: 30 },
+      // てきの なまえ（〜135）の下。ぬし（上はし 168）より上
+      enemyRow: { left: 720, top: 136, width: 268, height: 30 },
+      orbSize: 28,
+      orbGap: 4,
+      combo: { left: 36, top: 178 },
+      // てき（下はし 466 / ぬし 478）と 選択肢（上はし 596）の間、ヒント（右はし 607）より右
+      special: { left: 838, top: 488, width: 96, height: 96 },
+      specialGauge: { left: 684, top: 519, width: 146, height: 34 },
       rushX: isBoss ? 340 : 380,
       rushY: 0,
       missRushX: 300,
@@ -158,6 +194,18 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
   const choiceGrid = gridPlan !== null && gridPlan.block >= GRID_MIN_BLOCK;
   const { choiceHeight, answerHeight, block } = choiceGrid ? gridPlan : plan(false);
 
+  // げんきゲージと てきの ぎょうは、なまえ（66〜104）の下・かけモン（ぬしの 上はし 132）より 上
+  const teamHp: Rect = { left: 14, top: PORTRAIT_BAR_TOP, width: 200, height: PORTRAIT_BAR_H };
+  const enemyRow: Rect = { left: 276, top: PORTRAIT_BAR_TOP, width: 250, height: PORTRAIT_BAR_H };
+  // コンボ: あいぼうの 上が あいていれば ゲージの下。せまい時（ひくい画面）は あいぼうの 右上の あき
+  const comboTop = PORTRAIT_BAR_TOP + PORTRAIT_BAR_H + 14;
+  const combo: Box = partnerBox.top >= comboTop + PORTRAIT_COMBO_H ? { left: 14, top: comboTop } : { left: gapLeft + 6, top: comboTop };
+  // ひっさつ: ブロック図（まん中）の 右の あき。選択肢の すぐ上に ボタン、その上に ★ゲージ
+  const answerTop = H - 26 - answerHeight;
+  const specialSize = 92;
+  const special: Rect = { left: PORTRAIT_W - 16 - specialSize, top: answerTop - 16 - specialSize, width: specialSize, height: specialSize };
+  const specialGauge: Rect = { left: special.left - 10, top: special.top - 34, width: specialSize + 20, height: 26 };
+
   return {
     partnerSize,
     partnerBox,
@@ -166,6 +214,13 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     allySize,
     allyBoxes,
     cheer,
+    teamHp,
+    enemyRow,
+    orbSize: 22,
+    orbGap: 4,
+    combo,
+    special,
+    specialGauge,
     rushX,
     rushY,
     missRushX: Math.round(rushX * 0.75),

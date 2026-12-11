@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
-import { Backdrop, Hearts, RarityStars, SkillChips, SkillList, TypeBadge } from '../components/ui';
-import { BOSS_ID, MONS, PARTNERS, rarityOf, RARITY_LABEL, skillsOf, WILD_IDS, type Rarity } from '../data/monsters';
+import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, TypeBadge } from '../components/ui';
+import { BOSS_ID, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, WILD_IDS, type Rarity } from '../data/monsters';
 import { useStage } from '../layout/StageContext';
 import { tallness } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
@@ -118,9 +118,14 @@ export function ZukanScreen() {
               {mon.name} <TypeBadge type={mon.type} />
             </p>
             <p className="zukan-desc">{mon.desc}</p>
-            {entry.rarity && (
+            {rolesOf(entry.monId).length > 0 && (
               <div className="zukan-skill">
-                {portrait ? <SkillChips skills={skillsOf(entry.monId)} size={22} /> : <SkillList skills={skillsOf(entry.monId)} size={24} />}
+                {/* ぬしは ロールが 4つ: ふだで ならべる */}
+                {portrait || rolesOf(entry.monId).length > 2 ? (
+                  <RoleChips roles={rolesOf(entry.monId)} size={22} />
+                ) : (
+                  <RoleList roles={rolesOf(entry.monId)} size={24} />
+                )}
               </div>
             )}
             {entry.kizuna !== null && (

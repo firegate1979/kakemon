@@ -110,10 +110,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.skill-chip-guard b {
-  color: #1c6fd0;
-}
-
 .skill-chip-name {
   font-size: 0.92em;
 }
@@ -215,7 +211,7 @@
   right: -9%;
 }
 
-/* ───────── バトル: なかま2体・ふきだし・コンボまもり ───────── */
+/* ───────── バトル: なかま2体・ふきだし ───────── */
 
 .battle-ally {
   position: absolute;
@@ -233,51 +229,6 @@
   from {
     opacity: 0;
     transform: translateY(26px) scale(0.5);
-  }
-}
-
-.fighter-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.guard-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 12px 2px 6px;
-  border: 4px solid var(--ink);
-  border-radius: 999px;
-  background: #e9fbff;
-  font-size: 22px;
-  line-height: 1.1;
-  box-shadow: 0 4px 0 var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.guard-chip-used {
-  animation: guard-pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both;
-}
-
-.guard-chip-empty {
-  background: #e7e3f0;
-  color: #7b7196;
-}
-
-.guard-chip-empty .skill-icon {
-  filter: grayscale(1);
-  opacity: 0.6;
-}
-
-@keyframes guard-pop {
-  0% {
-    transform: scale(1.9);
-    filter: brightness(1.6);
-  }
-  100% {
-    transform: scale(1);
-    filter: none;
   }
 }
 
@@ -303,30 +254,6 @@
   animation: callout-in 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) both;
 }
 
-.ally-callout-skill {
-  background: #fff7ae;
-  animation: callout-skill 1.5s ease-out both;
-}
-
-/* ★3 の とくいわざ: にじ色の カットイン */
-.ally-callout-super {
-  padding: 4px 20px 6px;
-  border-width: 5px;
-  background: linear-gradient(90deg, #ffd0e4, #fff3a8, #c9f5bb, #bfe9ff, #e2d0ff);
-  box-shadow: 0 5px 0 var(--ink), 0 0 0 5px rgba(255, 255, 255, 0.85);
-  font-size: 28px;
-  font-weight: 900;
-  animation: callout-super 1.7s ease-out both;
-}
-
-.ally-callout-who {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.62em;
-  line-height: 1.1;
-}
-
 @keyframes callout-in {
   from {
     opacity: 0;
@@ -334,59 +261,8 @@
   }
 }
 
-@keyframes callout-skill {
-  0% {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  14% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-  22%,
-  80% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes callout-super {
-  0% {
-    opacity: 0;
-    transform: translateX(-120px) skewX(-14deg) scale(0.8);
-  }
-  12% {
-    opacity: 1;
-    transform: translateX(10px) skewX(-4deg) scale(1.1);
-  }
-  20%,
-  82% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(30px);
-  }
-}
-
 .fever-burst small {
   white-space: nowrap;
-}
-
-.is-portrait .guard-chip {
-  padding: 1px 9px 1px 4px;
-  border-width: 3px;
-  font-size: 18px;
-  box-shadow: 0 3px 0 var(--ink);
-}
-
-.is-portrait .fighter-row {
-  gap: 5px;
 }
 
 .is-portrait .ally-callout {
@@ -395,40 +271,10 @@
   font-size: 18px;
 }
 
-.is-portrait .ally-callout-super {
-  padding: 3px 14px 4px;
-  font-size: 21px;
-}
-
-/* ───────── リザルト: なかまの おてがら ───────── */
+/* ───────── リザルト: いっしょに たたかった なかま ───────── */
 
 .result-team {
   position: relative;
-}
-
-.result-ally b {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 28px;
-}
-
-.result-ally-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.result-list:has(.result-ally) li {
-  padding: 3px 4px;
-}
-
-.result-card:has(.result-ally) .result-plus {
-  font-size: 72px;
-}
-
-.is-portrait .result-ally b {
-  font-size: 25px;
 }
 
 /* ───────── なかま画面 ───────── */
@@ -540,35 +386,6 @@
   white-space: nowrap;
   box-shadow: 0 4px 0 var(--ink);
   z-index: 2;
-}
-
-.party-perks {
-  position: absolute;
-  left: 36px;
-  top: 340px;
-  width: 606px;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: rgba(36, 20, 69, 0.8);
-  color: #fff;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  white-space: nowrap;
-}
-
-.party-perk {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.party-perk b {
-  color: var(--sun);
-  font-size: 24px;
 }
 
 .party-ask {
@@ -770,19 +587,6 @@
 
 .is-portrait .party-slot-swap {
   font-size: 17px;
-}
-
-.is-portrait .party-perks {
-  left: 20px;
-  top: 292px;
-  width: 500px;
-  height: 40px;
-  gap: 10px;
-  font-size: 16px;
-}
-
-.is-portrait .party-perk b {
-  font-size: 19px;
 }
 
 .is-portrait .party-ask {

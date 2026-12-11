@@ -16,6 +16,7 @@ function formatDate(ms: number): string {
 export function ParentMenu({ onClose }: { onClose: () => void }) {
   const save = useGame((s) => s.save);
   const setReducedFx = useGame((s) => s.setReducedFx);
+  const setDifficulty = useGame((s) => s.setDifficulty);
   const resetAll = useGame((s) => s.resetAll);
   const [confirmReset, setConfirmReset] = useState(false);
   const [tab, setTab] = useState<0 | 1>(0); // たてむきだけ: 2つの列をタブで切りかえる
@@ -152,6 +153,20 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <span className="toggle-knob" />
                 <span className="toggle-text">{save.reducedFx ? 'ON' : 'OFF'}</span>
               </button>
+            </div>
+            <div className="parent-row">
+              <div>
+                <b>てきの つよさ</b>
+                <p>「やさしい」＝敵HP約7割・攻撃半分</p>
+              </div>
+              <span className="segmented" role="group" aria-label="てきの つよさ">
+                <button className={`segmented-btn${save.difficulty === 'easy' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('easy')} aria-pressed={save.difficulty === 'easy'}>
+                  やさしい
+                </button>
+                <button className={`segmented-btn${save.difficulty === 'normal' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('normal')} aria-pressed={save.difficulty === 'normal'}>
+                  ふつう
+                </button>
+              </span>
             </div>
             <div className="parent-row">
               <div>

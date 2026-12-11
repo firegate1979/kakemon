@@ -1,43 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { MONS, RARITY_LABEL, rarityOf, skillsOf, skillShort, skillText, WILD_IDS, ZUKAN_TOTAL, type Rarity, type SkillKind } from '../data/monsters';
-import { answer, createBattle, currentQuestion, feverLength, FEVER_LENGTH, type BattleState, type HitEvent, type MissEvent } from './battle';
+import { BOSS_ID, MONS, RARITY_LABEL, rarityOf, ROLE_KINDS, rolesOf, roleShort, roleText, roleValue, WILD_IDS, ZUKAN_TOTAL, type Rarity, type RoleKind } from '../data/monsters';
 import type { Collection } from './gacha';
-import { initialMastery } from './mastery';
 import {
-  allyMove,
-  assistSlot,
+  BASE_PURSUIT,
   CHEERS,
+  damageTaken,
   enemyPool,
   ENEMY_WEIGHT,
   hasRoom,
   isInParty,
   joinParty,
   leaveParty,
-  NO_PERKS,
   normalizeParty,
+  PARTY_POOL,
   PARTY_SIZE,
-  partyPerks,
+  partyCollection,
   pickEnemies,
+  pickLineup,
+  POWER_MAX,
+  powerMeters,
+  pursuitOf,
   recommendParty,
-  skillOwners,
-  skillPower,
+  roleOf,
+  roleOwners,
+  rolePower,
+  SOLO_TEAM,
   swapIn,
-  type PartyPerks,
+  teamStats,
 } from './party';
 import { seededRng } from './rng';
-import { buildAdventure, buildBoss } from './session';
-import { MULTIPLIERS, type MasteryMap } from './types';
 
 const own = (...ids: string[]): Collection => Object.fromEntries(ids.map((id) => [id, { count: 1, kizuna: 0, shiny: false }]));
 const byRarity = (r: Rarity) => WILD_IDS.filter((id) => rarityOf(id) === r);
+const mainRole = (id: string) => rolesOf(id)[0];
 
-function masteryAt(level: 0 | 1 | 2): MasteryMap {
-  const m = initialMastery();
-  for (const b of MULTIPLIERS) m[b] = { level, levelSession: 1, seen: 1, correct: 1, wrong: 0 };
-  return m;
-}
-
-describe('レア度（★が高いほど 強い）', () => {
+describe('レア度と ロール（★が高いほど 強い）', () => {
   it('やせい12ひき: ★1 が5・★2 が4・★3 が3、ずかんは あいぼう＋ぬしで 14', () => {
     expect(WILD_IDS).toHaveLength(12);
     expect(new Set(WILD_IDS).size).toBe(12);
@@ -48,54 +45,203 @@ describe('レア度（★が高いほど 強い）', () => {
     expect(RARITY_LABEL).toEqual({ 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア' });
   });
 
-  it('全員に なまえ・せつめい・とくいわざが ある', () => {
+  it('全員に なまえ・せつめい・ロールが ある', () => {
     for (const id of WILD_IDS) {
       const def = MONS[id];
       expect(def, id).toBeDefined();
       expect(def.name.length).toBeGreaterThan(0);
-      expect(skillsOf(id).length).toBeGreaterThanOrEqual(1);
-      for (const s of skillsOf(id)) {
-        expect(skillText(s).length).toBeGreaterThan(0);
-        expect(skillShort(s).length).toBeGreaterThan(0);
+      expect(rolesOf(id).length).toBeGreaterThanOrEqual(1);
+      for (const r of rolesOf(id)) {
+        expect(roleText(r).length).toBeGreaterThan(0);
+        expect(roleShort(r).length).toBeGreaterThan(0);
       }
     }
   });
 
-  it('メインの とくいわざの強さ ＝ ★の数（★1: 1 / ★2: 2 / ★3: 3）', () => {
-    for (const id of WILD_IDS) expect(skillsOf(id)[0].level, id).toBe(rarityOf(id));
+  it('ロールの数字: ⚔ +10/+15/+20・❤ +20/+40/+60・🛡 −5/−10/−15・✨ +1/+2/+3', () => {
+    const values = (kind: RoleKind) => ([1, 2, 3] as const).map((level) => roleValue({ kind, level }));
+    expect(values('atk')).toEqual([10, 15, 20]);
+    expect(values('hp')).toEqual([20, 40, 60]);
+    expect(values('def')).toEqual([5, 10, 15]);
+    expect(values('sp')).toEqual([1, 2, 3]);
+    expect(roleShort({ kind: 'atk', level: 2 })).toBe('+15');
+    expect(roleShort({ kind: 'def', level: 3 })).toBe('−15');
+    expect(ROLE_KINDS).toEqual(['atk', 'hp', 'def', 'sp']);
   });
 
-  it('★3 だけが 2つめの わざを もつ（複合効果）', () => {
+  it('12体の わりふり（設計どおり）', () => {
+    const roles = (id: string) => rolesOf(id).map((r) => `${r.kind}${r.level}`);
+    // ★1
+    expect(roles('hitoden')).toEqual(['atk1']);
+    expect(roles('tentogo')).toEqual(['atk1']);
+    expect(roles('hanago')).toEqual(['hp1']);
+    expect(roles('tebukuron')).toEqual(['def1']);
+    expect(roles('chikutan')).toEqual(['sp1']);
+    // ★2
+    expect(roles('koinobon')).toEqual(['atk2']);
+    expect(roles('sakukon')).toEqual(['hp2']);
+    expect(roles('gokakun')).toEqual(['def2']);
+    expect(roles('goennya')).toEqual(['sp2']);
+    // ★3（2つめは レベル1）
+    expect(roles('ryusei')).toEqual(['sp3', 'atk1']);
+    expect(roles('nijipega')).toEqual(['hp3', 'sp1']);
+    expect(roles('mikazukin')).toEqual(['def3', 'hp1']);
+  });
+
+  it('メインの ロールの強さ ＝ ★の数。★3 だけが 2つめの ロール（★1ぶん）を もつ', () => {
     for (const id of WILD_IDS) {
-      const skills = skillsOf(id);
-      expect(skills.length, id).toBe(rarityOf(id) === 3 ? 2 : 1);
-      // 同じ わざを 2つ もたない
-      expect(new Set(skills.map((s) => s.kind)).size).toBe(skills.length);
+      const roles = rolesOf(id);
+      expect(mainRole(id).level, id).toBe(rarityOf(id));
+      expect(roles.length, id).toBe(rarityOf(id) === 3 ? 2 : 1);
+      if (roles[1]) expect(roles[1].level).toBe(1);
+      expect(new Set(roles.map((r) => r.kind)).size).toBe(roles.length);
     }
   });
 
-  it('つよさ（わざレベルの合計）は ★1=1 < ★2=2 < ★3=4。上の★は かならず 下の★より強い', () => {
-    for (const id of byRarity(1)) expect(skillPower(id)).toBe(1);
-    for (const id of byRarity(2)) expect(skillPower(id)).toBe(2);
-    for (const id of byRarity(3)) expect(skillPower(id)).toBe(4);
-    const max = (r: Rarity) => Math.max(...byRarity(r).map((id) => skillPower(id)));
-    const min = (r: Rarity) => Math.min(...byRarity(r).map((id) => skillPower(id)));
-    expect(min(2)).toBeGreaterThan(max(1));
-    expect(min(3)).toBeGreaterThan(max(2));
+  it('つよさ（ロールレベルの合計）は ★1=1 < ★2=2 < ★3=4', () => {
+    for (const id of byRarity(1)) expect(rolePower(id)).toBe(1);
+    for (const id of byRarity(2)) expect(rolePower(id)).toBe(2);
+    for (const id of byRarity(3)) expect(rolePower(id)).toBe(4);
   });
 
-  it('どの わざ（メダル・まもり・フィーバー）にも ★1・★2・★3 の つかい手が いる（集める理由）', () => {
-    for (const kind of ['medal', 'guard', 'fever'] as SkillKind[]) {
-      for (const r of [1, 2, 3] as Rarity[]) {
-        const users = byRarity(r).filter((id) => skillsOf(id)[0].kind === kind);
-        expect(users.length, `${kind} ★${r}`).toBeGreaterThanOrEqual(1);
+  it('どの ロール（⚔ ❤ 🛡 ✨）にも つかい手が いる', () => {
+    for (const kind of ROLE_KINDS) {
+      expect(WILD_IDS.filter((id) => mainRole(id).kind === kind).length, kind).toBeGreaterThanOrEqual(2);
+      expect(byRarity(1).some((id) => mainRole(id).kind === kind), `${kind} ★1`).toBe(true);
+      expect(byRarity(2).some((id) => mainRole(id).kind === kind), `${kind} ★2`).toBe(true);
+    }
+  });
+
+  it('ぬし ゴッチは ばんのうがた（⚔+10・❤+20・🛡−5・✨+1）', () => {
+    expect(rolesOf(BOSS_ID).map((r) => `${r.kind}${r.level}`)).toEqual(['atk1', 'hp1', 'def1', 'sp1']);
+    expect(roleOf(BOSS_ID, 'atk')).toBe(10);
+    expect(roleOf(BOSS_ID, 'hp')).toBe(20);
+    expect(roleOf(BOSS_ID, 'def')).toBe(5);
+    expect(roleOf(BOSS_ID, 'sp')).toBe(1);
+    expect(rolePower(BOSS_ID)).toBe(4);
+  });
+
+  it('知らない id は ★1・ロールなし', () => {
+    expect(rarityOf('nobody')).toBe(1);
+    expect(rolesOf('nobody')).toEqual([]);
+    expect(roleOf('nobody', 'atk')).toBe(0);
+  });
+});
+
+describe('パーティの ちから（ロールは たし算）', () => {
+  it('なかまなし: HP100・ついげきなし・ぼうぎょ0・ひっさつ3ヒット。しんか後は HP120・4ヒット', () => {
+    expect(teamStats([])).toEqual({ maxHp: 100, pursuits: [], defense: 0, specialHits: 3 });
+    expect(teamStats([])).toEqual(SOLO_TEAM);
+    expect(teamStats([], true)).toEqual({ maxHp: 120, pursuits: [], defense: 0, specialHits: 4 });
+  });
+
+  it('ついげき: なかま全員 +5。⚔ロールは +10 / +15（★3 の 2つめ ⚔ は +10）', () => {
+    expect(BASE_PURSUIT).toBe(5);
+    expect(pursuitOf('hanago')).toBe(5);
+    expect(pursuitOf('hitoden')).toBe(10);
+    expect(pursuitOf('koinobon')).toBe(15);
+    expect(pursuitOf('ryusei')).toBe(10);
+    expect(pursuitOf(BOSS_ID)).toBe(10);
+    expect(teamStats(['hanago', 'tebukuron']).pursuits).toEqual([5, 5]);
+    expect(teamStats(['koinobon', 'hitoden']).pursuits).toEqual([15, 10]);
+    expect(teamStats(['chikutan']).pursuits).toEqual([5]);
+  });
+
+  it('❤ は さいだいHP、🛡 は ぼうぎょ、✨ は ひっさつの ヒット数に たされる', () => {
+    expect(teamStats(['hanago', 'sakukon'])).toMatchObject({ maxHp: 160, defense: 0, specialHits: 3 });
+    expect(teamStats(['nijipega', 'sakukon'], true)).toMatchObject({ maxHp: 220, specialHits: 5 });
+    expect(teamStats(['tebukuron', 'gokakun'])).toMatchObject({ maxHp: 100, defense: 15 });
+    expect(teamStats(['mikazukin', 'gokakun'])).toMatchObject({ maxHp: 120, defense: 25 });
+    expect(teamStats(['chikutan', 'goennya'])).toMatchObject({ specialHits: 6 });
+    expect(teamStats(['ryusei', 'goennya'], true)).toMatchObject({ specialHits: 9, pursuits: [10, 5] });
+    // ゴッチ: ぜんぶ すこしずつ
+    expect(teamStats([BOSS_ID])).toEqual({ maxHp: 120, pursuits: [10], defense: 5, specialHits: 4 });
+  });
+
+  it('3体目は 数えない', () => {
+    expect(teamStats(['hanago', 'tebukuron', 'ryusei'])).toEqual(teamStats(['hanago', 'tebukuron']));
+  });
+
+  it('同じ ロールなら ★が高い なかまのほうが 強い', () => {
+    expect(teamStats(['koinobon']).pursuits[0]).toBeGreaterThan(teamStats(['hitoden']).pursuits[0]);
+    expect(teamStats(['nijipega']).maxHp).toBeGreaterThan(teamStats(['sakukon']).maxHp);
+    expect(teamStats(['sakukon']).maxHp).toBeGreaterThan(teamStats(['hanago']).maxHp);
+    expect(teamStats(['mikazukin']).defense).toBeGreaterThan(teamStats(['gokakun']).defense);
+    expect(teamStats(['gokakun']).defense).toBeGreaterThan(teamStats(['tebukuron']).defense);
+    expect(teamStats(['ryusei']).specialHits).toBeGreaterThan(teamStats(['goennya']).specialHits);
+    expect(teamStats(['goennya']).specialHits).toBeGreaterThan(teamStats(['chikutan']).specialHits);
+  });
+
+  it('うける ダメージ ＝ てきの こうげき − ぼうぎょ（さいてい 5）', () => {
+    expect(damageTaken(10, 0)).toBe(10);
+    expect(damageTaken(20, 5)).toBe(15);
+    expect(damageTaken(30, 15)).toBe(15);
+    expect(damageTaken(10, 15)).toBe(5);
+    expect(damageTaken(20, 25)).toBe(5);
+    // 「やさしい」の こうげき5 は そのまま 5
+    expect(damageTaken(5, 10)).toBe(5);
+    expect(damageTaken(0, 10)).toBe(0);
+  });
+
+  it('ロールの もちぬしは 強い順（🛡の「カキン！」で だれが 前に出るか）', () => {
+    expect(roleOwners(['tebukuron', 'mikazukin'], 'def')).toEqual(['mikazukin', 'tebukuron']);
+    expect(roleOwners(['hanago', 'tebukuron'], 'def')).toEqual(['tebukuron']);
+    expect(roleOwners(['hanago', 'tebukuron'], 'sp')).toEqual([]);
+  });
+
+  it('「パーティの ちから」メーターは ⚔ ❤ 🛡 ✨ の 4本。強い編成でも はみ出さない', () => {
+    const solo = powerMeters(teamStats([]));
+    expect(solo.map((m) => m.kind)).toEqual(['atk', 'hp', 'def', 'sp']);
+    expect(solo.map((m) => m.text)).toEqual(['+0', '100', '−0', '×3']);
+    expect(powerMeters(teamStats(['koinobon', 'mikazukin'], true)).map((m) => m.text)).toEqual(['+20', '140', '−15', '×4']);
+    const ids = [...WILD_IDS, BOSS_ID];
+    for (const a of ids) {
+      for (const b of ids) {
+        if (a === b) continue;
+        for (const m of powerMeters(teamStats([a, b], true))) {
+          expect(m.ratio, `${a}+${b} ${m.kind}`).toBeGreaterThanOrEqual(0);
+          expect(m.ratio).toBeLessThanOrEqual(1);
+        }
       }
     }
+    // なかまを ふやすと メーターは のびる
+    expect(powerMeters(teamStats(['koinobon']))[0].ratio).toBeGreaterThan(solo[0].ratio);
+    expect(powerMeters(teamStats(['sakukon']))[1].ratio).toBeGreaterThan(solo[1].ratio);
+    expect(POWER_MAX.atk).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe('ぬし ゴッチを なかまに（たおした あとだけ）', () => {
+  it('なかまに できるのは やせい12ひき ＋ ぬし', () => {
+    expect(PARTY_POOL).toEqual([...WILD_IDS, BOSS_ID]);
   });
 
-  it('知らない id は ★1・わざなし', () => {
-    expect(rarityOf('nobody')).toBe(1);
-    expect(skillsOf('nobody')).toEqual([]);
+  it('たおす前は いない。たおした あとは もっている ことに なる', () => {
+    expect(partyCollection(own('hitoden'), false)[BOSS_ID]).toBeUndefined();
+    expect(partyCollection(own('hitoden'), true)[BOSS_ID]).toEqual({ count: 1, kizuna: 0, shiny: false });
+    expect(partyCollection(own('hitoden'), true).hitoden).toEqual({ count: 1, kizuna: 0, shiny: false });
+    // こわれたセーブに ぬしが まぎれていても、たおす前は なかまに できない
+    expect(partyCollection(own('hitoden', BOSS_ID), false)[BOSS_ID]).toBeUndefined();
+    expect(normalizeParty([BOSS_ID, 'hitoden'], partyCollection(own('hitoden'), false), PARTY_POOL)).toEqual(['hitoden']);
+    expect(normalizeParty([BOSS_ID, 'hitoden'], partyCollection(own('hitoden'), true), PARTY_POOL)).toEqual([BOSS_ID, 'hitoden']);
+  });
+
+  it('もとの コレクションを 書きかえない', () => {
+    const c = own('hitoden');
+    partyCollection(c, true);
+    expect(Object.keys(c)).toEqual(['hitoden']);
+  });
+
+  it('おすすめ編成にも 入る（★2より 強く、★3と 同じ つよさ）', () => {
+    expect(recommendParty(partyCollection(own('hitoden', 'sakukon'), true), PARTY_POOL)).toEqual([BOSS_ID, 'sakukon']);
+    expect(recommendParty(partyCollection(own('hitoden', 'sakukon'), false), PARTY_POOL)).toEqual(['sakukon', 'hitoden']);
+    // ★3 が 2体 いれば ★3 が 先（ずかん順）
+    expect(recommendParty(partyCollection(own('ryusei', 'nijipega'), true), PARTY_POOL)).toEqual(['ryusei', 'nijipega']);
+  });
+
+  it('ぬしは やせいの てきには 出ない（てきの プールは やせいだけ）', () => {
+    const rng = seededRng(5);
+    for (let i = 0; i < 50; i++) expect(pickLineup(rng, WILD_IDS, [BOSS_ID, 'hitoden'], 12)).not.toContain(BOSS_ID);
   });
 });
 
@@ -158,33 +304,6 @@ describe('なかま（パーティ）', () => {
     expect(normalizeParty(['a'], { a: { count: 0, kizuna: 0, shiny: false } }, POOL)).toEqual([]);
   });
 
-  it('とくいわざは たし算（★が高い子を ならべるほど 強い）', () => {
-    expect(partyPerks([])).toEqual(NO_PERKS);
-    expect(partyPerks(['hanago', 'tebukuron'])).toEqual({ medalBonus: 1, guards: 1, feverBonus: 0 });
-    expect(partyPerks(['hanago', 'tentogo'])).toEqual({ medalBonus: 2, guards: 0, feverBonus: 0 });
-    expect(partyPerks(['sakukon', 'gokakun'])).toEqual({ medalBonus: 2, guards: 2, feverBonus: 0 });
-    expect(partyPerks(['ryusei', 'mikazukin'])).toEqual({ medalBonus: 4, guards: 3, feverBonus: 1 });
-    expect(partyPerks(['nijipega', 'koinobon'])).toEqual({ medalBonus: 0, guards: 1, feverBonus: 5 });
-    // 3体目は 数えない
-    expect(partyPerks(['hanago', 'tebukuron', 'ryusei'])).toEqual({ medalBonus: 1, guards: 1, feverBonus: 0 });
-    // NO_PERKS を 書きかえない
-    expect(NO_PERKS).toEqual({ medalBonus: 0, guards: 0, feverBonus: 0 });
-  });
-
-  it('同じ わざなら ★が高い なかまのほうが 効果が大きい', () => {
-    const total = (id: string) => {
-      const p = partyPerks([id]);
-      return p.medalBonus + p.guards + p.feverBonus;
-    };
-    for (const low of byRarity(1)) for (const mid of byRarity(2)) expect(total(mid)).toBeGreaterThan(total(low));
-    for (const mid of byRarity(2)) for (const high of byRarity(3)) expect(total(high)).toBeGreaterThan(total(mid));
-  });
-
-  it('わざの もちぬしは 強い順', () => {
-    expect(skillOwners(['mikazukin', 'ryusei'], 'medal')).toEqual(['ryusei', 'mikazukin']);
-    expect(skillOwners(['hanago', 'tebukuron'], 'guard')).toEqual(['tebukuron']);
-    expect(skillOwners(['hanago', 'tebukuron'], 'fever')).toEqual([]);
-  });
 });
 
 describe('おすすめ編成', () => {
@@ -200,11 +319,11 @@ describe('おすすめ編成', () => {
     expect(mixed).toEqual(['mikazukin', 'sakukon']);
   });
 
-  it('同じ★なら 1体目と ちがう わざの子を えらぶ', () => {
-    // ヒトデン（フィーバー）・チクタン（フィーバー）・テントゴ（メダル）
-    expect(recommendParty(own('hitoden', 'chikutan', 'tentogo'), WILD_IDS)).toEqual(['hitoden', 'tentogo']);
-    // ちがう わざの子が いなければ そのまま 上から
-    expect(recommendParty(own('hitoden', 'chikutan'), WILD_IDS)).toEqual(['hitoden', 'chikutan']);
+  it('同じ★なら 1体目と ちがう ロールの子を えらぶ', () => {
+    // ヒトデン（⚔）・テントゴ（⚔）・チクタン（✨）
+    expect(recommendParty(own('hitoden', 'tentogo', 'chikutan'), WILD_IDS)).toEqual(['hitoden', 'chikutan']);
+    // ちがう ロールの子が いなければ そのまま 上から
+    expect(recommendParty(own('hitoden', 'tentogo'), WILD_IDS)).toEqual(['hitoden', 'tentogo']);
   });
 
   it('同じ★なら キズナが高い子が 先', () => {
@@ -266,208 +385,33 @@ describe('てきの抽選（パーティの子は てきに ならない）', ()
   });
 });
 
-describe('無音の連携（コンボ連動）', () => {
-  it('コンボ1〜2: 小ジャンプ / 3〜4: 1体追撃 / 5以上・フィーバー: 全員集合', () => {
-    expect(allyMove({ combo: 1, fever: false, retry: false })).toBe('hop');
-    expect(allyMove({ combo: 2, fever: false, retry: false })).toBe('hop');
-    expect(allyMove({ combo: 3, fever: false, retry: false })).toBe('assist');
-    expect(allyMove({ combo: 4, fever: false, retry: false })).toBe('assist');
-    expect(allyMove({ combo: 5, fever: false, retry: false })).toBe('allin');
-    expect(allyMove({ combo: 12, fever: false, retry: false })).toBe('allin');
-    expect(allyMove({ combo: 1, fever: true, retry: false })).toBe('allin');
-  });
-
-  it('やり直しの正解は 小ジャンプだけ（ごほうび演出を 強くしない）', () => {
-    expect(allyMove({ combo: 0, fever: false, retry: true })).toBe('hop');
-    expect(allyMove({ combo: 7, fever: true, retry: true })).toBe('hop');
-  });
-
-  it('追撃は 2体が かわりばんこ', () => {
-    expect(assistSlot(3, 2)).toBe(1);
-    expect(assistSlot(4, 2)).toBe(0);
-    expect(assistSlot(3, 1)).toBe(0);
-    expect(assistSlot(4, 1)).toBe(0);
-    for (let c = 0; c < 20; c++) {
-      expect(assistSlot(c, 2)).toBeGreaterThanOrEqual(0);
-      expect(assistSlot(c, 2)).toBeLessThan(2);
+describe('ぼうけん1回ぶんの てきの ならび（モヤを はらすたびに 次の子）', () => {
+  it('12ひき ならぶ。パーティの子は 出ず、同じ子が つづけては 出ない', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const rng = seededRng(seed);
+      const party = recommendParty(own(...WILD_IDS.filter(() => rng() < 0.6)), WILD_IDS);
+      const lineup = pickLineup(rng, WILD_IDS, party, 12);
+      expect(lineup).toHaveLength(12);
+      for (let i = 0; i < lineup.length; i++) {
+        expect(party).not.toContain(lineup[i]);
+        expect(WILD_IDS).toContain(lineup[i]);
+        if (i > 0) expect(lineup[i]).not.toBe(lineup[i - 1]);
+      }
+      // ひとまわり するまでは かぶらない
+      const size = WILD_IDS.length - party.length;
+      expect(new Set(lineup.slice(0, size)).size).toBe(Math.min(size, 12));
     }
   });
 
-  it('おうえんの ことばは 答えを 言わない（数字なし）', () => {
-    expect(CHEERS.length).toBeGreaterThanOrEqual(3);
-    for (const c of CHEERS) expect(c).not.toMatch(/[0-9０-９]/);
+  it('てきが いない時は 空・1ぴきだけの時は その子が つづく', () => {
+    expect(pickLineup(seededRng(1), ['a', 'b'], ['a', 'b'], 5, () => 1)).toEqual([]);
+    expect(pickLineup(seededRng(1), ['a', 'b'], ['a'], 3, () => 1)).toEqual(['b', 'b', 'b']);
   });
 });
 
-describe('なかまが いても 学習の芯は 変わらない', () => {
-  const STRONG: PartyPerks = { medalBonus: 4, guards: 3, feverBonus: 5 };
-  const plan = (seed: number) => buildAdventure(masteryAt(1), seededRng(seed));
-
-  /** きまった「まちがえ方」で 最後まで あそぶ（wrongAt の問題だけ 1回 まちがえる）。 */
-  function play(start: BattleState, wrongAt: (n: number) => boolean) {
-    let s = start;
-    const hits: HitEvent[] = [];
-    const misses: MissEvent[] = [];
-    let n = 0;
-    while (!s.finished) {
-      if (wrongAt(n)) {
-        const r = answer(s, -1);
-        misses.push(r.event as MissEvent);
-        s = r.state;
-      }
-      const r = answer(s, currentQuestion(s).answer);
-      hits.push(r.event as HitEvent);
-      s = r.state;
-      n++;
-    }
-    return { state: s, hits, misses };
-  }
-
-  it('ダメージ・HP・おぼえ度の記録は、なかまが だれでも まったく同じ', () => {
-    const patterns: ((n: number) => boolean)[] = [() => false, (n) => n % 3 === 1, (n) => n === 0 || n === 7, () => true];
-    for (let seed = 1; seed <= 25; seed++) {
-      for (const wrongAt of patterns) {
-        for (const mode of ['adventure', 'boss'] as const) {
-          const enemies = mode === 'boss' ? buildBoss(seededRng(seed)) : plan(seed);
-          const solo = play(createBattle(mode, enemies), wrongAt);
-          const team = play(createBattle(mode, enemies, STRONG), wrongAt);
-          expect(team.hits.map((e) => e.damage)).toEqual(solo.hits.map((e) => e.damage));
-          expect(team.hits.map((e) => e.hpAfter)).toEqual(solo.hits.map((e) => e.hpAfter));
-          expect(team.hits.map((e) => e.enemyDefeated)).toEqual(solo.hits.map((e) => e.enemyDefeated));
-          expect(team.hits.map((e) => e.retry)).toEqual(solo.hits.map((e) => e.retry));
-          expect(team.state.results).toEqual(solo.state.results);
-          expect(team.state.enemies).toEqual(solo.state.enemies);
-          // ダメージは いつも 答えの数 1つだけ
-          expect(team.hits.every((e, i) => e.damage === solo.hits[i].damage && e.damage % 5 === 0)).toBe(true);
-        }
-      }
-    }
-  });
-
-  it('なかまなし（むかしの よび方）は これまでと まったく同じ', () => {
-    const a = play(createBattle('adventure', plan(3)), (n) => n === 4);
-    const b = play(createBattle('adventure', plan(3), NO_PERKS), (n) => n === 4);
-    expect(b.hits).toEqual(a.hits);
-    expect(b.state).toEqual(a.state);
-    expect(a.state.allyMedals).toBe(0);
-    expect(a.state.guardsUsed).toBe(0);
-    expect(a.hits.every((e) => e.allyMedals === 0 && e.guarded === false)).toBe(true);
-  });
-
-  it('メダルあつめ: モヤを はらした時だけ おまけ（★3 は +3）', () => {
-    for (const bonus of [1, 2, 3]) {
-      const solo = play(createBattle('adventure', plan(5)), () => false);
-      const team = play(createBattle('adventure', plan(5), { ...NO_PERKS, medalBonus: bonus }), () => false);
-      expect(team.state.medalsEarned).toBe(solo.state.medalsEarned + bonus * 3);
-      expect(team.state.allyMedals).toBe(bonus * 3);
-      team.hits.forEach((e, i) => {
-        expect(e.allyMedals).toBe(e.enemyDefeated ? bonus : 0);
-        expect(e.medals).toBe(solo.hits[i].medals + e.allyMedals);
-      });
-    }
-    const boss = play(createBattle('boss', buildBoss(seededRng(2)), { ...NO_PERKS, medalBonus: 3 }), () => false);
-    expect(boss.state.allyMedals).toBe(3);
-  });
-
-  it('やり直しの正解は なかまが いても メダル0（モヤを はらした時の おまけは べつ）', () => {
-    const s = createBattle('adventure', plan(9), STRONG);
-    const missed = answer(s, -1).state;
-    const { event } = answer(missed, currentQuestion(missed).answer);
-    expect((event as HitEvent).retry).toBe(true);
-    expect((event as HitEvent).medals).toBe(0);
-    expect((event as HitEvent).allyMedals).toBe(0);
-  });
-
-  it('コンボまもり: まちがえても コンボが きえない。でも その問題は「最初の1回ではない」・メダル0', () => {
-    let s = createBattle('adventure', plan(4), { ...NO_PERKS, guards: 1 });
-    expect(s.guardsLeft).toBe(1);
-    s = answer(s, currentQuestion(s).answer).state;
-    s = answer(s, currentQuestion(s).answer).state;
-    expect(s.combo).toBe(2);
-    const q = currentQuestion(s);
-
-    const miss = answer(s, -1);
-    expect(miss.event).toMatchObject({ type: 'miss', guarded: true, combo: 2, correctAnswer: q.answer });
-    expect(miss.state.combo).toBe(2);
-    expect(miss.state.guardsLeft).toBe(0);
-    expect(miss.state.guardsUsed).toBe(1);
-    expect(currentQuestion(miss.state)).toBe(q);
-
-    // 同じ問題で もう一度 まちがえても、コンボは のこったまま（まもりは ふえも へりもしない）
-    const again = answer(miss.state, -2);
-    expect(again.state.combo).toBe(2);
-    expect(again.state.guardsLeft).toBe(0);
-    expect(again.state.guardsUsed).toBe(1);
-    expect((again.event as MissEvent).guarded).toBeUndefined();
-
-    const retry = answer(again.state, q.answer);
-    const hit = retry.event as HitEvent;
-    expect(hit).toMatchObject({ retry: true, guarded: true, medals: 0, damage: q.answer, combo: 2 });
-    expect(retry.state.combo).toBe(2); // ふえない
-    expect(retry.state.results[2]).toEqual({ b: q.b, firstTryCorrect: false, usedHint: false });
-
-    // 次の正解で コンボが つづく
-    const next = answer(retry.state, currentQuestion(retry.state).answer);
-    expect(next.state.combo).toBe(3);
-
-    // まもりを つかいきった後は いつもどおり 0 にもどる
-    const lost = answer(next.state, -1);
-    expect(lost.state.combo).toBe(0);
-    expect((lost.event as MissEvent).guarded).toBeUndefined();
-  });
-
-  it('コンボまもりは、まもるコンボが ない時には つかわない', () => {
-    const s = createBattle('adventure', plan(4), { ...NO_PERKS, guards: 2 });
-    const miss = answer(s, -1);
-    expect(miss.state.guardsLeft).toBe(2);
-    expect(miss.state.guardsUsed).toBe(0);
-    expect(miss.event).toEqual({ type: 'miss', chosen: -1, correctAnswer: currentQuestion(s).answer });
-  });
-
-  it('★が高い まもりほど たくさん まもれる（1回 / 2回 / 3回）', () => {
-    for (const guards of [1, 2, 3]) {
-      // 2問目から 毎回 1回ずつ まちがえる
-      const { state } = play(createBattle('adventure', plan(6), { ...NO_PERKS, guards }), (n) => n >= 1 && n <= 4);
-      expect(state.guardsUsed).toBe(Math.min(guards, 4));
-    }
-  });
-
-  it('フィーバーのばし: ★1 +1問 / ★2 +2問 / ★3 +3問', () => {
-    expect(feverLength({ perks: NO_PERKS })).toBe(FEVER_LENGTH);
-    for (const bonus of [1, 2, 3]) expect(feverLength({ perks: { ...NO_PERKS, feverBonus: bonus } })).toBe(FEVER_LENGTH + bonus);
-    const feverAt = (bonus: number) =>
-      play(createBattle('adventure', plan(8), { ...NO_PERKS, feverBonus: bonus }), () => false)
-        .hits.map((e, i) => (e.fever ? i : -1))
-        .filter((i) => i >= 0);
-    expect(feverAt(0)).toEqual([5, 6, 7, 10, 11]);
-    expect(feverAt(1)).toEqual([5, 6, 7, 8, 10, 11]);
-    expect(feverAt(2)).toEqual([5, 6, 7, 8, 9, 10, 11]);
-  });
-
-  it('いちばん強い編成でも メダルは ふえすぎない（全問正解で 20〜70）', () => {
-    const parties = [
-      ['ryusei', 'nijipega'],
-      ['ryusei', 'mikazukin'],
-      ['nijipega', 'mikazukin'],
-      ['sakukon', 'goennya'],
-    ];
-    for (const party of parties) {
-      for (let seed = 1; seed <= 10; seed++) {
-        const { state } = play(createBattle('adventure', plan(seed), partyPerks(party)), () => false);
-        expect(state.medalsEarned).toBeGreaterThanOrEqual(20);
-        expect(state.medalsEarned).toBeLessThanOrEqual(70);
-      }
-    }
-  });
-
-  it('★が高い編成ほど、同じ全問正解でも メダルが 多い', () => {
-    const earned = (party: string[]) => play(createBattle('adventure', plan(12), partyPerks(party)), () => false).state.medalsEarned;
-    const none = earned([]);
-    const normal = earned(['hanago', 'hitoden']);
-    const rare = earned(['sakukon', 'koinobon']);
-    const superRare = earned(['ryusei', 'nijipega']);
-    expect(normal).toBeGreaterThan(none);
-    expect(rare).toBeGreaterThan(normal);
-    expect(superRare).toBeGreaterThan(rare);
+describe('おうえん', () => {
+  it('おうえんの ことばは 答えを 言わない（数字なし）', () => {
+    expect(CHEERS.length).toBeGreaterThanOrEqual(3);
+    for (const c of CHEERS) expect(c).not.toMatch(/[0-9０-９]/);
   });
 });

@@ -14,7 +14,7 @@ import { canDraw, draw, GACHA_COST, MAX_KIZUNA, type GachaState } from './gacha'
 import { allMastered, applyResults, initialFact, initialMastery, masteredCount, needsAutoHint, updateFact } from './mastery';
 import { ANSWER_LOCK_MS, isAnswerLocked, makeChoices, makeQuestion, reshuffleChoices } from './questions';
 import { seededRng, shuffle, type Rng } from './rng';
-import { buildAdventure, buildBoss, buildOrder, SESSION_LENGTH } from './session';
+import { BOSS_STATS, buildAdventure, buildBoss, buildOrder, ENEMY_STATS, FIRST_ADVENTURE_HP, scaleEnemy, SESSION_LENGTH } from './session';
 import { MULTIPLIERS, type MasteryMap } from './types';
 
 const POOL = ['a', 'b', 'c', 'd', 'e'];
@@ -238,22 +238,60 @@ describe('出題順（1セッション12問）', () => {
     expect(buildOrder(masteryAt(1), seededRng(5))).toEqual(buildOrder(masteryAt(1), seededRng(5)));
   });
 
-  it('ぼうけんは やせい3戦×4問、HPは答えの合計', () => {
-    const enemies = buildAdventure(masteryAt(1), seededRng(11));
-    expect(enemies).toHaveLength(3);
-    for (const e of enemies) {
-      expect(e.questions).toHaveLength(4);
-      expect(e.hp).toBe(e.questions.reduce((s, q) => s + q.answer, 0));
-      expect(e.questions.every((q) => q.choices.length === 3)).toBe(true);
-    }
+  it('ぼうけんは 12問 とおし・3択。てきは 問題数ぶん ならんでいる（たりなく ならない）', () => {
+    const plan = buildAdventure(masteryAt(1), seededRng(11));
+    expect(plan.questions).toHaveLength(SESSION_LENGTH);
+    expect(plan.questions.every((q) => q.choices.length === 3)).toBe(true);
+    expect(plan.enemies).toHaveLength(SESSION_LENGTH);
+    expect(plan.attackEvery).toBe(3);
+    // レア度を わたさなければ 全員 ★1（HP80・こうげき10）
+    expect(plan.enemies.every((e) => e.hp === 80 && e.attack === 10)).toBe(true);
   });
 
-  it('ぬしは 9問・4択・HP225', () => {
-    const [boss, ...rest] = buildBoss(seededRng(3));
-    expect(rest).toHaveLength(0);
-    expect(boss.hp).toBe(225);
-    expect(boss.questions.map((q) => q.b).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(boss.questions.every((q) => q.choices.length === 4)).toBe(true);
+  it('てきの つよさは レア度で きまる: ★1 80/10・★2 100/20・★3 120/30', () => {
+    expect(ENEMY_STATS).toEqual({ 1: { hp: 80, attack: 10 }, 2: { hp: 100, attack: 20 }, 3: { hp: 120, attack: 30 } });
+    const plan = buildAdventure(masteryAt(1), seededRng(4), { rarities: [3, 2, 1] });
+    expect(plan.enemies.slice(0, 4)).toEqual([
+      { hp: 120, attack: 30 },
+      { hp: 100, attack: 20 },
+      { hp: 80, attack: 10 },
+      { hp: 80, attack: 10 },
+    ]);
+  });
+
+  it('出る問題は てきの レア度や つよさの せっていに よらない（同じ種なら 同じ12問）', () => {
+    const base = buildAdventure(masteryAt(1), seededRng(9)).questions;
+    expect(buildAdventure(masteryAt(1), seededRng(9), { rarities: [3, 3, 3], difficulty: 'easy' }).questions).toEqual(base);
+  });
+
+  it('はじめての ぼうけん: モヤは 30 / 100 / 85（5とびの じゅんばんに 合わせてある）', () => {
+    expect(FIRST_ADVENTURE_HP).toEqual([30, 100, 85]);
+    for (const difficulty of ['normal', 'easy'] as const) {
+      const plan = buildAdventure(initialMastery(), seededRng(3), { difficulty });
+      expect(plan.questions.slice(0, 9).map((q) => q.b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(plan.enemies.slice(0, 3).map((e) => e.hp)).toEqual([30, 100, 85]);
+    }
+    // 2回目からは いつもの モヤ
+    expect(buildAdventure(masteryAt(1), seededRng(3)).enemies[0].hp).toBe(80);
+  });
+
+  it('ぬしは 9問・4択・ゴッチ1体（HP300・こうげき20・2問ごと）', () => {
+    const plan = buildBoss(seededRng(3));
+    expect(plan.questions.map((q) => q.b).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(plan.questions.every((q) => q.choices.length === 4)).toBe(true);
+    expect(plan.enemies).toEqual([{ hp: 300, attack: 20 }]);
+    expect(plan.attackEvery).toBe(2);
+    expect(BOSS_STATS).toEqual({ hp: 300, attack: 20 });
+  });
+
+  it('てきの つよさ「やさしい」: モヤは 7わり・モヤモヤだまは はんぶん（問題は 同じ）', () => {
+    expect(scaleEnemy({ hp: 80, attack: 10 }, 'easy')).toEqual({ hp: 55, attack: 5 });
+    expect(scaleEnemy({ hp: 100, attack: 20 }, 'easy')).toEqual({ hp: 70, attack: 10 });
+    expect(scaleEnemy({ hp: 120, attack: 30 }, 'easy')).toEqual({ hp: 85, attack: 15 });
+    expect(scaleEnemy({ hp: 300, attack: 20 }, 'easy')).toEqual({ hp: 210, attack: 10 });
+    expect(scaleEnemy({ hp: 80, attack: 10 }, 'normal')).toEqual({ hp: 80, attack: 10 });
+    expect(buildBoss(seededRng(3), { difficulty: 'easy' }).enemies).toEqual([{ hp: 210, attack: 10 }]);
+    expect(buildBoss(seededRng(3), { difficulty: 'easy' }).questions).toEqual(buildBoss(seededRng(3)).questions);
   });
 });
 
@@ -267,21 +305,21 @@ describe('バトル', () => {
     const { state, event } = answer(s, q.answer);
     expect(event.type).toBe('hit');
     expect((event as HitEvent).damage).toBe(q.answer);
-    expect(state.enemies[0].hp).toBe(hp - q.answer);
+    expect(state.enemies[0].hp).toBe(Math.max(0, hp - q.answer));
     expect(state.combo).toBe(1);
   });
 
-  it('全問正解で 各やせいのHPがちょうど0になり、12問で終わる', () => {
+  it('全問正解で かならず 12問 出て、12問目で おわる', () => {
     const start = adventure();
     expect(totalQuestions(start)).toBe(12);
     const { state, events } = playPerfect(start);
     expect(events).toHaveLength(12);
     expect(state.finished).toBe(true);
-    expect(state.enemies.every((e) => e.hp === 0)).toBe(true);
-    expect(events.filter((e) => e.enemyDefeated)).toHaveLength(3);
-    expect(events[11].finished).toBe(true);
+    expect(events.slice(0, 11).every((e) => !e.finished)).toBe(true);
+    expect(events[11]).toMatchObject({ finished: true, enemyDefeated: true, hpAfter: 0 });
     expect(state.results).toHaveLength(12);
     expect(state.results.every((r) => r.firstTryCorrect)).toBe(true);
+    expect(state.results.map((r) => r.b)).toEqual(start.questions.map((q) => q.b));
   });
 
   it('まちがいは減点なし: HPもメダルも変わらず、同じ問題をもう一度', () => {
@@ -292,6 +330,7 @@ describe('バトル', () => {
     expect(event).toEqual({ type: 'miss', chosen: wrong, correctAnswer: q.answer });
     expect(state.enemies[0].hp).toBe(s.enemies[0].hp);
     expect(state.medalsEarned).toBe(0);
+    expect(state.partyHp).toBe(s.partyHp);
     expect(currentQuestion(state)).toBe(q);
     expect(state.results).toHaveLength(0);
   });
@@ -321,23 +360,19 @@ describe('バトル', () => {
   });
 
   it('コンボ3からメダルおまけ、擬音が強くなる', () => {
-    const { events } = playPerfect(adventure());
+    // モヤが はれない 大きな てき（メダルの おまけが まざらないように）
+    const plan = buildAdventure(masteryAt(1), seededRng(21));
+    const { events } = playPerfect(createBattle('adventure', { ...plan, enemies: plan.enemies.map(() => ({ hp: 9999, attack: 0 })) }));
     expect(events[0]).toMatchObject({ combo: 1, medals: 1, word: 'ドン！' });
     expect(events[1]).toMatchObject({ combo: 2, medals: 1, word: 'ドン！' });
     expect(events[2]).toMatchObject({ combo: 3, medals: 2, word: 'ドドン！' });
   });
 
-  it('やせいを倒すと ドッカーン！＋ボーナス1メダル', () => {
-    const { events } = playPerfect(adventure());
-    expect(events[3]).toMatchObject({ enemyDefeated: true, word: 'ドッカーン！', medals: 3, hpAfter: 0 });
-  });
-
   it('コンボ5でフィーバー突入 → 次の3問はメダル2倍', () => {
-    const { events } = playPerfect(adventure());
+    const plan = buildAdventure(masteryAt(1), seededRng(21));
+    const { events } = playPerfect(createBattle('adventure', { ...plan, enemies: plan.enemies.map(() => ({ hp: 9999, attack: 0 })) }));
     expect(events[4]).toMatchObject({ combo: 5, feverStarted: true, fever: false, word: 'キラーン！' });
-    for (const i of [5, 6]) expect(events[i]).toMatchObject({ fever: true, medals: 4 });
-    // 8問目（index 7）はフィーバー中＋やせい撃破ボーナス
-    expect(events[7]).toMatchObject({ fever: true, medals: 5, enemyDefeated: true });
+    for (const i of [5, 6, 7]) expect(events[i]).toMatchObject({ fever: true, medals: 4 });
     expect(events[8].fever).toBe(false);
     // コンボ10で2回目のフィーバー（11・12問目）
     expect(events[9]).toMatchObject({ combo: 10, feverStarted: true, fever: false });
@@ -345,11 +380,11 @@ describe('バトル', () => {
     expect(FEVER_LENGTH).toBe(3);
   });
 
-  it('全問正解のメダルは 15〜40 におさまる（毎回ガチャが引ける量）', () => {
+  it('全問正解のメダルは 20〜45 におさまる（毎回ガチャが引ける量）', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const { state } = playPerfect(createBattle('adventure', buildAdventure(masteryAt(1), seededRng(seed))));
       expect(state.medalsEarned).toBeGreaterThanOrEqual(GACHA_COST);
-      expect(state.medalsEarned).toBeLessThanOrEqual(40);
+      expect(state.medalsEarned).toBeLessThanOrEqual(45);
       expect(state.maxCombo).toBe(12);
     }
   });
@@ -364,23 +399,24 @@ describe('バトル', () => {
     expect(s.maxCombo).toBe(2);
   });
 
-  it('ぬしバトル: 9問正解で HP225 がちょうど0、撃破ボーナス5メダル', () => {
+  it('ぬしバトル: かならず 9問。さいごの問題で モヤが はれて 撃破ボーナス5メダル', () => {
     const start = createBattle('boss', buildBoss(seededRng(8)));
-    expect(currentEnemy(start).hp).toBe(225);
+    expect(currentEnemy(start).hp).toBe(300);
     const { state, events } = playPerfect(start);
     expect(events).toHaveLength(9);
     expect(events.reduce((s, e) => s + e.damage, 0)).toBe(225);
     expect(state.enemies[0].hp).toBe(0);
     expect(events[8]).toMatchObject({ enemyDefeated: true, finished: true, word: 'ドッカーン！' });
     expect(events.slice(0, 8).every((e) => !e.enemyDefeated)).toBe(true);
-    // 途中で何回まちがえても、最後はかならず0になる
+    // 途中で何回まちがえても、最後はかならず0になる（やり直しは メダル0 → ボーナスの5だけ）
     let s = start;
     while (!s.finished) {
       s = answer(s, -1).state;
       s = answer(s, currentQuestion(s).answer).state;
     }
     expect(s.enemies[0].hp).toBe(0);
-    expect(s.medalsEarned).toBe(5);
+    expect(s.results).toHaveLength(9);
+    expect(s.medalsEarned - s.genkiBonus).toBe(5);
   });
 
   it('終わったバトルには答えられない', () => {

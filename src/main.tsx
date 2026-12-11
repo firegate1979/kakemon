@@ -6,6 +6,7 @@ import './styles.css';
 import './styles-portrait.css';
 import './styles-party.css';
 import './styles-daily.css';
+import './styles-rpg.css';
 
 installInputGuard();
 

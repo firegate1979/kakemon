@@ -96,7 +96,7 @@ describe('セーブデータの後方互換', () => {
     const save = mergeSave(phase0Save({ hitoden: entry(), hanago: entry(2), tebukuron: entry() }));
     expect(save).toMatchObject({ partner: 'fire', introDone: true, sessionCount: 4, medals: 35, totalMedals: 120, dupStreak: 1, gachaCount: 3 });
     expect(save.collection).toEqual({ hitoden: entry(), hanago: entry(2), tebukuron: entry() });
-    // キズナが高い ハナゴ（メダル）→ ちがう わざの子
+    // キズナが高い ハナゴ（❤）→ ちがう ロールの子
     expect(save.party).toEqual(['hanago', 'hitoden']);
     expect(save.sinceRare).toBe(0);
     expect(save.sinceSuper).toBe(0);
@@ -122,6 +122,23 @@ describe('セーブデータの後方互換', () => {
     expect(broken(['hitoden', 'hitoden', 'hanago', 'hanago'])).toEqual(['hitoden', 'hanago']);
     expect(broken('hitoden')).toEqual([]);
     expect(broken(null)).toEqual([]);
+  });
+
+  it('ぬしは たおした あとだけ なかまに できる（たおす前の セーブに いたら 外す）', () => {
+    const collection = { hitoden: entry(), hanago: entry() };
+    const load = (bossDefeated: boolean) => mergeSave({ ...freshSave(), collection, bossDefeated, party: ['gotchi', 'hanago'] }).party;
+    expect(load(true)).toEqual(['gotchi', 'hanago']);
+    expect(load(false)).toEqual(['hanago']);
+    // ガチャの コレクションには ぬしを 足さない
+    expect(mergeSave({ ...freshSave(), collection, bossDefeated: true }).collection).toEqual(collection);
+  });
+
+  it('てきの つよさ: むかしのセーブ・こわれた 値は「ふつう」', () => {
+    expect(freshSave().difficulty).toBe('normal');
+    const { difficulty: _d, ...old } = freshSave();
+    expect(mergeSave(old).difficulty).toBe('normal');
+    expect(mergeSave({ ...freshSave(), difficulty: 'easy' }).difficulty).toBe('easy');
+    expect(mergeSave({ ...freshSave(), difficulty: 'hard' as SaveData['difficulty'] }).difficulty).toBe('normal');
   });
 
   it('天井カウンターは 0以上の整数に そろえる', () => {
@@ -150,6 +167,7 @@ describe('セーブデータの後方互換', () => {
         'collection',
         'dailyDay',
         'dailyTickets',
+        'difficulty',
         'dupStreak',
         'gachaCount',
         'introDone',

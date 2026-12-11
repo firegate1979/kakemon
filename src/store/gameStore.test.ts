@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
-import { NO_PERKS } from '../engine/party';
+import { SOLO_TEAM } from '../engine/party';
 import { useGame } from './gameStore';
 import { freshSave } from './saveData';
 
@@ -71,12 +71,14 @@ describe('タイトルからの画面遷移と はじめから リセット', ()
 });
 
 /** 12もん ぜんぶ いっぱつ せいかいの ぼうけん（medals: バトルで あつめた メダル）。 */
-function clearedBattle(medals = 14, mode: BattleState['mode'] = 'adventure'): BattleState {
+function clearedBattle(medals = 14, mode: BattleState['mode'] = 'adventure', over: Partial<BattleState> = {}): BattleState {
   return {
     mode,
+    questions: [],
+    questionIndex: 11,
     enemies: [],
     enemyIndex: 0,
-    questionIndex: 0,
+    attackEvery: 3,
     misses: 0,
     hintUsed: false,
     combo: 0,
@@ -85,11 +87,17 @@ function clearedBattle(medals = 14, mode: BattleState['mode'] = 'adventure'): Ba
     medalsEarned: medals,
     results: Array.from({ length: 12 }, (_, i) => ({ b: (i % 9) + 1, firstTryCorrect: true, usedHint: false })),
     finished: true,
-    perks: NO_PERKS,
-    guardsLeft: 0,
-    guarded: false,
-    guardsUsed: 0,
-    allyMedals: 0,
+    team: SOLO_TEAM,
+    partyHp: 70,
+    downs: 0,
+    gauge: 5,
+    armed: false,
+    specials: 1,
+    cleared: 4,
+    dizzy: false,
+    pursuitDamage: 0,
+    genkiBonus: 2,
+    ...over,
   };
 }
 
@@ -208,5 +216,60 @@ describe('きょうの ガチャ と スタンプカード（ストア）', () =
     clear();
     useGame.getState().startNewGame();
     expect(save()).toMatchObject({ dailyDay: '', dailyTickets: 0, stamps: 0, shinyBoost: false });
+  });
+});
+
+describe('RPGバトルの まとめ と ぬしの なかま入り（ストア）', () => {
+  const save = () => useGame.getState().save;
+
+  beforeEach(() => {
+    useGame.setState({
+      save: { ...freshSave(), partner: 'fire', introDone: true, collection: { hitoden: { count: 1, kizuna: 0, shiny: false } } },
+      screen: 'home',
+      battleMode: 'adventure',
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+    });
+  });
+
+  it('リザルトに はらした かず・げんきボーナス・ノーダウンおうかんが のる', () => {
+    useGame.getState().completeBattle(clearedBattle(20, 'adventure', { cleared: 5, genkiBonus: 3, partyHp: 90, downs: 0, specials: 2 }), 60);
+    expect(useGame.getState().summary).toMatchObject({ cleared: 5, genkiBonus: 3, crown: true, hp: 90, maxHp: 100, specials: 2, medals: 20 });
+    // げんきボーナスは バトルの メダルに ふくまれる（二重に 足さない）
+    expect(save().medals).toBe(20);
+  });
+
+  it('ダウンした ぼうけんは おうかんなし（クリアは クリア。メダルも スタンプも もらえる）', () => {
+    useGame.getState().completeBattle(clearedBattle(12, 'adventure', { cleared: 3, genkiBonus: 0, partyHp: 50, downs: 1 }), 60);
+    expect(useGame.getState().summary).toMatchObject({ crown: false, genkiBonus: 0, cleared: 3 });
+    expect(useGame.getState().screen).toBe('result');
+    expect(save().medals).toBe(12);
+    expect(save().stamps).toBe(1);
+  });
+
+  it('ぬしは たおす前は なかまに できない。たおした あとは 編成できる', () => {
+    expect(useGame.getState().joinParty('gotchi')).toBe(false);
+    expect(save().party).toEqual([]);
+    useGame.setState({ save: { ...save(), bossUnlocked: true } });
+    useGame.getState().completeBattle(clearedBattle(20, 'boss'), 60);
+    expect(save().bossDefeated).toBe(true);
+    expect(useGame.getState().joinParty('gotchi')).toBe(true);
+    expect(save().party).toEqual(['gotchi']);
+    expect(useGame.getState().joinParty('hitoden')).toBe(true);
+    useGame.getState().swapParty(0, 'hitoden');
+    expect(save().party).toEqual(['hitoden', 'gotchi']);
+    // おすすめにも 入る
+    useGame.getState().leaveParty('gotchi');
+    useGame.getState().autoParty();
+    expect(save().party).toEqual(['gotchi', 'hitoden']);
+  });
+
+  it('てきの つよさを かえられる（保護者メニュー）。リセットで「ふつう」に もどる', () => {
+    expect(save().difficulty).toBe('normal');
+    useGame.getState().setDifficulty('easy');
+    expect(save().difficulty).toBe('easy');
+    useGame.getState().resetAll();
+    expect(save().difficulty).toBe('normal');
   });
 });

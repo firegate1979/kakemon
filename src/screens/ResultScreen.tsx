@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { StampCard } from '../components/daily';
-import { Backdrop, Gem, MedalCounter, MedalIcon, SkillIcon } from '../components/ui';
+import { Backdrop, CrownIcon, Gem, HeartIcon, MedalCounter, MedalIcon } from '../components/ui';
 import { BOSS_ID, partnerMonId } from '../data/monsters';
 import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
 import { DAN, MULTIPLIERS } from '../engine/types';
@@ -84,7 +84,6 @@ export function ResultScreen() {
   const canGacha = canDrawNext(save);
   const freeGacha = save.dailyTickets > 0;
   const isBoss = summary.mode === 'boss';
-  const allyRow = summary.allyMedals > 0 || summary.guardsUsed > 0;
   const stampBonus = summary.daily.medalBonus;
   // いま おした スタンプは、おす前の カードから 見せる
   const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
@@ -92,7 +91,7 @@ export function ResultScreen() {
   const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked;
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0) - (allyRow ? 44 : 0) - 46 - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked ? 68 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0) - 46 - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked ? 68 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -118,36 +117,57 @@ export function ResultScreen() {
           <div className="result-medals">
             <MedalIcon size={64} />
             <span className="result-plus">+{shownMedals}</span>
+            {summary.crown && (
+              <span className="result-crown">
+                <CrownIcon size={portrait ? 34 : 38} />
+                <span>
+                  ノーダウン
+                  <br />
+                  おうかん
+                </span>
+              </span>
+            )}
           </div>
-          <ul className="result-list">
+          <ul className="result-stats">
             <li>
-              <span>いっぱつ せいかい</span>
+              <span>
+                いっぱつ
+                <br />
+                せいかい
+              </span>
               <b>
-                {summary.firstTry} / {summary.total}
+                {summary.firstTry}
+                <small> / {summary.total}</small>
               </b>
             </li>
             <li>
-              <span>さいだい コンボ</span>
+              <span>
+                さいだい
+                <br />
+                コンボ
+              </span>
               <b>{summary.maxCombo}</b>
             </li>
-            {(summary.allyMedals > 0 || summary.guardsUsed > 0) && (
-              <li className="result-ally">
-                <span>なかまの おてがら</span>
-                <b>
-                  {summary.allyMedals > 0 && (
-                    <span className="result-ally-item">
-                      <SkillIcon kind="medal" size={26} />+{summary.allyMedals}
-                    </span>
-                  )}
-                  {summary.guardsUsed > 0 && (
-                    <span className="result-ally-item">
-                      <SkillIcon kind="guard" size={26} />
-                      {summary.guardsUsed}かい
-                    </span>
-                  )}
-                </b>
-              </li>
-            )}
+            <li className="result-stat-cleared">
+              <span>
+                はらした
+                <br />
+                かず
+              </span>
+              <b>{summary.cleared}</b>
+            </li>
+            <li className="result-stat-genki">
+              <span>
+                げんき
+                <br />
+                ボーナス
+              </span>
+              <b>
+                <HeartIcon size={22} />+{summary.genkiBonus}
+              </b>
+            </li>
+          </ul>
+          <ul className="result-list">
             <li className="result-stamp" ref={stampRef}>
               <span>きょうの スタンプ</span>
               <b>

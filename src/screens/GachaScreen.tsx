@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Backdrop, Hearts, MedalCounter, RarityStars, SkillChips, TypeBadge } from '../components/ui';
-import { MONS, RARITY_LABEL, skillsOf, WILD_IDS, type Rarity } from '../data/monsters';
+import { Backdrop, Hearts, MedalCounter, RarityStars, RoleChips, TypeBadge } from '../components/ui';
+import { MONS, RARITY_LABEL, rolesOf, WILD_IDS, type Rarity } from '../data/monsters';
 import { canDrawNext, dailyPhase, nextDrawShiny } from '../engine/daily';
 import {
   drawsToRare,
@@ -427,7 +427,7 @@ export function GachaScreen() {
                     : `${mon.name}と もっと なかよく なった！`}
             </p>
             <p className="gacha-skill">
-              <SkillChips skills={skillsOf(result.id)} size={fit.portrait ? 24 : 28} full />
+              <RoleChips roles={rolesOf(result.id)} size={fit.portrait ? 24 : 28} full />
             </p>
             {!result.isNew && (
               <p className={`gacha-kizuna${result.kizunaUp ? ' kizuna-up' : ''}`}>

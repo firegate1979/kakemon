@@ -2,12 +2,13 @@
  * セーブデータの形と、読みこみ時の後方互換（Vitest でテスト）。
  * zustand や localStorage には さわらない純粋なロジック。
  */
-import { WILD_IDS, type PartnerKey } from '../data/monsters';
+import type { PartnerKey } from '../data/monsters';
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import type { Collection } from '../engine/gacha';
 import { initialMastery } from '../engine/mastery';
-import { normalizeParty, recommendParty, type Party } from '../engine/party';
+import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
+import type { Difficulty } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
 
 /** 保護者用のプレイ記録（1セッション1行）。 */
@@ -37,8 +38,10 @@ export interface SaveData extends DailyState {
   bossDefeated: boolean;
   reducedFx: boolean;
   log: PlayRecord[];
-  /** いっしょに ぼうけんする なかま（やせいモンの id・2体まで）。あいぼうは べつ */
+  /** いっしょに ぼうけんする なかま（やせいモン か、たおした あとの ぬし・2体まで）。あいぼうは べつ */
   party: Party;
+  /** てきの つよさ（保護者メニュー）。むかしのセーブには ない → ふつう */
+  difficulty: Difficulty;
   /** ガチャ: ★2以上が 出ていない回数（レア天井） */
   sinceRare: number;
   /** ガチャ: ★3が 出ていない回数（スーパーレア天井） */
@@ -64,6 +67,7 @@ export function freshSave(): SaveData {
     reducedFx: false,
     log: [],
     party: [],
+    difficulty: 'normal',
     sinceRare: 0,
     sinceSuper: 0,
     ...freshDaily(),
@@ -83,21 +87,23 @@ const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
  * 保存されていたデータを いまの形に合わせる。
  * - なかった項目は はじめの値で うめる（むかしのセーブも そのまま つづきから あそべる）。
  * - パーティが まだない むかしのセーブ: もっている子から おすすめの2体を ならべておく。
- * - パーティの中の、もっていない子・知らない id は 外す。
+ * - パーティの中の、もっていない子・知らない id は 外す（ぬしは たおした あとだけ なかまに できる）。
+ * - てきの つよさが まだない むかしのセーブ: ふつう。
  * - きょうの ガチャが まだない むかしのセーブ: チケット0・スタンプ0 から はじまる。
  */
 export function mergeSave(saved: Partial<SaveData> | null | undefined): SaveData {
   const base = freshSave();
   if (!saved || typeof saved !== 'object') return base;
   const collection: Collection = { ...base.collection, ...saved.collection };
-  const party =
-    saved.party === undefined ? recommendParty(collection, WILD_IDS) : normalizeParty(saved.party, collection, WILD_IDS);
+  const mine = partyCollection(collection, saved.bossDefeated === true);
+  const party = saved.party === undefined ? recommendParty(mine, PARTY_POOL) : normalizeParty(saved.party, mine, PARTY_POOL);
   return {
     ...base,
     ...saved,
     mastery: { ...base.mastery, ...saved.mastery },
     collection,
     party,
+    difficulty: saved.difficulty === 'easy' ? 'easy' : 'normal',
     sinceRare: count(saved.sinceRare),
     sinceSuper: count(saved.sinceSuper),
     dailyDay: typeof saved.dailyDay === 'string' && DAY_KEY.test(saved.dailyDay) ? saved.dailyDay : '',

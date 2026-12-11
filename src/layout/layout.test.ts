@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battleLayout, blockGap, fitHintBlock } from './battleLayout';
+import { battleLayout, blockGap, fitHintBlock, orbsWidth, PORTRAIT_COMBO_H } from './battleLayout';
 import { computeStage, isPortrait, PORTRAIT_MAX_H, PORTRAIT_MIN_H, PORTRAIT_W, STAGE_H, STAGE_W, tallness } from './stage';
 
 describe('ステージの大きさ', () => {
@@ -225,5 +225,142 @@ describe('なかま2体の配置（式・ヒント・選択肢の位置は 変�
       expect(p.questionTop).toBe(L.partnerBox.top + L.partnerSize + 18);
       expect(p.hintTop).toBe(p.questionTop + p.questionHeight + 21);
     }
+  });
+});
+
+describe('九九RPGの部品（げんきゲージ・モヤモヤだま・ひっさつボタン）は どれとも 重ならない', () => {
+  interface R {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }
+  const sq = (box: { left: number; top: number }, w: number, h = w): R => ({ left: box.left, top: box.top, right: box.left + w, bottom: box.top + h });
+  const of = (r: { left: number; top: number; width: number; height: number }): R => ({ left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height });
+  const overlaps = (a: R, b: R) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  /** ひっさつボタン: まわりの光（6px）と、下に はみ出す「おして！」の ふだ（10px）も ふくめる。 */
+  const specialRect = (L: ReturnType<typeof battleLayout>): R => {
+    const r = of(L.special);
+    return { left: r.left - 6, top: r.top - 6, right: r.right + 6, bottom: r.bottom + 10 };
+  };
+  /** コンボの ふだ（「12コンボ！」まで）。すこし かたむくので 上に 10px ひろく見る。 */
+  const comboRect = (L: ReturnType<typeof battleLayout>, w: number, h: number): R => ({ left: L.combo.left, top: L.combo.top - 10, right: L.combo.left + w, bottom: L.combo.top + h });
+  const parts = (L: ReturnType<typeof battleLayout>, comboW: number, comboH: number) => ({
+    teamHp: of(L.teamHp),
+    enemyRow: of(L.enemyRow),
+    combo: comboRect(L, comboW, comboH),
+    special: specialRect(L),
+    specialGauge: of(L.specialGauge),
+  });
+
+  // よこむき（1024×768）の 固定パーツ（styles.css と同じ数字・かげも ふくむ）
+  const L_HUD: R = { left: 0, top: 0, right: 1024, bottom: 68 };
+  const L_NAME_LEFT: R = { left: 36, top: 84, right: 300, bottom: 128 };
+  const L_NAME_RIGHT: R = { left: 720, top: 84, right: 988, bottom: 135 };
+  const L_QUESTION: R = { left: 322, top: 76, right: 702, bottom: 193 };
+  /** ブロック図カード: まん中 512。「おしい！」の あとは 数字と ひとことで 広くなる（〜300） */
+  const L_HINT: R = { left: 512 - 150, top: 198, right: 512 + 150, bottom: 198 + 9 * 20 + 8 * blockGap(20) + 86 };
+  const L_HINT_BUTTON: R = { left: 417, top: 504, right: 607, bottom: 576 };
+  const L_ANSWER: R = { left: 0, top: 596, right: 1024, bottom: 736 };
+
+  it('iPad よこむき（1024×768）: やせい・ぬし どちらも、式・ヒント・ヒントボタン・選択肢・かけモン・なまえ・HUD と 重ならない', () => {
+    for (const [isBoss, count, attackEvery] of [[false, 3, 3], [true, 4, 2]] as const) {
+      const L = battleLayout({ w: 1024, h: 768, portrait: false }, isBoss, count);
+      const partner = sq(L.partnerBox, L.partnerSize);
+      const enemy = sq(L.enemyBox, L.enemySize);
+      const allies = L.allyBoxes.map((b) => sq(b, L.allySize));
+      const fixed = [L_HUD, L_NAME_LEFT, L_NAME_RIGHT, L_QUESTION, L_HINT, L_HINT_BUTTON, L_ANSWER, partner, enemy, ...allies];
+      const P = parts(L, 190, 50);
+      const names = Object.keys(P) as (keyof typeof P)[];
+      for (const n of names) {
+        const r = P[n];
+        expect(r.left, n).toBeGreaterThanOrEqual(0);
+        expect(r.right, n).toBeLessThanOrEqual(1024);
+        for (const other of fixed) expect(overlaps(r, other), `${n} boss=${isBoss} x ${JSON.stringify(other)}`).toBe(false);
+        for (const m of names) if (m !== n) expect(overlaps(r, P[m]), `${n} x ${m}`).toBe(false);
+      }
+      // げんきゲージは あいぼうの なまえの下、てきの ぎょうは てきの なまえの下・てきより 上
+      expect(P.teamHp.top).toBeGreaterThanOrEqual(L_NAME_LEFT.bottom);
+      expect(P.teamHp.bottom).toBeLessThanOrEqual(partner.top);
+      expect(P.enemyRow.top).toBeGreaterThanOrEqual(L_NAME_RIGHT.bottom);
+      expect(P.enemyRow.bottom).toBeLessThanOrEqual(enemy.top);
+      // モヤモヤだま（よこく）を ならべても、モヤゲージに 数字が 入る はばが のこる
+      expect(L.enemyRow.width - orbsWidth(attackEvery, L.orbSize, L.orbGap)).toBeGreaterThanOrEqual(150);
+      expect(L.orbSize).toBeGreaterThanOrEqual(24);
+      // ひっさつボタンは 子どもの指で おせる大きさ（80px 以上）・選択肢の すぐ上
+      expect(L.special.width).toBeGreaterThanOrEqual(80);
+      expect(L.special.height).toBe(L.special.width);
+      expect(P.special.bottom).toBeLessThanOrEqual(L_ANSWER.top);
+      expect(P.special.top).toBeGreaterThanOrEqual(enemy.bottom);
+    }
+  });
+
+  it('よこむき: 部品を足しても これまでの配置（あいぼう・てき・なかま）は 1px も 変わらない', () => {
+    const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
+    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
+    expect(wild.allyBoxes[0]).toEqual({ left: 83, top: 480 });
+    expect(wild.teamHp).toEqual({ left: 36, top: 134, width: 250, height: 30 });
+    expect(wild.enemyRow).toEqual({ left: 720, top: 136, width: 268, height: 30 });
+    expect(wild.special).toEqual({ left: 838, top: 488, width: 96, height: 96 });
+  });
+
+  it('スマホ たてむき（390×844 ＝ 高さ1169）と 高さ 900〜1200 の ぜんぶで、式・ヒント・ヒントボタン・選択肢・かけモン・なまえ・HUD と 重ならない', () => {
+    const heights = [1169];
+    for (let h = PORTRAIT_MIN_H; h <= PORTRAIT_MAX_H; h += 5) heights.push(h);
+    for (const h of heights) {
+      for (const [isBoss, count, attackEvery] of [[false, 3, 3], [true, 4, 2]] as const) {
+        const L = battleLayout({ w: PORTRAIT_W, h, portrait: true }, isBoss, count);
+        const p = L.portrait!;
+        const tag = `h=${h} boss=${isBoss}`;
+        const partner = sq(L.partnerBox, L.partnerSize);
+        const enemy = sq(L.enemyBox, L.enemySize);
+        const allies = L.allyBoxes.map((b) => sq(b, L.allySize));
+        const answerTop = h - 26 - p.answerHeight;
+        const hud: R = { left: 0, top: 0, right: PORTRAIT_W, bottom: 64 };
+        // なまえの ふだ: 66〜100（かげ 4px）。左は あいぼう、右は てき
+        const nameLeft: R = { left: 14, top: 66, right: 230, bottom: 104 };
+        const nameRight: R = { left: 276, top: 66, right: 526, bottom: 104 };
+        const question: R = { left: 40, top: p.questionTop, right: 500, bottom: p.questionTop + p.questionHeight + 9 };
+        // ブロック図カード: まん中 270。「おしい！」の あとの 広い時で はば 300 まで・高さは 選択肢の 12px 上まで
+        const hint: R = { left: 270 - 150, top: p.hintTop, right: 270 + 150, bottom: answerTop - 12 };
+        // ヒントボタン: 選択肢の 86px 上・はば 190
+        const hintButton: R = { left: 175, top: answerTop - 86, right: 365, bottom: answerTop - 14 };
+        const answer: R = { left: 0, top: answerTop, right: PORTRAIT_W, bottom: h - 26 };
+        const fixed = [hud, nameLeft, nameRight, question, hint, hintButton, answer, partner, enemy, ...allies];
+        const P = parts(L, 150, PORTRAIT_COMBO_H);
+        const names = Object.keys(P) as (keyof typeof P)[];
+        for (const n of names) {
+          const r = P[n];
+          expect(r.left, `${n} ${tag}`).toBeGreaterThanOrEqual(0);
+          expect(r.right, `${n} ${tag}`).toBeLessThanOrEqual(PORTRAIT_W);
+          expect(r.bottom, `${n} ${tag}`).toBeLessThanOrEqual(h);
+          for (const other of fixed) expect(overlaps(r, other), `${n} ${tag} x ${JSON.stringify(other)}`).toBe(false);
+          for (const m of names) if (m !== n) expect(overlaps(r, P[m]), `${n} x ${m} ${tag}`).toBe(false);
+        }
+        // ゲージは なまえの すぐ下・かけモンより 上（ぬしの モヤゲージが ぬしに かぶらない）
+        expect(P.teamHp.top).toBeGreaterThanOrEqual(nameLeft.bottom);
+        expect(P.enemyRow.top).toBeGreaterThanOrEqual(nameRight.bottom);
+        expect(P.enemyRow.bottom, tag).toBeLessThanOrEqual(enemy.top);
+        expect(P.teamHp.bottom, tag).toBeLessThanOrEqual(partner.top);
+        expect(L.enemyRow.width - orbsWidth(attackEvery, L.orbSize, L.orbGap)).toBeGreaterThanOrEqual(150);
+        expect(L.orbSize).toBeGreaterThanOrEqual(20);
+        // ひっさつボタン: おせる大きさ・式より下・選択肢の すぐ上（親指が とどく 右下）
+        expect(L.special.width).toBeGreaterThanOrEqual(80);
+        expect(P.specialGauge.top, tag).toBeGreaterThanOrEqual(question.bottom);
+        expect(P.special.bottom, tag).toBeLessThanOrEqual(answerTop);
+        expect(P.special.left, tag).toBeGreaterThanOrEqual(hint.right);
+        expect(P.specialGauge.bottom).toBeLessThanOrEqual(L.special.top);
+      }
+    }
+  });
+
+  it('たてむき: 部品を足しても、かけモン・式・ブロック図・選択肢の 位置は 変わらない', () => {
+    const L = battleLayout({ w: PORTRAIT_W, h: 1169, portrait: true }, false, 3);
+    expect(L.enemyBox.top).toBe(150);
+    expect(L.portrait!.questionTop).toBe(L.partnerBox.top + L.partnerSize + 18);
+    const boss = battleLayout({ w: PORTRAIT_W, h: 1169, portrait: true }, true, 4);
+    expect(boss.enemyBox.top).toBe(132);
+    expect(boss.choiceGrid).toBe(true);
   });
 });
