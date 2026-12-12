@@ -132,11 +132,37 @@ export interface DailyDraw {
   free: boolean;
   /** いろちがい かくていを つかった */
   boosted: boolean;
+  /** ★2・★3 確率2倍の デイリーガチャで ひいた */
+  rateUp: boolean;
 }
 
 /**
- * ガチャを 1回 ひく。チケットが あれば チケットから 先に つかう（メダル0）。
- * いつもの draw() を そのまま よぶので、プール・確率・天井カウンターは メダルガチャと 共通。
+ * デイリーガチャ（チケット 1まい 消費・タダ・★2・★3 確率2倍）を 1回 ひく。
+ * チケットが ない時は エラー。プール・天井カウンターは メダルガチャと 共通。
+ */
+export function drawDailyGacha(
+  gacha: GachaState,
+  daily: DailyState,
+  pool: readonly string[],
+  rng: Rng,
+  rarityOf?: (id: string) => GachaRarity | 4,
+): DailyDraw {
+  if (daily.dailyTickets <= 0) throw new Error('no daily ticket');
+  const boosted = nextDrawShiny(daily);
+  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: 0, forceShiny: boosted, rateUp: true });
+  return {
+    gacha: state,
+    daily: { ...daily, dailyTickets: daily.dailyTickets - 1, shinyBoost: boosted ? false : daily.shinyBoost },
+    result,
+    free: true,
+    boosted,
+    rateUp: true,
+  };
+}
+
+/**
+ * ガチャを 1回 ひく。チケットが あれば デイリーガチャ（タダ・確率2倍）を ひき、
+ * なければ 通常の 20メダルガチャを ひく。
  */
 export function drawWithTicket(
   gacha: GachaState,
@@ -145,14 +171,14 @@ export function drawWithTicket(
   rng: Rng,
   rarityOf?: (id: string) => GachaRarity | 4,
 ): DailyDraw {
-  const free = daily.dailyTickets > 0;
-  const boosted = nextDrawShiny(daily);
-  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: free ? 0 : GACHA_COST, forceShiny: boosted });
+  if (daily.dailyTickets > 0) return drawDailyGacha(gacha, daily, pool, rng, rarityOf);
+  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: GACHA_COST, forceShiny: false, rateUp: false });
   return {
     gacha: state,
-    daily: free ? { ...daily, dailyTickets: daily.dailyTickets - 1, shinyBoost: boosted ? false : daily.shinyBoost } : daily,
+    daily,
     result,
-    free,
-    boosted,
+    free: false,
+    boosted: false,
+    rateUp: false,
   };
 }

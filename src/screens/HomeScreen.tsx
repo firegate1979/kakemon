@@ -4,10 +4,10 @@ import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIco
 import { Backdrop, MedalIcon, MedalCounter } from '../components/ui';
 import { LEGEND_IDS, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
-import { canDrawNext, clearedToday, dailyPhase, MAX_DAILY_TICKETS } from '../engine/daily';
+import { clearedToday, dailyPhase, MAX_DAILY_TICKETS } from '../engine/daily';
 import { dungeonPhase, dungeonThemeDef, tomorrowTheme } from '../engine/dungeon';
 import { canFuseAny, evolvableBases } from '../engine/fusion';
-import { GACHA_COST, ownedCount } from '../engine/gacha';
+import { canDraw, GACHA_COST, ownedCount } from '../engine/gacha';
 import { PARTY_SIZE } from '../engine/party';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
@@ -29,7 +29,7 @@ export function HomeScreen() {
   const phase = dailyPhase(save, today);
   const cleared = clearedToday(save, today);
   const tickets = save.dailyTickets;
-  const canGacha = canDrawNext(save);
+  const canMedalGacha = canDraw(save);
   // いまの しま（だん）
   const dan = save.currentDan;
   const island = stageOf(dan);
@@ -63,32 +63,52 @@ export function HomeScreen() {
         <MedalCounter value={save.medals} />
       </header>
 
-      {/* 上部（ごほうびエリア）: 大きな ガチャボタン ＋ 7マス通算スタンプ */}
-      <section className="home-reward" aria-label="ごほうび">
-        <button
-          className={`btn btn-gacha btn-gacha-hero${tickets > 0 ? ' btn-gacha-free btn-ready' : canGacha ? ' btn-gacha-can' : ''}${tickets > 0 && save.shinyBoost ? ' btn-gacha-shiny' : ''}`}
-          onClick={() => go('gacha')}
-        >
-          <span className="gacha-hero-icon">
-            <GachaIcon size={stage.portrait ? 54 : 60} />
-          </span>
-          <span className="gacha-hero-body">
-            <span className="gacha-hero-title">
+      {/* 上部（ごほうびエリア）: ガチャ（チケットがあれば デイリーガチャ専用ボタンが 光る） ＋ 7マス通算スタンプ */}
+      <section className={`home-reward${tickets > 0 ? ' home-reward-has-daily' : ''}`} aria-label="ごほうび">
+        {tickets > 0 ? (
+          <div className="home-gacha-group">
+            <button
+              className={`btn btn-gacha btn-daily-hero btn-ready${save.shinyBoost ? ' btn-gacha-shiny' : ''}`}
+              onClick={() => go('gacha')}
+            >
+              <span className="daily-hero-icon">
+                <DailyCapsule shiny={save.shinyBoost} size={stage.portrait ? 48 : 54} />
+                {tickets > 1 && <b className="daily-badge-count">×{tickets}</b>}
+              </span>
+              <span className="gacha-hero-body">
+                <span className="gacha-hero-title">
+                  <span className="btn-main">デイリーガチャ</span>
+                  {save.shinyBoost && <span className="gacha-hero-shiny-tag">いろちがい！</span>}
+                </span>
+                <span className="gacha-hero-pill">タダ・★2★3 かくりつ 2ばい！</span>
+              </span>
+            </button>
+            <button
+              className={`btn btn-gacha btn-gacha-mini${canMedalGacha ? ' btn-gacha-can' : ''}`}
+              onClick={() => go('gacha')}
+              aria-label="メダルガチャ"
+            >
+              <GachaIcon size={stage.portrait ? 34 : 40} />
               <span className="btn-main">ガチャ</span>
-              {tickets > 0 && save.shinyBoost && <span className="gacha-hero-shiny-tag">いろちがい！</span>}
+              <span className="gacha-hero-pill">{canMedalGacha ? `${GACHA_COST}メダル` : `あと ${GACHA_COST - save.medals}`}</span>
+            </button>
+          </div>
+        ) : (
+          <button className={`btn btn-gacha btn-gacha-hero${canMedalGacha ? ' btn-gacha-can' : ''}`} onClick={() => go('gacha')}>
+            <span className="gacha-hero-icon">
+              <GachaIcon size={stage.portrait ? 54 : 60} />
             </span>
-            <span className="gacha-hero-pill">{tickets > 0 ? 'タダで 1かい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</span>
-          </span>
-          {tickets > 0 && (
-            <span className="daily-badge gacha-hero-capsule">
-              <DailyCapsule shiny={save.shinyBoost} size={stage.portrait ? 52 : 58} />
-              {tickets > 1 && <b className="daily-badge-count">×{tickets}</b>}
+            <span className="gacha-hero-body">
+              <span className="gacha-hero-title">
+                <span className="btn-main">ガチャ</span>
+              </span>
+              <span className="gacha-hero-pill">{canMedalGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</span>
             </span>
-          )}
-        </button>
+          </button>
+        )}
 
         <div className="home-stamp-panel">
-          <StampCard stamps={save.stamps} today={cleared} size={stage.portrait ? 42 : 44} label="スタンプ" />
+          <StampCard stamps={save.stamps} today={cleared} size={stage.portrait ? 42 : tickets > 0 ? 38 : 44} label="スタンプ" />
         </div>
       </section>
 
@@ -116,7 +136,7 @@ export function HomeScreen() {
             </span>
             <span className="btn-main">ぼうけん</span>
             <span className="btn-sub">
-              {cleared ? 'しまを えらんで ぼうけん！' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで きょうの ガチャ！' : '12もん クリアで スタンプ！'}
+              {cleared ? 'しまを えらんで ぼうけん！' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで デイリーガチャ！' : '12もん クリアで スタンプ！'}
             </span>
             {/* きょうは まだ: モヤに つつまれた カプセル（クリアすると ガチャボタンへ うつる） */}
             {!cleared && tickets < MAX_DAILY_TICKETS && (

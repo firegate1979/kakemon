@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
-import { PartyFusionTabs } from '../components/PartyFusionTabs';
+import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
 import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, SkillBox, TypeBadge, TypeDot } from '../components/ui';
 import { evolvesTo, isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, stageOf } from '../data/stages';
@@ -144,15 +144,18 @@ export function PartyScreen() {
           <span className="affinity-pill-label">あいて</span>
           {cover.map((c) => (
             <span key={c.enemy} className={`affinity-pill-item affinity-pill-${c.mark}`}>
-              <TypeDot type={c.enemy} size={portrait ? 30 : 34} />
+              <TypeDot type={c.enemy} size={portrait ? 22 : 34} />
               <b>{c.mark === 'even' ? '・' : MATCHUP_MARK[c.mark]}</b>
             </span>
           ))}
           <span className="affinity-pill-help">？</span>
         </button>
-        <button className="btn btn-small party-home" onClick={() => go('home')}>
-          ホーム
-        </button>
+        <div className="pf-head-right">
+          <HeaderMedalButton />
+          <button className="btn btn-small party-home" onClick={() => go('home')}>
+            ホーム
+          </button>
+        </div>
       </header>
 
       <div className="party-main">

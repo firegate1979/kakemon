@@ -1,10 +1,13 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { DailyCapsule } from '../components/daily';
 import { Backdrop, Hearts, MedalCounter, RarityStars, RoleChips, TypeBadge } from '../components/ui';
 import { MONS, RARITY_LABEL, rolesOf, type Rarity } from '../data/monsters';
 import { stageOf } from '../data/stages';
-import { canDrawNext, dailyPhase, nextDrawShiny } from '../engine/daily';
+import { nextDrawShiny } from '../engine/daily';
 import {
+  canDraw,
+  DAILY_RARITY_RATE,
   drawsToRare,
   drawsToSuper,
   GACHA_COST,
@@ -19,7 +22,6 @@ import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { gachaPool, useGame, type GachaDraw } from '../store/gameStore';
-import { useToday } from '../store/useToday';
 
 type Stage = 'idle' | 'rolling' | 'silhouette' | 'reveal';
 
@@ -130,6 +132,7 @@ export function GachaScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const drawGacha = useGame((s) => s.drawGacha);
+  const drawDailyGacha = useGame((s) => s.drawDailyGacha);
   const joinParty = useGame((s) => s.joinParty);
   const setPendingJoin = useGame((s) => s.setPendingJoin);
   const reduced = save.reducedFx;
@@ -137,7 +140,6 @@ export function GachaScreen() {
   // 光・マシン・カプセルの中心。たてむきは 下のボタン3つぶんを あけて、高さに合わせる
   const CENTER: [number, number] = fit.portrait ? [fit.w / 2, clamp(Math.round(fit.h * 0.44), 340, fit.h - 480)] : CENTER_LANDSCAPE;
 
-  const today = useToday();
   const [stage, setStage] = useState<Stage>('idle');
   const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');
@@ -159,10 +161,10 @@ export function GachaScreen() {
     [],
   );
 
-  // きょうの チケットが あれば つぎの1回は タダ。7こめの スタンプの あとは いろちがい かくてい（金色マシン）
+  // チケットが あれば デイリーガチャ（タダ・★2★3 確率2倍）専用ボタンを 出して光らせる。7こめの スタンプの あとは いろちがい かくてい（金色マシン）
   const tickets = save.dailyTickets;
-  const canDraw = canDrawNext(save);
-  const freeNext = tickets > 0;
+  const hasTicket = tickets > 0;
+  const canMedal = canDraw(save);
   const goldNext = nextDrawShiny(save);
 
   const pop = (text: string, tone: Sfx['tone'], dx = 0, dy = 0, rot = -8) => {
@@ -188,9 +190,9 @@ export function GachaScreen() {
     if (r.rarity === 3) fx()?.ring(CENTER[0], CENTER[1], colors[2], 420);
   };
 
-  const roll = () => {
+  const roll = (mode: 'daily' | 'medal') => {
     if (stage === 'rolling' || stage === 'silhouette') return;
-    const r = drawGacha(); // 結果はここで確定・保存（演出の途中でやめても なくならない）
+    const r = mode === 'daily' ? drawDailyGacha() : drawGacha({ mode: 'medal' }); // 結果はここで確定・保存（演出の途中でやめても なくならない）
     if (!r) return;
     const steps = lightSteps(r.light, Math.random);
     setResult(r);
@@ -368,11 +370,11 @@ export function GachaScreen() {
   const here = stageOf(save.currentDan).wildIds;
   const legends = [...here, ...pool.filter((id) => !here.includes(id))].filter((id) => MONS[id].rarity === 3).slice(0, 3);
   // まわしている間は、その回の ねだん・色の マシンを 見せる（チケットは もう へっている）
-  const machineFree = stage === 'rolling' ? !!result?.free : freeNext;
+  const machineFree = stage === 'rolling' ? !!result?.free : hasTicket;
   const machineGold = stage === 'rolling' ? !!result?.boosted : goldNext;
-  const dailyMode = stage === 'idle' ? freeNext : !!result?.free;
-  // きょうの ガチャを ひいた あと（チケットが もう ない）:「また あした！」の札
-  const dailyDone = !playing && !freeNext && (stage === 'reveal' ? !!result?.free : dailyPhase(save, today) === 'done');
+  const machineRateUp = stage === 'rolling' ? !!result?.rateUp : hasTicket;
+  const dailyMode = stage === 'idle' ? hasTicket : !!result?.free;
+  const buttonCount = (stage === 'reveal' ? 1 : 0) + (hasTicket ? 2 : 1) + 1;
 
   return (
     <div
@@ -387,7 +389,7 @@ export function GachaScreen() {
         <div className={`gacha-light gacha-light-${light}`} aria-hidden="true" />
 
         {(stage === 'idle' || stage === 'rolling') && (
-          <div className={`gacha-machine${machineGold ? ' gacha-machine-gold' : ''}`}>
+          <div className={`gacha-machine${machineGold ? ' gacha-machine-gold' : machineRateUp ? ' gacha-machine-rateup' : ''}`}>
             <Machine free={machineFree} gold={machineGold} />
           </div>
         )}
@@ -459,13 +461,21 @@ export function GachaScreen() {
       <div className="gacha-flash" aria-hidden="true" />
 
       <header className="home-head">
-        <h1 className="home-title outlined">{dailyMode ? 'きょうの ガチャ' : 'メダルガチャ'}</h1>
+        <h1 className="home-title outlined">{dailyMode ? 'デイリーガチャ' : 'メダルガチャ'}</h1>
         <MedalCounter value={save.medals} />
       </header>
 
       {stage === 'idle' && (
         <>
-          <div className="gacha-pity">
+          <div className={`gacha-pity${hasTicket ? ' gacha-pity-rateup' : ''}`}>
+            {hasTicket && (
+              <div className="gacha-rateup-box">
+                <span className="gacha-rateup-badge">かくりつ アップ！</span>
+                <span className="gacha-rateup-detail">
+                  ★1 {pct(DAILY_RARITY_RATE[1])}・★2 {pct(DAILY_RARITY_RATE[2])}・★3 {pct(DAILY_RARITY_RATE[3])}（2ばい！）
+                </span>
+              </div>
+            )}
             <p className="gacha-pity-row gacha-pity-super">
               <RarityStars rarity={3} size={24} />
               <span>
@@ -479,7 +489,7 @@ export function GachaScreen() {
               </span>
             </p>
             <p className="gacha-rates">
-              でやすさ ★1 {pct(RARITY_RATE[1])}・★2 {pct(RARITY_RATE[2])}・★3 {pct(RARITY_RATE[3])}
+              {hasTicket ? 'つうじょう' : 'でやすさ'} ★1 {pct(RARITY_RATE[1])}・★2 {pct(RARITY_RATE[2])}・★3 {pct(RARITY_RATE[3])}
             </p>
           </div>
           <div className="gacha-lineup">
@@ -501,10 +511,10 @@ export function GachaScreen() {
         </>
       )}
 
-      {dailyDone && <p className="gacha-daily-done">きょうの ガチャは おしまい。また あした！</p>}
-
       {!playing && (
-        <div className={`gacha-buttons${showJoin ? ' gacha-buttons-join' : ''}`}>
+        <div
+          className={`gacha-buttons${showJoin ? ' gacha-buttons-join' : ''}${hasTicket ? ' gacha-buttons-daily' : ''}${buttonCount === 4 ? ' gacha-buttons-4' : ''}`}
+        >
           {showJoin && (
             <button className={`btn btn-primary btn-big btn-join${result?.isNew ? ' btn-ready' : ''}`} onClick={onJoin}>
               いっしょに いく！
@@ -515,12 +525,37 @@ export function GachaScreen() {
               なかまを みる
             </button>
           )}
-          {canDraw ? (
-            <button className={`btn btn-gacha btn-big${showJoin ? '' : ' btn-ready'}`} onClick={roll}>
+          {hasTicket ? (
+            <>
+              <button
+                className={`btn btn-daily-gacha-main btn-big btn-ready${goldNext ? ' btn-daily-gacha-gold' : ''}`}
+                onClick={() => roll('daily')}
+              >
+                <span className="gacha-daily-btn-head">
+                  <DailyCapsule shiny={goldNext} size={fit.portrait ? 30 : 34} />
+                  <span>デイリーガチャ！</span>
+                  {tickets > 1 && <span className="gacha-daily-btn-count">×{tickets}</span>}
+                </span>
+                <small className="gacha-rateup-tag">
+                  {goldNext ? 'かくりつ アップ！ いろちがい＋2ばい！' : 'かくりつ アップ！ ★2・★3 2ばい！'}
+                </small>
+              </button>
+              {canMedal ? (
+                <button className="btn btn-gacha btn-big" onClick={() => roll('medal')}>
+                  20メダルで まわす
+                  <small>つうじょうガチャ</small>
+                </button>
+              ) : (
+                <div className="btn btn-big btn-locked">
+                  あと {GACHA_COST - save.medals}メダル
+                  <small>つうじょう（20メダル）</small>
+                </div>
+              )}
+            </>
+          ) : canMedal ? (
+            <button className={`btn btn-gacha btn-big${showJoin ? '' : ' btn-ready'}`} onClick={() => roll('medal')}>
               {stage === 'reveal' ? 'もういちど！' : 'まわす！'}
-              <small className={freeNext ? 'gacha-free-tag' : undefined}>
-                {goldNext ? 'タダ・いろちがい かくてい！' : freeNext ? (tickets > 1 ? `タダ（チケット ${tickets}まい）` : 'タダ！') : `${GACHA_COST}メダル`}
-              </small>
+              <small>{GACHA_COST}メダル</small>
             </button>
           ) : (
             <div className="btn btn-big btn-locked">

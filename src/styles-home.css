@@ -68,7 +68,112 @@
   box-shadow: 0 8px 0 var(--ink), 0 0 0 5px rgba(255, 230, 102, 0.95);
 }
 
-.btn-gacha-hero:active {
+.home-reward-has-daily {
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+}
+
+.home-gacha-group {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  align-items: stretch;
+}
+
+.btn-daily-hero {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 96px;
+  padding: 8px 14px 8px 12px;
+  border-radius: 28px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+  text-align: left;
+  overflow: visible;
+  background: linear-gradient(135deg, #fff7b8 0%, #ffd23f 34%, #ff9ec4 74%, #ff6b9d 100%);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 5px rgba(255, 240, 140, 0.94);
+}
+
+.btn-daily-hero.btn-gacha-shiny {
+  background: linear-gradient(135deg, #fffbe0 0%, #ffd23f 48%, #ff8fb4 100%);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 6px rgba(255, 230, 102, 0.98);
+}
+
+.daily-hero-icon {
+  position: relative;
+  flex: none;
+  width: 66px;
+  height: 66px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.25);
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.daily-hero-icon .daily-badge-count {
+  right: -9px;
+  bottom: -8px;
+}
+
+.btn-daily-hero .btn-main {
+  font-size: 27px;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.btn-daily-hero .gacha-hero-pill {
+  background: #e8385c;
+  color: #fff;
+  font-size: 15.5px;
+  padding: 2px 11px;
+  text-shadow: 0 1.5px 0 rgba(36, 20, 69, 0.45);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.btn-gacha-mini {
+  flex: none;
+  width: 156px;
+  height: 96px;
+  padding: 6px 8px;
+  border-radius: 24px;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  column-gap: 5px;
+  row-gap: 4px;
+  background: linear-gradient(#ffecf3, #f3c4d6);
+}
+
+.btn-gacha-mini.btn-gacha-can {
+  background: linear-gradient(135deg, #ffe0ec 0%, #ff9fc4 55%, #ff78ab 100%);
+}
+
+.btn-gacha-mini .btn-main {
+  font-size: 22px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.btn-gacha-mini .gacha-hero-pill {
+  grid-column: 1 / 3;
+  justify-self: center;
+  padding: 1px 10px;
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.btn-gacha-hero:active,
+.btn-daily-hero:active,
+.btn-gacha-mini:active {
   box-shadow: 0 2px 0 var(--ink);
 }
 
@@ -175,6 +280,14 @@
 
 .home-stamp-panel .stamp-cells {
   gap: 8px;
+}
+
+.home-reward-has-daily .home-stamp-panel {
+  padding: 6px 12px 8px;
+}
+
+.home-reward-has-daily .home-stamp-panel .stamp-cells {
+  gap: 5px;
 }
 
 /* ── 中央: あそぶエリア（あいぼう＆なかま ＋ ぼうけん＆きょうのダンジョン） ── */
@@ -324,6 +437,56 @@
   flex-direction: column;
   gap: 14px;
   margin-top: 4px;
+}
+
+.is-portrait .home-gacha-group {
+  gap: 8px;
+}
+
+.is-portrait .btn-daily-hero {
+  height: 92px;
+  padding: 6px 10px;
+  gap: 8px;
+  border-radius: 24px;
+}
+
+.is-portrait .daily-hero-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 17px;
+}
+
+.is-portrait .btn-daily-hero .btn-main {
+  font-size: 23px;
+}
+
+.is-portrait .btn-daily-hero .gacha-hero-shiny-tag {
+  padding: 1px 7px;
+  border-width: 2.5px;
+  font-size: 12px;
+}
+
+.is-portrait .btn-daily-hero .gacha-hero-pill {
+  padding: 2px 9px;
+  font-size: 13.5px;
+}
+
+.is-portrait .btn-gacha-mini {
+  width: 132px;
+  height: 92px;
+  padding: 6px;
+  border-radius: 22px;
+  column-gap: 4px;
+  row-gap: 4px;
+}
+
+.is-portrait .btn-gacha-mini .btn-main {
+  font-size: 20px;
+}
+
+.is-portrait .btn-gacha-mini .gacha-hero-pill {
+  padding: 1px 8px;
+  font-size: 12.5px;
 }
 
 .is-portrait .btn-gacha-hero {
@@ -535,7 +698,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gacha-hero-capsule,
-  .btn-gacha-hero.btn-ready {
+  .btn-gacha-hero.btn-ready,
+  .btn-daily-hero.btn-ready {
     animation: none;
   }
 }

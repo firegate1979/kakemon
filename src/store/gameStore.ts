@@ -4,11 +4,11 @@ import { MONS, PARTNERS, wildRarityOf, type PartnerKey } from '../data/monsters'
 import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { waveRemainingHp } from '../engine/battle';
-import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
+import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
 import { completeDungeon, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
 import { evolvableBases, fuse, undoFusion, type FusionRecord } from '../engine/fusion';
-import type { GachaResult } from '../engine/gacha';
+import { draw as drawGachaEngine, GACHA_COST, type GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
 import {
   adventureTierForNode,
@@ -203,10 +203,11 @@ export function gachaPool(save: Pick<SaveData, 'stages'>): string[] {
   return openDans(save).flatMap((dan) => stageOf(dan).wildIds);
 }
 
-/** ガチャ1回の結果（チケットで タダだったか・いろちがい かくていを つかったか も わかる）。 */
+/** ガチャ1回の結果（チケットで タダだったか・いろちがい かくてい・確率2倍を つかったか も わかる）。 */
 export interface GachaDraw extends GachaResult {
   free: boolean;
   boosted: boolean;
+  rateUp: boolean;
 }
 
 const LOG_LIMIT = 60;
@@ -247,8 +248,10 @@ interface GameStore {
   /** venue を わたさない時は ぼうけんマップの マス 1（いままでと 同じ つよさ） */
   startBattle: (mode: BattleMode, venue?: BattleVenue) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
-  /** ガチャを 1回。きょうの チケットが あれば 先に つかう（タダ） */
-  drawGacha: () => GachaDraw | null;
+  /** デイリーガチャ（チケット 1まい 消費・タダ・確率2倍）を 1回。 */
+  drawDailyGacha: () => GachaDraw | null;
+  /** ガチャを 1回。mode なしなら チケット優先、'medal' なら 20メダル通常ガチャ、'daily' なら デイリーガチャ */
+  drawGacha: (opts?: { mode?: 'auto' | 'medal' | 'daily' }) => GachaDraw | null;
   /** なかまに くわえる。あきが なければ false（こうたい相手を えらんでもらう） */
   joinParty: (id: string) => boolean;
   swapParty: (slot: number, id: string) => void;
@@ -727,10 +730,10 @@ export const useGame = create<GameStore>()(
         });
       },
 
-      drawGacha: () => {
+      drawDailyGacha: () => {
         const { save } = get();
         try {
-          const { gacha, daily, result, free, boosted } = drawWithTicket(
+          const { gacha, daily, result, free, boosted, rateUp } = drawDailyGachaEngine(
             {
               medals: save.medals,
               collection: save.collection,
@@ -744,7 +747,49 @@ export const useGame = create<GameStore>()(
             wildRarityOf,
           );
           set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1 } });
-          return { ...result, free, boosted };
+          return { ...result, free, boosted, rateUp };
+        } catch {
+          return null;
+        }
+      },
+
+      drawGacha: (opts) => {
+        const mode = opts?.mode ?? 'auto';
+        if (mode === 'daily') return get().drawDailyGacha();
+        const { save } = get();
+        try {
+          if (mode === 'medal') {
+            const { state: gacha, result } = drawGachaEngine(
+              {
+                medals: save.medals,
+                collection: save.collection,
+                dupStreak: save.dupStreak,
+                sinceRare: save.sinceRare,
+                sinceSuper: save.sinceSuper,
+              },
+              gachaPool(save),
+              Math.random,
+              wildRarityOf,
+              { cost: GACHA_COST, forceShiny: false, rateUp: false },
+            );
+            set({ save: { ...save, ...gacha, gachaCount: save.gachaCount + 1 } });
+            return { ...result, free: false, boosted: false, rateUp: false };
+          }
+          const { gacha, daily, result, free, boosted, rateUp } = drawWithTicket(
+            {
+              medals: save.medals,
+              collection: save.collection,
+              dupStreak: save.dupStreak,
+              sinceRare: save.sinceRare,
+              sinceSuper: save.sinceSuper,
+            },
+            { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost },
+            gachaPool(save),
+            Math.random,
+            wildRarityOf,
+          );
+          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1 } });
+          return { ...result, free, boosted, rateUp };
         } catch {
           return null;
         }

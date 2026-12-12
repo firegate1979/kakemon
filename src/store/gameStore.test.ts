@@ -212,10 +212,27 @@ describe('きょうの ガチャ と スタンプカード（ストア）', () =
 
   it('チケットが 先。なくなったら 20メダル', () => {
     useGame.setState({ save: { ...save(), medals: 30, dailyTickets: 1 } });
-    expect(useGame.getState().drawGacha()!.free).toBe(true);
+    expect(useGame.getState().drawGacha()!).toMatchObject({ free: true, rateUp: true });
     expect(save()).toMatchObject({ medals: 30, dailyTickets: 0 });
-    expect(useGame.getState().drawGacha()!.free).toBe(false);
+    expect(useGame.getState().drawGacha()!).toMatchObject({ free: false, rateUp: false });
     expect(save()).toMatchObject({ medals: 10, dailyTickets: 0, gachaCount: 2 });
+  });
+
+  it('drawDailyGacha と drawGacha({ mode: "medal" }) を 使いわけられる', () => {
+    useGame.setState({ save: { ...save(), medals: 40, dailyTickets: 1, shinyBoost: true } });
+    // メダル指定: チケット・shinyBoost は温存して 20メダル消費
+    const medalDraw = useGame.getState().drawGacha({ mode: 'medal' })!;
+    expect(medalDraw).toMatchObject({ free: false, boosted: false, rateUp: false });
+    expect(save()).toMatchObject({ medals: 20, dailyTickets: 1, shinyBoost: true, gachaCount: 1 });
+
+    // デイリー専用: チケット1消費・0メダル・shinyBoost適用・rateUp=true
+    const dailyDraw = useGame.getState().drawDailyGacha()!;
+    expect(dailyDraw).toMatchObject({ free: true, boosted: true, rateUp: true, shiny: true });
+    expect(save()).toMatchObject({ medals: 20, dailyTickets: 0, shinyBoost: false, gachaCount: 2 });
+
+    // チケット0枚時は drawDailyGacha() は null（メダルがあっても引かない）
+    expect(useGame.getState().drawDailyGacha()).toBeNull();
+    expect(save().medals).toBe(20);
   });
 
   it('7こめの スタンプ → つぎの きょうの ガチャは かならず いろちがい（1回だけ）', () => {

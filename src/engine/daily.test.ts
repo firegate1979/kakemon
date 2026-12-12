@@ -5,6 +5,7 @@ import {
   clearedToday,
   dailyPhase,
   dayKey,
+  drawDailyGacha,
   drawWithTicket,
   freshDaily,
   grantDaily,
@@ -17,7 +18,7 @@ import {
   stampsOnCard,
   type DailyState,
 } from './daily';
-import { draw, GACHA_COST, PITY_STREAK, RARE_PITY, SHINY_RATE, SUPER_PITY, type GachaState } from './gacha';
+import { DAILY_RARITY_RATE, draw, GACHA_COST, PITY_STREAK, RARE_PITY, SHINY_RATE, SUPER_PITY, type GachaState } from './gacha';
 import { seededRng } from './rng';
 
 const gacha = (medals = 0): GachaState => ({ medals, collection: {}, dupStreak: 0, sinceRare: 0, sinceSuper: 0 });
@@ -260,16 +261,43 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
     expect(() => drawWithTicket(gacha(19), d, WILD_5, seededRng(5), rarityOf)).toThrow();
   });
 
-  it('タダの回も メダルの回と 同じ結果（プール・確率は 共通。ちがうのは メダルだけ）', () => {
+  it('デイリーガチャは ★2・★3 確率2倍（★1 60% / ★2 34% / ★3 6%）、チケットなしは 20メダル通常確率', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const paid = draw(gacha(GACHA_COST), WILD_5, seededRng(seed), rarityOf);
+      const dailyExpected = draw(gacha(GACHA_COST), WILD_5, seededRng(seed), rarityOf, { cost: 0, rateUp: true });
       const free = drawWithTicket(gacha(GACHA_COST), daily({ dailyTickets: 1 }), WILD_5, seededRng(seed), rarityOf);
-      expect(free.result).toEqual(paid.result);
-      expect(free.gacha).toEqual({ ...paid.state, medals: GACHA_COST });
+      expect(free.result).toEqual(dailyExpected.result);
+      expect(free.gacha).toEqual(dailyExpected.state);
+      expect(free.free).toBe(true);
+      expect(free.rateUp).toBe(true);
+
+      const paidExpected = draw(gacha(GACHA_COST), WILD_5, seededRng(seed), rarityOf);
+      const paid = drawWithTicket(gacha(GACHA_COST), daily(), WILD_5, seededRng(seed), rarityOf);
+      expect(paid.result).toEqual(paidExpected.result);
+      expect(paid.gacha).toEqual(paidExpected.state);
+      expect(paid.free).toBe(false);
+      expect(paid.rateUp).toBe(false);
     }
+
+    // drawDailyGacha はチケットなしならエラー、ありなら確率2倍で抽選
+    expect(() => drawDailyGacha(gacha(100), daily(), WILD_5, seededRng(1), rarityOf)).toThrow();
+    const rng = seededRng(2028);
+    const seen: Record<1 | 2 | 3, number> = { 1: 0, 2: 0, 3: 0 };
+    const n = 10000;
+    for (let i = 0; i < n; i++) {
+      const r = drawDailyGacha(gacha(0), daily({ dailyTickets: 1 }), WILD_5, rng, rarityOf);
+      seen[r.result.rarity]++;
+      expect(r.free).toBe(true);
+      expect(r.rateUp).toBe(true);
+    }
+    expect(seen[1] / n).toBeGreaterThan(DAILY_RARITY_RATE[1] - 0.03);
+    expect(seen[1] / n).toBeLessThan(DAILY_RARITY_RATE[1] + 0.03);
+    expect(seen[2] / n).toBeGreaterThan(DAILY_RARITY_RATE[2] - 0.03);
+    expect(seen[2] / n).toBeLessThan(DAILY_RARITY_RATE[2] + 0.03);
+    expect(seen[3] / n).toBeGreaterThan(DAILY_RARITY_RATE[3] - 0.015);
+    expect(seen[3] / n).toBeLessThan(DAILY_RARITY_RATE[3] + 0.015);
   });
 
-  it('天井カウンター（レア5回・★3 10回・かぶり2回）は タダの回でも すすむ', () => {
+  it('天井カウンター（レア8回・★3 20回・かぶり2回）は タダの回でも すすむ', () => {
     // ★1 しか出ない乱数で、チケットだけで ひきつづける
     const low = () => 0.999;
     let g = gacha(0);
@@ -285,7 +313,7 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
       expect(r.free).toBe(true);
       if (r.result.rarity === 1) expect(g.sinceRare).toBe((before.sinceRare ?? 0) + 1);
     }
-    // 5回目は レア天井（★2以上）、10回目は スーパーレア天井（★3）
+    // 8回目は レア天井（★2以上）、20回目は スーパーレア天井（★3）
     expect(rarities.slice(0, RARE_PITY - 1).every((r) => r === 1)).toBe(true);
     expect(rarities[RARE_PITY - 1]).toBeGreaterThanOrEqual(2);
     expect(rarities[SUPER_PITY - 1]).toBe(3);

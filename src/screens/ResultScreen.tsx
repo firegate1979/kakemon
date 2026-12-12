@@ -379,7 +379,7 @@ export function ResultScreen() {
           </button>
           <button className={`btn btn-gacha btn-big${canGacha ? ' btn-ready' : ''}`} onClick={() => go('gacha')}>
             ガチャ
-            <small>{freeGacha ? 'タダで 1かい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</small>
+            <small>{freeGacha ? 'デイリー かくりつ2ばい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</small>
           </button>
           <button className="btn btn-party btn-big" onClick={() => go('party')}>
             なかま
@@ -390,8 +390,8 @@ export function ResultScreen() {
         <div className={`result-buttons${freeGacha ? ' result-buttons-daily' : ''}`}>
           {freeGacha ? (
             <button className="btn btn-gacha btn-ready btn-big btn-daily-gacha" onClick={() => go('gacha')}>
-              きょうの ガチャを まわす！
-              {save.shinyBoost && <small>いろちがい かくてい！</small>}
+              デイリーガチャ！
+              <small>{save.shinyBoost ? 'かくりつ2ばい・いろちがい！' : 'タダ・★2★3 かくりつ2ばい！'}</small>
             </button>
           ) : (
             canGacha && (

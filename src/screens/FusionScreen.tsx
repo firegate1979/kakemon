@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
-import { PartyFusionTabs } from '../components/PartyFusionTabs';
+import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
 import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
 import { evolvesTo, LEGEND_IDS, MONS, rarityOf, WILD_IDS } from '../data/monsters';
 import { isSeen } from '../engine/drops';
@@ -210,9 +210,12 @@ export function FusionScreen() {
       <Backdrop variant="night" />
       <header className="home-head">
         <PartyFusionTabs active="fusion" />
-        <button className="btn btn-small party-home" onClick={() => go('home')}>
-          ホーム
-        </button>
+        <div className="pf-head-right">
+          <HeaderMedalButton />
+          <button className="btn btn-small party-home" onClick={() => go('home')}>
+            ホーム
+          </button>
+        </div>
       </header>
 
       <div className="fusion-body">

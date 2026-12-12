@@ -322,29 +322,109 @@
   filter: drop-shadow(0 0 16px rgba(255, 224, 102, 0.95));
 }
 
+.gacha-machine-rateup {
+  filter: drop-shadow(0 0 14px rgba(255, 160, 210, 0.85));
+}
+
 .gacha-free-tag {
   color: #b3261a;
   opacity: 1 !important;
 }
 
-/* きょうの ガチャを ひいた あとの 札 */
-.gacha-daily-done {
-  position: absolute;
-  left: 50%;
-  bottom: 136px;
-  translate: -50% 0;
-  z-index: 6;
-  width: max-content;
-  padding: 6px 24px;
-  border: 4px solid var(--ink);
+/* デイリーガチャ: ★2・★3 確率2倍！の案内と専用ボタン */
+.gacha-pity-rateup {
+  border-color: #ff5d8f;
+  background: linear-gradient(180deg, #fffdf0 0%, #fff0f6 100%);
+  box-shadow: 0 6px 0 var(--ink), 0 0 0 4px rgba(255, 224, 102, 0.72);
+}
+
+.gacha-rateup-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 6px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: linear-gradient(90deg, #fff4b8 0%, #ffd6e8 100%);
+}
+
+.gacha-rateup-badge {
+  display: inline-block;
+  padding: 1px 10px;
+  border: 2.5px solid var(--ink);
   border-radius: 999px;
-  background: #fff3b0;
-  box-shadow: 0 5px 0 var(--ink);
-  font-size: 21px;
+  background: #e8385c;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 900;
   line-height: 1.3;
   white-space: nowrap;
-  pointer-events: none;
-  animation: pop-in 0.35s 0.25s both;
+}
+
+.gacha-rateup-detail {
+  font-size: 12.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.btn-daily-gacha-main {
+  background: linear-gradient(135deg, #fff6b8 0%, #ffd23f 38%, #ff9ec4 78%, #ff73a8 100%);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 5px rgba(255, 232, 128, 0.92);
+  gap: 2px;
+}
+
+.btn-daily-gacha-gold {
+  background: linear-gradient(135deg, #fffbe0 0%, #ffd23f 48%, #ffa63c 100%);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 6px rgba(255, 240, 140, 0.98);
+}
+
+.gacha-daily-btn-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.1;
+}
+
+.gacha-daily-btn-count {
+  padding: 1px 8px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.gacha-rateup-tag {
+  padding: 1px 10px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: #e8385c;
+  color: #fff;
+  font-size: 14.5px !important;
+  line-height: 1.25;
+  opacity: 1 !important;
+  white-space: nowrap;
+}
+
+.gacha-buttons-4 {
+  gap: 12px;
+  padding: 0 20px;
+}
+
+.gacha-buttons-4 .btn-big {
+  padding: 8px 18px;
+  font-size: 24px;
+  min-height: 80px;
+}
+
+.gacha-buttons-4 .btn-daily-gacha-main {
+  padding: 8px 20px;
 }
 
 /* ── たてむき ── */
@@ -382,10 +462,56 @@
   font-size: 28px;
 }
 
-.is-portrait .gacha-daily-done {
-  bottom: 196px;
-  font-size: 19px;
-  padding: 5px 18px;
+.is-portrait .gacha-rateup-box {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-bottom: 2px;
+}
+
+.is-portrait .gacha-rateup-badge {
+  padding: 1px 8px;
+  border-width: 2px;
+  font-size: 12px;
+}
+
+.is-portrait .gacha-rateup-detail {
+  font-size: 12.5px;
+}
+
+.is-portrait .gacha-buttons .btn-daily-gacha-main {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.is-portrait .gacha-buttons-4 {
+  gap: 8px;
+  bottom: 20px;
+}
+
+.is-portrait .gacha-buttons-4 > :nth-child(2) {
+  grid-column: 1 / 3;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.is-portrait .gacha-buttons-4 > :nth-child(n + 3) {
+  flex-direction: column;
+  gap: 0;
+  font-size: 21px;
+}
+
+.is-portrait .gacha-buttons-4 .btn-big {
+  min-height: 58px;
+  padding: 5px 10px;
+  font-size: 23px;
+  border-radius: 22px;
+}
+
+.is-portrait .gacha-rateup-tag {
+  font-size: 13px !important;
 }
 
 /* ── 演出ひかえめ ── */
