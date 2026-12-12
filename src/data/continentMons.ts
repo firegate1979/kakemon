@@ -45,11 +45,58 @@ export const CONTINENT_MONS = {
       ['ginhane', 'ギンハネ', 'はねを ひろげて つきの みちを つくる。', 'hp'],
     ],
   },
+  13: { type: 'くさ', bossId: 'takecchi', legendId: 'sasarion', kiwamiId: 'takeougi',
+    palette: palette(["#78ad45","#fbf7d0","#c9e996","#477330","#253820"]), shiny: palette(["#e3aa54","#fff7da","#ffe295","#a85d36","#573324"]),
+    bossName: 'タケッチ', legendName: 'ササリオン', kiwamiName: 'タケオウギ', kiwamiRole: 'def', kiwamiSupport: 'atk',
+    wild: [
+      ['sasanoko', 'ササノコ', 'たけのこを さがして つちを ほる。', 'atk'],
+      ['fushimaru', 'フシマル', 'たけの ふしで ひとやすみ。', 'hp'],
+      ['taketate', 'タケタテ', 'たけの たてで なかまを まもる。', 'def'],
+      ['sasabue', 'ササブエ', 'ささの はっぱで かぜを よぶ。', 'sp'],
+      ['taketobi', 'タケトビ', 'たけから たけへ とびうつる。', 'atk'],
+      ['fushigame', 'フシガメ', 'かたい たけの こうらを せおう。', 'def'],
+      ['sasajishi', 'ササジシ', 'ささを ゆらして ひとっとび。', 'atk'],
+      ['takeryu', 'タケリュウ', 'そらまで のびる たけを そだてる。', 'hp'],
+    ],
+  },
+  14: { type: 'みず', bossId: 'kaicchi', legendId: 'kairuka', kiwamiId: 'shinjuou',
+    palette: palette(["#56bebb","#f3fcff","#f6caff","#4579b1","#233755"]), shiny: palette(["#b578d9","#fff4ff","#c5fbf7","#7560b5","#45305f"]),
+    bossName: 'カイッチ', legendName: 'カイルカ', kiwamiName: 'シンジュオウ', kiwamiRole: 'hp', kiwamiSupport: 'def',
+    wild: [
+      ['awamite', 'アワミテ', 'あわの なかに しんじゅを かくす。', 'atk'],
+      ['hamakoro', 'ハマコロ', 'なみと いっしょに ころころ。', 'hp'],
+      ['kaimori', 'カイモリ', 'かいがらの ふたで みを まもる。', 'def'],
+      ['nijikai', 'ニジカイ', 'ひらくと なないろに ひかる。', 'sp'],
+      ['minamoa', 'ミナモア', 'みずの うえを すべって あそぶ。', 'atk'],
+      ['shinjugame', 'シンジュガメ', 'しんじゅを こうらで あたためる。', 'def'],
+      ['kaikujira', 'カイクジラ', 'なみを ふきあげて にじを かける。', 'atk'],
+      ['pearuka', 'パールカ', 'うみの そこまで ともだちを はこぶ。', 'hp'],
+    ],
+  },
+  16: { type: 'くさ', bossId: 'kasacchi', legendId: 'kinokaiser', kiwamiId: 'kasamori',
+    palette: palette(["#cf7969","#fff1ce","#f8bc70","#7e4c6c","#4a2940"]), shiny: palette(["#7a9eeb","#f6f5ff","#c4f1c5","#624c98","#312b5a"]),
+    bossName: 'カサッチ', legendName: 'キノカイザー', kiwamiName: 'カサモリ', kiwamiRole: 'sp', kiwamiSupport: 'hp',
+    wild: [
+      ['hoshipoko', 'ホシポコ', 'ほうしを ほしみたいに とばす。', 'atk'],
+      ['kasakoron', 'カサコロン', 'きのこの かさで あまやどり。', 'hp'],
+      ['kinototte', 'キノトッテ', 'みっちり ならんで かぜを ふせぐ。', 'def'],
+      ['fuwadake', 'フワダケ', 'ふわふわの ほうしで そらを まう。', 'sp'],
+      ['benikasa', 'ベニカサ', 'あかい かさが もりの めじるし。', 'atk'],
+      ['mushikasa', 'ムシカサ', 'ちいさな むしに かさを かす。', 'def'],
+      ['kasabane', 'カサバネ', 'かさを はねにして こずえを とぶ。', 'atk'],
+      ['dakegoron', 'ダケゴロン', 'おおきな かさに なかまを あつめる。', 'hp'],
+    ],
+  },
 } as const;
+
+export const CONTINENT_ORDER = [11, 12, 15, 13, 14, 16, 18, 17, 19] as const;
+const PLAYABLE_CONTINENT = CONTINENT_ORDER.filter((dan): dan is keyof typeof CONTINENT_MONS => Object.hasOwn(CONTINENT_MONS, dan));
+export const CONTINENT_ENTRIES = PLAYABLE_CONTINENT.map((dan) => [dan, CONTINENT_MONS[dan]] as const);
+export const CONTINENT_ISLANDS = CONTINENT_ENTRIES.map(([, island]) => island);
 
 const rarity = [1, 1, 1, 2, 2, 2, 3, 3] as const;
 const nextWild = [3, 4, 5, 6, 6, 7] as const;
-const islands = Object.values(CONTINENT_MONS);
+const islands = CONTINENT_ISLANDS;
 
 export const CONTINENT_ROSTER = Object.fromEntries(Object.entries(CONTINENT_MONS).map(([dan, island]) => [Number(dan), {
   wildIds: island.wild.map(([id]) => id), bossId: island.bossId,

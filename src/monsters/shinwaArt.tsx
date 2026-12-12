@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { TenAndOnes } from './builder';
 
 // Each silhouette is drawn in its own 240 × 240 coordinate space.
 const a = 'var(--a)';
@@ -120,6 +121,35 @@ export const SHINWA_ART: Readonly<Record<string, () => ReactNode>> = {
     <path fill={b} d="M77 116q22-10 43 8 24-17 44-8-11 35-44 34-32-3-43-34Z" />
     <path fill={c} d="m110 87 20 0-7 12 7 12h-20l7-12Z" />
     {eyes(97, 142, 118)}
+  </>),
+  takeougi: () => outline(<>
+    <path fill={d} d="M113 169Q65 157 24 97l28-8-7-29 34 9 7-27 36 32 36-37 10 28 30-7-7 30 25 9q-30 52-98 73Z" />
+    <path fill={c} d="M117 159Q67 130 56 82l31 22 17-40 17 30 17-29 14 39 33-23q-13 49-68 78Z" />
+    <path fill={a} d="M59 158q0-41 42-48l19-24 19 24q42 7 42 48l18 28-35-7q-14 24-44 24t-44-24l-35 7Z" />
+    <path fill={b} d="M81 142q14-14 39 0 25-14 39 0l-6 38h-66Z" />
+    {eyes(99, 141, 143)}
+    <path fill="none" d="M114 153q6 5 12 0" />
+    <g transform="translate(120 175)"><TenAndOnes count={13} kind="takenoko" /></g>
+  </>),
+  shinjuou: () => outline(<>
+    <path fill={d} d="M120 169Q52 167 25 108Q9 76 38 56q18-15 36 1 8-29 35-34 30-6 46 22 28-17 48 4 27 18 12 53-23 62-95 67Z" />
+    <path fill={c} d="M109 124 46 73m72 44-9-73m21 75 35-59m-27 63 63-49" />
+    <path fill={a} d="M38 162q26-24 47-6 7-44 35-48 28 4 35 48 21-18 47 6l-19 25q-30 25-63 25t-63-25Z" />
+    <circle cx="120" cy="104" r="29" fill={b} />
+    <ellipse cx="111" cy="96" rx="9" ry="6" fill="#fff" stroke="none" />
+    {eyes(104, 136, 151)}
+    <path fill={b} d="M114 163q6 4 12 0-6 13-12 0Z" />
+    <g transform="translate(120 189)"><TenAndOnes count={14} kind="shinju" /></g>
+  </>),
+  kasamori: () => outline(<>
+    <path fill={c} d="M88 161Q69 129 34 127l-10 28 32 9-11 24 38-5m69-22q19-32 54-34l10 28-32 9 11 24-38-5" />
+    <path fill={b} d="M85 107h70q-1 34 17 63 22 43-52 45-74-2-52-45 18-29 17-63Z" />
+    <path fill={a} d="M24 101q10-25 46-43 1-32 24-32 15 0 26 15 13-21 30-14 18 7 22 31 34 13 44 43-20 27-96 25-77 2-96-25Z" />
+    <path fill={d} d="M24 101q31 12 96 8 65 4 96-8-20 27-96 25-77 2-96-25Z" />
+    <g transform="translate(120 79) scale(1.18)"><TenAndOnes count={16} kind="kasagata" /></g>
+    {eyes(101, 139, 154)}
+    <path fill={a} d="M111 169h18q-2 11-9 11t-9-11Z" />
+    <path fill="none" stroke={d} d="M85 194q34 11 70 0" />
   </>),
   tsukishiro: () => outline(<>
     <path fill={c} d="M184 24q-68-5-105 47-34 48-2 91 40 51 114 10-45 56-105 37-57-18-58-76-1-46 38-82 48-40 118-27Z" />

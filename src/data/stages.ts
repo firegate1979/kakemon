@@ -2,10 +2,11 @@
  * しま（ステージ）の定義。はじまりの しまじまの 次に、でんせつの たいりくへ。
  * 強さの 数字（モヤ・ついげき など）は ぜんぶ「だん × ○」なので、しまが ふえても ここを 足すだけで いい。
  */
+import { CONTINENT_ORDER } from './continentMons';
 import { ISLAND_MONS, type MonType } from './monsters';
 
 /** しまの 背景テーマ（Backdrop が 絵と 色を かえる）。moya = まだ モヤの 中。 */
-export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'kaen' | 'tokei' | 'tsukimi' | 'moya';
+export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'kaen' | 'tokei' | 'tsukimi' | 'take' | 'shinju' | 'kinoko' | 'moya';
 
 export interface StageDef {
   /** この しまの だん（1〜19） */
@@ -26,7 +27,7 @@ export interface StageDef {
 
 /** しまの順番（先生の かくていルール）。 */
 export const FIRST_ISLAND_ORDER: readonly number[] = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
-export const CONTINENT_ORDER: readonly number[] = [11, 12, 15, 13, 14, 16, 18, 17, 19];
+export { CONTINENT_ORDER };
 export const STAGE_ORDER: readonly number[] = [...FIRST_ISLAND_ORDER, ...CONTINENT_ORDER];
 
 const INFO: Record<number, Pick<StageDef, 'place' | 'type' | 'theme'>> = {
@@ -43,6 +44,9 @@ const INFO: Record<number, Pick<StageDef, 'place' | 'type' | 'theme'>> = {
   11: { place: 'ぞろめの かえんばしら', type: 'ほのお', theme: 'kaen' },
   12: { place: 'じゅうにじの とけいとう', type: 'やみ', theme: 'tokei' },
   15: { place: 'じゅうごやの つきみだい', type: 'ひかり', theme: 'tsukimi' },
+  13: { place: 'じゅうさんの たけやぶ', type: 'くさ', theme: 'take' },
+  14: { place: 'しんじゅの いりえ', type: 'みず', theme: 'shinju' },
+  16: { place: 'じゅうろくの きのこもり', type: 'くさ', theme: 'kinoko' },
 };
 
 export const STAGES: readonly StageDef[] = STAGE_ORDER.map((dan) => ({

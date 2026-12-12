@@ -32,6 +32,33 @@ function scripted(values: number[]): Rng {
 const supers = WILD_5.filter((id) => rarityOf(id) === 3);
 const unowned = (s: GachaState, min: GachaRarity = 1) => WILD_5.filter((id) => rarityOf(id) >= min && !s.collection[id]);
 
+describe('いまの しま ピックアップ', () => {
+  const pool = ['here1', 'else1a', 'else1b', 'here3', 'else3'];
+  const pickupIds = ['here1', 'here3', 'locked'];
+  const rarity = (id: string) => id.endsWith('3') ? 3 : 1;
+  const owned = { count: 1, kizuna: 0, shiny: false };
+
+  it('同じレア度の候補を 島ごとに 60% と 40% に分ける', () => {
+    const results = Array.from({ length: 100 }, (_, i) =>
+      draw(fresh(), pool, scripted([0.9, 0.8, i / 100, 0.8]), rarity, { pickupIds }).result.id,
+    );
+    expect(results.filter((id) => id === 'here1')).toHaveLength(60);
+    expect(results.filter((id) => id === 'else1b')).toHaveLength(40);
+  });
+
+  it('コンプ済み・対象なしのレア度を 全体から抽選する', () => {
+    const completed = { ...fresh(), collection: { here1: owned } };
+    expect(draw(completed, pool, scripted([0.9, 0.8, 0.4]), rarity, { pickupIds }).result.id).toBe('else1a');
+    expect(draw(fresh(), pool, scripted([0.9, 0.8, 0.1]), rarity, { pickupIds: ['here3', 'locked'] }).result.id).toBe('here1');
+  });
+
+  it('25回目は 島にかかわらず 未所持の★3が先', () => {
+    const state = { ...fresh(), sinceSuper: SUPER_PITY - 1, collection: { here3: owned } };
+    const result = draw(state, pool, scripted([0.9, 0]), rarity, { pickupIds }).result;
+    expect(result).toMatchObject({ id: 'else3', rarity: 3, pitySuper: true, isNew: true });
+  });
+});
+
 describe('ガチャの レア度', () => {
   it('通常確率は ★1 82% / ★2 16% / ★3 2%（合計100%・★が高いほど 出にくい）', () => {
     expect(RARITY_RATE[1] + RARITY_RATE[2] + RARITY_RATE[3]).toBeCloseTo(1);

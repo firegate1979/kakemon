@@ -1,5 +1,6 @@
 import { LEGEND_IDS, MYTH_IDS, WILD_IDS } from '../data/monsters';
 import { FIRST_ISLAND_ORDER } from '../data/stages';
+import { KIWAMI_RECIPES } from './kiwami';
 import type { Collection } from './gacha';
 import { allMastered } from './mastery';
 import type { MasteryMap } from './types';
@@ -20,9 +21,7 @@ export const MYTH_HINT: Readonly<Record<string, string>> = {
   shionami: 'みずの ★4 と、かけら 5こで しんか！',
   morinushi: 'くさの ★4 と、かけら 5こで しんか！',
   akebono: 'サンライオと ツキカゲロウを ならべて とくべつがったい！',
-  goukarei: '11のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
-  tokikage: '12のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
-  tsukishiro: '15のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
+  ...Object.fromEntries(KIWAMI_RECIPES.map(({ dan, target }) => [target, `${dan}のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！`])),
   kukunokami: 'ぬし 10たいに かって、90もんを おぼえ度2に しよう！',
 };
 

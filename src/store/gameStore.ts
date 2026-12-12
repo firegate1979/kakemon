@@ -764,7 +764,7 @@ export const useGame = create<GameStore>()(
       drawFiveGacha: () => {
         const { save } = get();
         try {
-          const { state, results } = drawFive(save, gachaPool(save), Math.random, wildRarityOf);
+          const { state, results } = drawFive(save, gachaPool(save), Math.random, wildRarityOf, stageOf(save.currentDan).wildIds);
           const shardsEarned = mileageShards(save.gachaCount, results.length);
           set({ save: { ...save, ...state, gachaCount: save.gachaCount + results.length, mythShards: save.mythShards + shardsEarned } });
           return results.map((result, index) => ({
@@ -791,6 +791,7 @@ export const useGame = create<GameStore>()(
             gachaPool(save),
             Math.random,
             wildRarityOf,
+            stageOf(save.currentDan).wildIds,
           );
           set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
           return { ...result, free, boosted, rateUp, shardsEarned: mileageShards(save.gachaCount, 1) };
@@ -816,7 +817,7 @@ export const useGame = create<GameStore>()(
               gachaPool(save),
               Math.random,
               wildRarityOf,
-              { cost: GACHA_COST, forceShiny: false, rateUp: false },
+              { cost: GACHA_COST, pickupIds: stageOf(save.currentDan).wildIds },
             );
             set({ save: { ...save, ...gacha, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
             return { ...result, free: false, boosted: false, rateUp: false, shardsEarned: mileageShards(save.gachaCount, 1) };
@@ -833,6 +834,7 @@ export const useGame = create<GameStore>()(
             gachaPool(save),
             Math.random,
             wildRarityOf,
+            stageOf(save.currentDan).wildIds,
           );
           set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
           return { ...result, free, boosted, rateUp, shardsEarned: mileageShards(save.gachaCount, 1) };

@@ -67,7 +67,7 @@ const customPlan = (hpList: number[], attackList: number[], attackEvery = 2): Ba
 describe('アクティブスキル定義と★段階スケーリング', () => {
   it('全やせい・全ぬし・全でんせつはスキルを持ち、あいぼう・未知IDは null', () => {
     const playableMons = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS];
-    expect(playableMons.length).toBe(125);
+    expect(playableMons.length).toBe(155);
     for (const id of playableMons) {
       const sk = skillOf(id);
       expect(sk, id).not.toBeNull();

@@ -153,10 +153,11 @@ export function drawDailyGacha(
   pool: readonly string[],
   rng: Rng,
   rarityOf?: (id: string) => GachaRarity | 4 | 5,
+  pickupIds?: readonly string[],
 ): DailyDraw {
   if (ticketCount(daily) <= 0) throw new Error('no daily ticket');
   const boosted = nextDrawShiny(daily);
-  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: 0, forceShiny: boosted, rateUp: true });
+  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: 0, forceShiny: boosted, rateUp: true, pickupIds });
   return {
     gacha: state,
     daily: daily.commemorativeTicket
@@ -179,9 +180,10 @@ export function drawWithTicket(
   pool: readonly string[],
   rng: Rng,
   rarityOf?: (id: string) => GachaRarity | 4 | 5,
+  pickupIds?: readonly string[],
 ): DailyDraw {
-  if (ticketCount(daily) > 0) return drawDailyGacha(gacha, daily, pool, rng, rarityOf);
-  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: GACHA_COST, forceShiny: false, rateUp: false });
+  if (ticketCount(daily) > 0) return drawDailyGacha(gacha, daily, pool, rng, rarityOf, pickupIds);
+  const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: GACHA_COST, forceShiny: false, rateUp: false, pickupIds });
   return {
     gacha: state,
     daily,

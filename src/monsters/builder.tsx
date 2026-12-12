@@ -13,6 +13,7 @@ import {
   type BodyAnchors,
   type BodyKind,
   type BossSpec,
+  type BundleKind,
   type CrestKind,
   type EarKind,
   type ExtraKind,
@@ -493,6 +494,9 @@ function ArmPart({ kind }: { kind: ArmKind }) {
 /* ───── おなかの もよう・うかぶ部品 ───── */
 
 function MarkPart({ kind, r }: { kind: MarkKind; r: number }) {
+  if (kind === 'takenoko') return <path d="M-4 3Q-3-1 0-5Q2-3 4 3ZM-2 0l4 1" fill={C} />;
+  if (kind === 'shinju') return <><circle r={r} fill={C} /><circle cx={-1} cy={-1} r={1} fill="#fff" {...flat} /></>;
+  if (kind === 'kasagata') return <path d="M-4 0Q0-7 4 0Q2 1 1 1v3h-2V1q-2 0-3-1Z" fill={C} />;
   if (kind === 'hoshi') return <polygon points={starPoints(0, 0, r * 1.25)} fill={C} strokeWidth={Math.min(3, r * 0.5)} />;
   if (kind === 'shikaku') {
     return (
@@ -717,7 +721,7 @@ function ExtraFront({ kind, a }: { kind: ExtraKind; a: BodyAnchors }) {
 /* ───── くみたて ───── */
 
 /** A bar of ten and up to nine separate pieces share a fixed, bounded badge. */
-function TenAndOnes({ count, kind }: { count: number; kind: MarkKind }) {
+export function TenAndOnes({ count, kind }: { count: number; kind: BundleKind }) {
   return (
     <g strokeWidth={1.4} aria-hidden="true">
       <rect x={-34} y={-11} width={18} height={22} rx={3} fill={C} />
@@ -851,7 +855,8 @@ const GEM_Y = [156, 178, 200];
 
 function BossCrown({ crown }: { crown: BossSpec['crown'] }) {
   const n = crown.count;
-  if (crown.kind === 'ten' || crown.kind === 'hoshi' || crown.kind === 'shikaku') {
+  if (crown.kind === 'ten' || crown.kind === 'hoshi' || crown.kind === 'shikaku' ||
+      crown.kind === 'takenoko' || crown.kind === 'shinju' || crown.kind === 'kasagata') {
     return <g transform="translate(120 57) scale(1.45)"><rect x={-41} y={-15} width={82} height={30} rx={11} fill={B} strokeWidth={3} /><TenAndOnes count={n} kind={crown.kind} /></g>;
   }
   // かんむりの 土台（きんの わ）の 上に、だんの 数だけ かざりを ならべる
@@ -1030,6 +1035,29 @@ function BossHorns({ kind }: { kind: BossSpec['horns'] }) {
 
 function BossTail({ kind }: { kind: BossSpec['tail'] }) {
   switch (kind) {
+    case 'take':
+      return (
+        <>
+          <path d="M186 191Q220 192 224 162L218 137 208 144 213 163Q211 178 190 177Z" fill={A} />
+          <path d="M221 154Q218 134 233 120Q237 144 221 154ZM218 160Q199 149 200 132Q219 137 218 160Z" fill={C} />
+        </>
+      );
+    case 'kai':
+      return (
+        <>
+          <path d="M187 193Q219 198 224 173L217 161Q210 181 189 178Z" fill={A} />
+          <path d="M214 175Q193 163 202 151Q203 141 213 145Q220 135 226 146Q238 145 235 158Q236 168 214 175Z" fill={C} />
+          <path d="M215 173 208 153m7 20 6-23m-6 23 15-16" fill="none" strokeWidth={2.5} />
+        </>
+      );
+    case 'kinoko':
+      return (
+        <>
+          <path d="M187 193Q220 198 227 168L216 160Q213 180 189 178Z" fill={B} />
+          <path d="M199 160Q200 138 218 138T237 160Q218 170 199 160Z" fill={C} />
+          <circle cx={218} cy={147} r={3.5} fill={B} {...flat} />
+        </>
+      );
     case 'happa':
       return (
         <>

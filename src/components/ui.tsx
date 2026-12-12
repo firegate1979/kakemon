@@ -371,6 +371,50 @@ function SceneBack({ theme }: { theme: IslandTheme }) {
       {[98, 151, 857, 924].map((x, i) => <path key={x} transform={`translate(${x} ${404 + i % 2 * 29})`} d="M0 34 Q12 -9 -9 -53 M3 21 Q-7 -9 -31 -24 M3 12 Q21 -12 31 -14" stroke="#f7d98e" strokeWidth={6} fill="none" strokeLinecap="round" />)}
     </g>
   );
+  if (theme === 'take') return (
+    <g>
+      <circle cx={520} cy={162} r={88} fill="#fff5b5" opacity=".8" />
+      {[31, 103, 178, 252, 383, 644, 768, 832, 916, 989].map((x, i) => (
+        <g key={x} transform={`translate(${x} 455) rotate(${i % 2 ? 7 : -6})`}>
+          <path d={`M0 0 V-${262 + (i * 61) % 182}`} fill="none" stroke={i % 2 ? '#659862' : '#317460'} strokeWidth={19} strokeLinecap="round" />
+          <path d="M-12 -84H12 M-12 -175H12 M-12 -265H12" fill="none" stroke="#d7e6a1" strokeWidth={5} />
+          <path d="M0 -252Q-24 -287 -62 -274Q-37 -252 0 -248Q22 -270 64 -263Q37 -237 0 -244Z" fill="#538d53" />
+          <path d="M0 -157Q20 -185 55 -183Q41 -159 0 -150Z" fill="#548b58" />
+        </g>
+      ))}
+    </g>
+  );
+  if (theme === 'shinju') return (
+    <g>
+      <circle cx={523} cy={142} r={65} fill="#fff1cf" />
+      <path d="M0 328Q160 229 296 340Q393 388 539 355Q637 304 764 333Q897 266 1024 324V490H0Z" fill="#78b9b4" />
+      <path d="M0 397Q224 359 401 405T777 400Q918 368 1024 396V490H0Z" fill="#8dddd2" />
+      <path d="M10 408Q170 386 296 409M544 421Q657 400 750 411M829 396Q906 382 1011 397" stroke="#eafff4" strokeWidth={6} fill="none" />
+      {[{ x: 133, y: 352 }, { x: 844, y: 363 }].map(({ x, y }) => (
+        <g key={x} transform={`translate(${x} ${y})`} stroke="#af7eae" strokeWidth={5}>
+          <path d="M-58 10Q-77 -16 -55 -26Q-67 -56 -37 -61Q-22 -89 0 -72Q22 -89 37 -61Q67 -56 55 -26Q77 -16 58 10Z" fill="#f6d9e8" />
+          <path d="M-42 -40 0 9 41 -40M0 -63V9" fill="none" />
+          <circle cy={-12} r={21} fill="#fffff0" />
+          <path d="M-64 11Q0 -1 64 11Q28 43 0 43T-64 11Z" fill="#dbb7dc" />
+        </g>
+      ))}
+    </g>
+  );
+  if (theme === 'kinoko') return (
+    <g>
+      <path d="M0 324Q201 197 361 322Q509 398 666 305Q825 214 1024 302V508H0Z" fill="#737d82" />
+      {[60, 179, 277, 752, 849, 965].map((x, i) => (
+        <g key={x} transform={`translate(${x} 431) scale(${0.72 + (i % 3) * 0.22})`}>
+          <path d="M-14 -106H14L24 2H-23Z" fill="#e8cba8" />
+          <path d="M-82 -98Q-68 -183 0 -183T82 -98Q0 -65 -82 -98Z" fill={i % 2 ? '#bd72a2' : '#d88d62'} />
+          <ellipse cx={-32} cy={-137} rx={17} ry={12} fill="#ffe4c1" />
+          <ellipse cx={25} cy={-158} rx={12} ry={9} fill="#ffe4c1" />
+          <ellipse cx={47} cy={-114} rx={14} ry={8} fill="#ffe4c1" />
+        </g>
+      ))}
+      {[93, 204, 337, 409, 624, 706, 860, 965].map((x, i) => <circle key={x} cx={x} cy={151 + (i * 73) % 173} r={3 + i % 3} fill="#fff3c3" opacity=".8" />)}
+    </g>
+  );
   if (theme === 'mori') {
     const trees: [number, number, number][] = [
       [90, 478, 0.9],

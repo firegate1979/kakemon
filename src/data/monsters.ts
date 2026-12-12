@@ -1,4 +1,4 @@
-import { CONTINENT_DEFS, CONTINENT_EVOLUTIONS, CONTINENT_MONS, CONTINENT_ROSTER } from './continentMons';
+import { CONTINENT_DEFS, CONTINENT_EVOLUTIONS, CONTINENT_ISLANDS, CONTINENT_ROSTER } from './continentMons';
 
 export type MonType = 'ほのお' | 'みず' | 'くさ' | 'ひかり' | 'やみ';
 export type MonKind = 'partner' | 'wild' | 'boss' | 'legend' | 'myth';
@@ -926,14 +926,14 @@ export const ISLAND_MONS: Readonly<Record<number, { wildIds: readonly string[]; 
 export const WILD_IDS: readonly string[] = [
   ...WILD_5, ...WILD_1, ...WILD_2, ...WILD_10, ...WILD_3,
   ...WILD_4, ...WILD_6, ...WILD_7, ...WILD_8, ...WILD_9,
-  ...Object.values(CONTINENT_ROSTER).flatMap((island) => island.wildIds),
+  ...CONTINENT_ISLANDS.flatMap((island) => island.wild.map(([id]) => id)),
 ];
 
 /** ★4 でんせつ（2世代、各世代は ほのお・みず・くさ・ひかり・やみ の じゅん）。がったい しんか だけで あえる。ガチャ・ドロップ・てきには 出ない。 */
 export const LEGEND_IDS: readonly string[] = ['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou',
-  'kagaribi', 'minamigami', 'futabamori', 'hoshiori', 'yorunagi', ...Object.values(CONTINENT_MONS).map((island) => island.legendId)];
+  'kagaribi', 'minamigami', 'futabamori', 'hoshiori', 'yorunagi', ...CONTINENT_ISLANDS.map((island) => island.legendId)];
 
-export const MYTH_IDS = ['honootori', 'shionami', 'morinushi', 'akebono', 'kukunokami', ...Object.values(CONTINENT_MONS).map((island) => island.kiwamiId)] as const;
+export const MYTH_IDS = ['honootori', 'shionami', 'morinushi', 'akebono', 'kukunokami', ...CONTINENT_ISLANDS.map((island) => island.kiwamiId)] as const;
 
 export function isMythId(id: string): boolean {
   return rarityOf(id) === 5;
@@ -966,7 +966,7 @@ export function rolesOf(id: string): Role[] {
 export const BOSS_ID = 'gotchi';
 
 /** ぬし ぜんぶ（しまの 順番）。 */
-export const BOSS_IDS: readonly string[] = ['icchi', 'gotchi', 'nicchi', 'jucchi', 'sacchi', 'yocchi', 'rocchi', 'nanacchi', 'hacchi', 'kyucchi', ...Object.values(CONTINENT_MONS).map((island) => island.bossId)];
+export const BOSS_IDS: readonly string[] = ['icchi', 'gotchi', 'nicchi', 'jucchi', 'sacchi', 'yocchi', 'rocchi', 'nanacchi', 'hacchi', 'kyucchi', ...CONTINENT_ISLANDS.map((island) => island.bossId)];
 
 export function isBossId(id: string): boolean {
   return BOSS_IDS.includes(id);

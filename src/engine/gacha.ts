@@ -4,6 +4,7 @@ import { pick, type Rng } from './rng';
 export const GACHA_COST = 20;
 export const FIVE_DRAW_COST = 90;
 export const MILEAGE_GOAL = 10;
+export const ISLAND_PICKUP_RATE = 0.6;
 
 export function mileageShards(before: number, draws: number): number {
   return Math.floor((before % MILEAGE_GOAL + draws) / MILEAGE_GOAL);
@@ -84,6 +85,8 @@ export interface DrawOptions {
   /** デイリーガチャの 確率アップ（★1 68% / ★2 28% / ★3 4%） */
   rateUp?: boolean;
   minRarity?: 2;
+  /** いまの しまの やせい。レア度と 天井の 条件を きめたあとで ピックアップする。 */
+  pickupIds?: readonly string[];
 }
 
 export function ownedCount(collection: Collection, pool: readonly string[]): number {
@@ -208,17 +211,26 @@ export function draw(
   const tier: GachaRarity = pitySuper ? 3 : rollRarity(rng, tiers, minTier, rates);
   const members = inTier(tier);
 
+  const pickupIds = new Set(opts.pickupIds);
+  const pickMember = (eligible: readonly string[]) => {
+    const here = eligible.filter((id) => pickupIds.has(id));
+    if (here.length === 0 || here.every(has)) return pick(rng, eligible);
+    const elsewhere = eligible.filter((id) => !pickupIds.has(id));
+    if (elsewhere.length === 0) return pick(rng, here);
+    return pick(rng, rng() < ISLAND_PICKUP_RATE ? here : elsewhere);
+  };
+
   let id: string;
   let dupPity = false;
   if (pitySuper) {
     // ★3確定: まだいない子 → まだ色違いがない子（色違いで）→ だれか
     const fresh = members.filter((m) => !has(m));
     const plain = members.filter((m) => !hasShiny(m));
-    if (fresh.length > 0) id = pick(rng, fresh);
+    if (fresh.length > 0) id = pickMember(fresh);
     else if (plain.length > 0) {
-      id = pick(rng, plain);
+      id = pickMember(plain);
       shiny = true;
-    } else id = pick(rng, members);
+    } else id = pickMember(members);
   } else if (dupDue && tier <= 2) {
     // かぶり天井: まだいない子が いる間は かならず NEW。
     // 当たったレア度に いれば その子。いなければ ★が低い順に さがす（★3は スーパーレア天井と確率に まかせる）。
@@ -246,16 +258,16 @@ export function draw(
             minTier === 2 ? [] : plain,
           );
     if (newOnes.length > 0) {
-      id = pick(rng, lowest(newOnes));
+      id = pickMember(lowest(newOnes));
       dupPity = true;
     } else if (newShinies.length > 0) {
       // 全員そろっている: まだ持っていない色違い
-      id = pick(rng, lowest(newShinies));
+      id = pickMember(lowest(newShinies));
       shiny = true;
       dupPity = true;
-    } else id = pick(rng, members);
+    } else id = pickMember(members);
   } else {
-    id = pick(rng, members);
+    id = pickMember(members);
   }
 
   const rarity = rarityOf(id);
@@ -295,6 +307,7 @@ export function drawFive(
   pool: readonly string[],
   rng: Rng,
   rarityOf: (id: string) => GachaRarity | 4 | 5,
+  pickupIds?: readonly string[],
 ): { state: GachaState; results: GachaResult[] } {
   if (!canDraw(state, FIVE_DRAW_COST)) throw new Error('not enough medals');
   let next = { ...state, medals: state.medals - FIVE_DRAW_COST };
@@ -302,6 +315,7 @@ export function drawFive(
   for (let index = 0; index < 5; index++) {
     const { state: after, result } = draw(next, pool, rng, rarityOf, {
       cost: 0,
+      pickupIds,
       minRarity: index === 4 ? 2 : undefined,
     });
     next = after;

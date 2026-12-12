@@ -14,7 +14,8 @@ export const BODY_KINDS: readonly BodyKind[] = ['maru', 'futa', 'shizuku', 'tama
 
 export type CrestKind = 'tsuno' | 'happa' | 'honoo' | 'toge' | 'hane' | 'tama' | 'hoshi' | 'sugi' | 'shikaku' | 'rokkaku' | 'hana' | 'shizuku';
 export type TailKind = 'maru' | 'happa' | 'honoo' | 'hire' | 'naga' | 'fusa' | 'ribbon' | 'ashi' | 'kitsune';
-export type MarkKind = 'ten' | 'hoshi' | 'shikaku' | 'rokkaku' | 'hana' | 'awa';
+export type BundleKind = 'ten' | 'hoshi' | 'shikaku' | 'takenoko' | 'shinju' | 'kasagata';
+export type MarkKind = BundleKind | 'rokkaku' | 'hana' | 'awa';
 export type OrbitKind = 'awa' | 'hoshi' | 'hinoko' | 'shikaku' | 'rokkaku' | 'hanabira' | 'magatama';
 export type ManeKind = 'hanabira' | 'honoo' | 'clover' | 'hachinosu';
 export type PatternKind = 'suji' | 'uroko' | 'shizuku' | 'wa';
@@ -30,7 +31,7 @@ export type Motif =
   | { on: 'belly'; kind: MarkKind; count: number }
   | { on: 'orbit'; kind: OrbitKind; count: number }
   | { on: 'mane'; kind: ManeKind; count: number }
-  | { on: 'bundle'; kind: 'ten' | 'hoshi' | 'shikaku'; count: number }
+  | { on: 'bundle'; kind: BundleKind; count: number }
   | { on: 'eye'; kind: 'hitotsume'; count: 1 }
   | { on: 'arms'; kind: 'hasami'; count: 2 }
   | { on: 'twin'; kind: 'futago'; count: 2 };
@@ -52,9 +53,9 @@ export interface MonSpec {
 /** ぬしの 設計図（からだは 共通の 大きな土台。かんむり・つの・しっぽ が しまごとに ちがう）。 */
 export interface BossSpec {
   /** かんむりの かざり（その しまの だんの 数だけ ならぶ） */
-  crown: { kind: 'ten' | 'hoshi' | 'shikaku' | 'sugi' | 'shizuku' | 'honoo' | 'happa' | 'yotsuba' | 'rokkaku' | 'hana' | 'awa' | 'kitsune'; count: number };
+  crown: { kind: BundleKind | 'sugi' | 'shizuku' | 'honoo' | 'happa' | 'yotsuba' | 'rokkaku' | 'hana' | 'awa' | 'kitsune'; count: number };
   horns: 'none' | 'tsuno' | 'hire' | 'iwa' | 'eda' | 'crystal' | 'hanabira' | 'sango' | 'kitsune';
-  tail: 'happa' | 'hire' | 'honoo' | 'mitsuba' | 'yotsuba' | 'rokkaku' | 'hana' | 'ashi' | 'kyubi';
+  tail: 'happa' | 'hire' | 'honoo' | 'mitsuba' | 'yotsuba' | 'rokkaku' | 'hana' | 'ashi' | 'kyubi' | 'take' | 'kai' | 'kinoko';
 }
 
 export interface Ellipse {

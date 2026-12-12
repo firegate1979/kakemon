@@ -15,6 +15,7 @@ import { answer, armSpecial, canArm, canUseAllySkill, createBattle, currentQuest
 import { teamStats } from './party';
 import { seededRng } from './rng';
 import { buildWall } from './wall';
+import { unitOf } from './scale';
 
 const fixed = () => 0.4;
 const mastered = Object.fromEntries(MULTIPLIERS.map((b) => [b, { ...initialMastery()[b], level: 2 as const }]));
@@ -43,12 +44,14 @@ describe('でんせつの たいりく', () => {
     expect(questions.filter((q) => q.a === 9)).toHaveLength(3);
   });
 
-  it.each([12, 15])('%sのしまは ガードがなくても そだったパーティで かべを こえられる', (dan) => {
+  it.each([12, 15, 13, 14, 16])('%sのしまは そだったパーティで かべを こえられる', (dan) => {
+    const suggestedAllies: Partial<Record<number, string>> = { 13: 'gurenoh', 14: 'sasarion', 16: 'gurenoh' };
+    const allies = [suggestedAllies[dan] ?? 'uzumaking', 'sunraio'];
     for (const tile of [3, 6, 7] as const) {
       let wins = 0;
       for (let seed = 1; seed <= 20; seed++) {
         const rng = seededRng(seed);
-        const team = teamStats(['uzumaking', 'sunraio'], true, undefined, 'みず', dan);
+        const team = teamStats(allies, true, undefined, 'みず', unitOf(dan));
         let battle = createBattle('boss', buildWall(rng, { dan, tile }), team, 10);
         for (let n = 0; !battle.finished && n < 100; n++) {
           for (const [slot, skill] of (battle.allySkills ?? []).entries()) {
@@ -73,16 +76,24 @@ describe('でんせつの たいりく', () => {
     expect(html).toContain('>84</span>');
   });
 
-  it('古いセーブで9のぬしに勝っていたら11が開く。保護者は新3島を直接開ける', () => {
+  it('古いセーブのぬし撃破から次の島を復元でき、保護者も新しい島を直接開ける', () => {
     const save = freshSave();
     useGame.setState({ save: mergeSave({ ...save, partner: 'fire', stages: { ...save.stages, 9: { unlocked: true, bossUnlocked: true, bossDefeated: true } } }) });
     expect(stageProgress(useGame.getState().save, 11)).toMatchObject({ unlocked: true, bossDefeated: false });
     expect(useGame.getState().unlockIsland(12)).toBe(true);
     expect(useGame.getState().unlockIsland(15)).toBe(true);
-    expect(useGame.getState().unlockIsland(13)).toBe(false);
+    const migrated = mergeSave({ ...save, currentDan: 15, stages: { ...save.stages, 15: { unlocked: true, bossUnlocked: true, bossDefeated: true, bossMarks: 2 } } });
+    expect(migrated.currentDan).toBe(15);
+    expect(stageProgress(migrated, 15).bossMarks).toBe(2);
+    expect(stageProgress(migrated, 13).unlocked).toBe(true);
+    expect(stageProgress(migrated, 14).unlocked).toBe(false);
+    useGame.setState({ save: migrated });
+    expect(useGame.getState().unlockIsland(14)).toBe(true);
+    expect(useGame.getState().unlockIsland(16)).toBe(true);
+    expect(useGame.getState().unlockIsland(18)).toBe(false);
   });
 
-  it('ちずは今いる地域を開き、たいりくの9島と6つのじゅんびちゅうを表示', () => {
+  it('ちずは今いる地域を開き、たいりくの9島と3つのじゅんびちゅうを表示', () => {
     const renderMap = (currentDan: number) => {
       const state = { ...useGame.getState(), save: { ...freshSave(), currentDan } };
       const hook = vi.spyOn(gameStore, 'useGame').mockImplementation((selector) => selector(state));
@@ -98,7 +109,7 @@ describe('でんせつの たいりく', () => {
     const continent = renderMap(11);
     expect(continent).toContain('aria-pressed="true">でんせつの たいりく');
     expect(continent.match(/class="map-card /g)).toHaveLength(9);
-    expect(continent.match(/class="map-lock">じゅんびちゅう/g)).toHaveLength(6);
+    expect(continent.match(/class="map-lock">じゅんびちゅう/g)).toHaveLength(3);
   });
 
   it.each(KIWAMI_RECIPES)('$dan のきわみは 同じ島の★4・おぼえ度・しるしを照合し、保存と取り消しができる', ({ dan, base, target }) => {

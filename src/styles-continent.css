@@ -44,6 +44,22 @@
 .bd-theme-tsukimi .bd-hill-near { fill: #756d9d; }
 .bd-theme-tsukimi .bd-ground { fill: #a489b7; }
 
+.map-theme-take { background: linear-gradient(#edf8bd, #9bd49c); }
+.map-theme-shinju { background: linear-gradient(#ffebfa, #9ce6e5); }
+.map-theme-kinoko { background: linear-gradient(#fff4cb, #e5b5df); }
+.bd-theme-take { background: linear-gradient(#b9e2b1, #f8edb7); }
+.bd-theme-shinju { background: linear-gradient(#b4d8f4, #ffe2dd); }
+.bd-theme-kinoko { background: linear-gradient(#686698, #e7a8a8); }
+.bd-theme-take .bd-hill-far { fill: #75a777; }
+.bd-theme-take .bd-hill-near { fill: #4e8966; }
+.bd-theme-take .bd-ground { fill: #9cb976; }
+.bd-theme-shinju .bd-hill-far { fill: #64abae; }
+.bd-theme-shinju .bd-hill-near { fill: #60bdb5; }
+.bd-theme-shinju .bd-ground { fill: #e6c8b1; }
+.bd-theme-kinoko .bd-hill-far { fill: #9684a2; }
+.bd-theme-kinoko .bd-hill-near { fill: #83668d; }
+.bd-theme-kinoko .bd-ground { fill: #b2859f; }
+
 .blocks-split { display: flex; align-items: center; gap: 8px; }
 .blocks-ten, .blocks-ones { display: flex; }
 .blocks-ten { background: #fff2cc; border-radius: 3px; outline: 1px solid #b67324; }

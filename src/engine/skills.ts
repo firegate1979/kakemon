@@ -45,6 +45,9 @@ const MYTH_SKILL_NAMES: Readonly<Record<string, string>> = {
   goukarei: 'ごうかの とけい',
   tokikage: 'かげの ときわたり',
   tsukishiro: 'つきの しずく',
+  takeougi: 'たけの おうぎだて',
+  shinjuou: 'しんじゅの いやしなみ',
+  kasamori: 'ほうしの にじまつり',
 };
 
 export const SKILL_NAME: Readonly<Record<SkillKind, string>> = {

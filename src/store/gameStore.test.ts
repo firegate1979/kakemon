@@ -557,9 +557,12 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(beat(9).unlockedDan).toBe(11);
     expect(beat(11)).toMatchObject({ unlockedDan: 12, bossMarksEarned: 1 });
     expect(beat(12)).toMatchObject({ unlockedDan: 15, bossMarksEarned: 1 });
-    expect(beat(15)).toMatchObject({ unlockedDan: null, bossMarksEarned: 1 });
-    expect(openDans(save())).toEqual([...FIRST_ISLAND_ORDER, 11, 12, 15]);
-    expect(gachaPool(save())).toHaveLength(99);
+    expect(beat(15)).toMatchObject({ unlockedDan: 13, bossMarksEarned: 1 });
+    expect(beat(13)).toMatchObject({ unlockedDan: 14, bossMarksEarned: 1 });
+    expect(beat(14)).toMatchObject({ unlockedDan: 16, bossMarksEarned: 1 });
+    expect(beat(16)).toMatchObject({ unlockedDan: null, bossMarksEarned: 1 });
+    expect(openDans(save())).toEqual([...FIRST_ISLAND_ORDER, 11, 12, 15, 13, 14, 16]);
+    expect(gachaPool(save())).toHaveLength(123);
     // もういちど たおしても なにも ひらかない・しんかも しない
     const again = beat(1);
     expect(again).toMatchObject({ bossFirstDefeat: false, unlockedDan: null, partnerEvolved: false });

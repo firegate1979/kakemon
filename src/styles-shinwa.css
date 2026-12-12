@@ -283,6 +283,21 @@
 .reduced-fx :is(.myth-opener, .myth-skill-cutin) { animation-name: myth-fade; }
 .is-portrait .myth-skill-cutin { font-size: 19px; }
 
+.gacha-pickup {
+  display: grid;
+  gap: 1px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: #e9ddff;
+  color: #402564;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+}
+.gacha-pickup small { font-size: 12px; }
+.is-portrait .gacha-pickup { grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+.is-portrait .gacha-pickup small { grid-column: 1 / -1; }
+
 .gacha-mileage {
   padding: 5px 6px 7px;
   border-radius: 10px;

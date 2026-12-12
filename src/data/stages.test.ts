@@ -11,8 +11,8 @@ describe('しま（ステージ）の定義', () => {
     expect(STAGES.map((s) => s.name)).toEqual(STAGE_ORDER.map((dan) => `${dan}のしま`));
   });
 
-  it('13しまが あそべる（1のしまから はじまる）', () => {
-    expect(PLAYABLE_DANS).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9, 11, 12, 15]);
+  it('16しまが あそべる（1のしまから はじまる）', () => {
+    expect(PLAYABLE_DANS).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9, 11, 12, 15, 13, 14, 16]);
     expect(START_DAN).toBe(1);
     expect(LEGACY_DAN).toBe(5);
     expect(stageOf(5)).toMatchObject({ dan: 5, name: '5のしま', playable: true, bossId: BOSS_ID, type: 'ひかり', theme: 'hoshi' });
@@ -76,7 +76,7 @@ describe('しま（ステージ）の定義', () => {
     expect(prevDan(7)).toBe(6);
     expect(prevDan(8)).toBe(7);
     expect(prevDan(9)).toBe(8);
-    // ぬしを たおすと ひらく 次の「あそべる」しま（15のしままで）
+    // ぬしを たおすと ひらく 次の「あそべる」しま（16のしままで）
     expect(nextPlayableDan(1)).toBe(5);
     expect(nextPlayableDan(5)).toBe(2);
     expect(nextPlayableDan(2)).toBe(10);
@@ -90,7 +90,10 @@ describe('しま（ステージ）の定義', () => {
     expect(nextPlayableDan(9)).toBe(11);
     expect(nextPlayableDan(11)).toBe(12);
     expect(nextPlayableDan(12)).toBe(15);
-    expect(nextPlayableDan(15)).toBeNull();
+    expect(nextPlayableDan(15)).toBe(13);
+    expect(nextPlayableDan(13)).toBe(14);
+    expect(nextPlayableDan(14)).toBe(16);
+    expect(nextPlayableDan(16)).toBeNull();
   });
 
   it('知らない だんは しまでは ない', () => {

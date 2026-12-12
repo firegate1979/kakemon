@@ -1,12 +1,12 @@
-import { CONTINENT_MONS } from '../data/continentMons';
+import { CONTINENT_ENTRIES } from '../data/continentMons';
 import { allMastered } from './mastery';
 import type { Collection } from './gacha';
 import type { MasteryMap } from './types';
 
 export const KIWAMI_COST = 3;
 
-export const KIWAMI_RECIPES = Object.entries(CONTINENT_MONS).map(([dan, island]) => ({
-  dan: Number(dan), base: island.legendId, target: island.kiwamiId,
+export const KIWAMI_RECIPES = CONTINENT_ENTRIES.map(([dan, island]) => ({
+  dan, base: island.legendId, target: island.kiwamiId,
 }));
 
 export function kiwamiRecipe(target: string) {

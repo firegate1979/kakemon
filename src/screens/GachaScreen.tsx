@@ -13,6 +13,7 @@ import {
   GACHA_COST,
   FIVE_DRAW_COST,
   MILEAGE_GOAL,
+  ISLAND_PICKUP_RATE,
   LIGHT_ORDER,
   lightSteps,
   RARITY_RATE,
@@ -435,7 +436,9 @@ export function GachaScreen() {
   const toRare = drawsToRare(save);
   // でんせつの 見本: いまの しまの 子から（ガチャに 出るのは ひらいた しまの 子）。3びきまで
   const pool = gachaPool(save);
-  const here = stageOf(save.currentDan).wildIds;
+  const island = stageOf(save.currentDan);
+  const here = island.wildIds;
+  const hasOtherIslands = pool.some((id) => !here.includes(id));
   const legends = [...here, ...pool.filter((id) => !here.includes(id))].filter((id) => MONS[id].rarity === 3).slice(0, 3);
   // まわしている間は、その回の ねだん・色の マシンを 見せる（チケットは もう へっている）
   const machineFree = stage === 'rolling' ? !!result?.free : hasTicket;
@@ -555,6 +558,11 @@ export function GachaScreen() {
       {stage === 'idle' && (
         <>
           <div className={`gacha-pity${hasTicket ? ' gacha-pity-rateup' : ''}`}>
+            <p className="gacha-pickup">
+              <strong>いまの しま ピックアップ！</strong>
+              <span>{island.name}{hasOtherIslands && ` ・ ${pct(ISLAND_PICKUP_RATE)}`}</span>
+              {hasOtherIslands && <small>そろった ★は ひらいた しま ぜんぶから</small>}
+            </p>
             {hasTicket && (
               <div className="gacha-rateup-box">
                 <span className="gacha-rateup-badge">かくりつ アップ！</span>

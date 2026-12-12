@@ -1270,8 +1270,8 @@
   right: 14px;
   top: 76px;
   bottom: 16px;
-  grid-template-columns: 1fr;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     'filter'
     'grid'
