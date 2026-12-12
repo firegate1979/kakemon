@@ -1,7 +1,7 @@
 /**
  * 「きょうの ダンジョン」（デイリーダンジョン）の 純粋なロジック（Vitest でテスト）。時計は 外から わたす。
  *
- * - 端末の ローカル日付（YYYY-MM-DD・0時で 切りかわる）で テーマが 日がわりに かわる（4つを じゅんばんに めぐる）。
+ * - 端末の ローカル日付（YYYY-MM-DD・0時で 切りかわる）で テーマが 日がわりに かわる（5つを じゅんばんに めぐる）。
  *     おたからデー: もらえる メダルが 2ばい
  *     なかまデー:   なかまに なりやすさ 2ばい ＋ レアな子が 出やすい
  *     おさらいデー: ひらいた しまの 問題が まざって 出る（ミックス出題）＋ たからばこが 大きい
@@ -17,10 +17,10 @@ import { TILE_TIERS } from './quest';
 import type { EnemyTier } from './session';
 import { SPECIAL_GAUGE_MAX } from './battle';
 
-export type DungeonTheme = 'treasure' | 'friends' | 'review' | 'special';
+export type DungeonTheme = 'treasure' | 'friends' | 'review' | 'special' | 'calculation';
 
 /** テーマの ならび（この じゅんに 1日ずつ めぐる）。 */
-export const DUNGEON_THEMES: readonly DungeonTheme[] = ['treasure', 'friends', 'review', 'special'];
+export const DUNGEON_THEMES: readonly DungeonTheme[] = ['treasure', 'friends', 'review', 'special', 'calculation'];
 
 export interface DungeonThemeDef {
   id: DungeonTheme;
@@ -56,6 +56,7 @@ export const DUNGEON_THEME_DEFS: Readonly<Record<DungeonTheme, DungeonThemeDef>>
   treasure: { ...base, id: 'treasure', name: 'おたからデー', perk: 'メダルが 2ばい！', desc: 'ダンジョンで あつめた メダルが ぜんぶ 2ばいに なるよ！', medalMul: 2 },
   friends: { ...base, id: 'friends', name: 'なかまデー', perk: 'なかまに なりやすい！', desc: 'かけモンが なかまに なりやすさ 2ばい！ レアな子も 出やすいよ！', dropMul: 2, rareUp: true },
   review: { ...base, id: 'review', name: 'おさらいデー', perk: 'いろんな だんが 出る！', desc: 'ひらいた しまの もんだいが まざって 出るよ。たからばこも 大きい！', mix: true, chest: DUNGEON_CHEST_BIG },
+  calculation: { ...base, id: 'calculation', name: 'けいさんデー', perk: 'たしひき が 6もん！', desc: 'たしざん・ひきざんで モヤを はらそう！', chest: DUNGEON_CHEST_BIG },
   special: { ...base, id: 'special', name: 'ひっさつデー', perk: 'ひっさつ うちほうだい！', desc: 'ひっさつゲージが はじめから まんたん！ たまるのも 2ばい はやいよ！', gaugeGain: 2, gaugeStart: SPECIAL_GAUGE_MAX },
 };
 
@@ -78,14 +79,15 @@ export function dayNumber(dayKey: string): number | null {
 }
 
 /** その日の テーマ（同じ日は いつも 同じ・つぎの日は かならず ちがう テーマ）。読めない 日付は さいしょの テーマ。 */
-export function dungeonThemeOf(dayKey: string): DungeonTheme {
+export function dungeonThemeOf(dayKey: string, arithmeticEnabled = true): DungeonTheme {
   const n = dayNumber(dayKey) ?? 0;
   const size = DUNGEON_THEMES.length;
-  return DUNGEON_THEMES[((n % size) + size) % size];
+  const theme = DUNGEON_THEMES[((n % size) + size) % size];
+  return theme === 'calculation' && !arithmeticEnabled ? 'review' : theme;
 }
 
-export function dungeonThemeDef(dayKey: string): DungeonThemeDef {
-  return DUNGEON_THEME_DEFS[dungeonThemeOf(dayKey)];
+export function dungeonThemeDef(dayKey: string, arithmeticEnabled = true): DungeonThemeDef {
+  return DUNGEON_THEME_DEFS[dungeonThemeOf(dayKey, arithmeticEnabled)];
 }
 
 /** つぎの日の 日付キー（月末・年末・うるう年も 正しく すすむ）。読めない キーは そのまま。 */
@@ -98,8 +100,8 @@ export function nextDayKey(dayKey: string): string {
 }
 
 /** あしたの テーマ（「あしたは ○○デー」の あんない）。 */
-export function tomorrowTheme(dayKey: string): DungeonThemeDef {
-  return dungeonThemeDef(nextDayKey(dayKey));
+export function tomorrowTheme(dayKey: string, arithmeticEnabled = true): DungeonThemeDef {
+  return dungeonThemeDef(nextDayKey(dayKey), arithmeticEnabled);
 }
 
 export interface DungeonState {

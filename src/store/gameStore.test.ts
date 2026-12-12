@@ -1164,8 +1164,26 @@ describe('本格すごろく・サイコロ・分岐・良い/悪いマス（ス
     expect(save().dice).toBe(2);
   });
 
+  it('プラス・マイナス・たしひき宝箱の位置は同じで、正解のごほうびは一度だけ', () => {
+    const stage = save().stages[1];
+    useGame.setState({ save: { ...save(), dice: 2, stages: { ...save().stages, 1: { ...stage, sugorokuNode: 'n2' } } } });
+    expect(rollWith(2)).toMatchObject({ move: { final: 'n4' }, event: { kind: 'calculation', tile: 'plus', node: 'n4' } });
+    expect(save().medals).toBe(0);
+    const correct = { b: 14, op: 'add' as const, level: 0 as const, firstTryCorrect: true, usedHint: false };
+    const claim = useGame.getState().claimCalculationTile;
+    expect(claim('n7a', correct)).toBe(0);
+    expect(claim('n4', correct)).toBe(5);
+    expect(claim('n4', correct)).toBe(0);
+    expect(save()).toMatchObject({ medals: 5, sansu: { recent: [true] } });
+
+    useGame.setState({ save: { ...save(), dice: 2, stages: { ...save().stages, 1: { ...save().stages[1], wall3: true, sugorokuNode: 'n5', sugorokuBranch: 'safe' } } } });
+    expect(rollWith(1)).toMatchObject({ move: { final: 'n6a' }, event: { kind: 'calculation', tile: 'calculationChest' } });
+    expect(claim('n6a', correct)).toBe(15);
+    expect(rollWith(1)).toMatchObject({ move: { final: 'n7a' }, event: { kind: 'calculation', tile: 'minus' } });
+  });
+
   it('良いマス（たから・なかま・もう1かい・パワーアップ）と 悪いマス（1マスもどる・つよいモヤ）が 正しく動く', () => {
-    useGame.setState({ save: { ...save(), dice: 5 } });
+    useGame.setState({ save: { ...save(), dice: 5, sansuMode: 'off' } });
 
     // n0 + 1 -> n1 (たから +10)
     const r1 = rollWith(1)!;

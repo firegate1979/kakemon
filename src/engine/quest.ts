@@ -173,6 +173,26 @@ export type SugorokuTileKind =
   | 'moya'
   | 'boss';
 
+export type CalculationTile = 'plus' | 'minus' | 'calculationChest';
+
+const CALCULATION_TILES: Partial<Record<SugorokuNodeId, CalculationTile>> = {
+  n4: 'plus',
+  n6a: 'calculationChest',
+  n7a: 'minus',
+  n9: 'plus',
+  n13: 'minus',
+};
+
+export const CALCULATION_TILE_LABELS: Record<CalculationTile, string> = {
+  plus: 'プラスマス',
+  minus: 'マイナスマス',
+  calculationChest: 'たしひき たからばこ',
+};
+
+export function calculationTile(id: SugorokuNodeId, enabled: boolean): CalculationTile | undefined {
+  return enabled ? CALCULATION_TILES[id] : undefined;
+}
+
 export const SUGOROKU_START: SugorokuNodeId = 'n0';
 export const SUGOROKU_FORK_NODE: SugorokuNodeId = 'n5';
 export const SUGOROKU_WALL1_NODE: SugorokuNodeId = 'n5';

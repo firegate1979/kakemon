@@ -20,6 +20,8 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const save = useGame((s) => s.save);
   const setReducedFx = useGame((s) => s.setReducedFx);
   const setDifficulty = useGame((s) => s.setDifficulty);
+  const setSansuMode = useGame((s) => s.setSansuMode);
+  const setQuickPace = useGame((s) => s.setQuickPace);
   const setWallThrill = useGame((s) => s.setWallThrill);
   const resetAll = useGame((s) => s.resetAll);
   const undoLastFusion = useGame((s) => s.undoLastFusion);
@@ -246,6 +248,25 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <span className="toggle-knob" />
                 <span className="toggle-text">{save.wallThrill ? 'ON' : 'OFF'}</span>
               </button>
+            </div>
+            <div className="parent-row parent-row-stack">
+              <div>
+                <b>たしざん・ひきざん まぜる</b>
+                <p>ふつうは1問から始まり、正答率80%以上で2問になります。おおい設定では3けたの引き算も出ます。</p>
+              </div>
+              <span className="segmented" role="group" aria-label="たしざん・ひきざん まぜる">
+                {([['off', 'OFF'], ['easy', 'やさしい'], ['normal', 'ふつう'], ['more', 'おおい']] as const).map(([mode, label]) => (
+                  <button key={mode} className={`segmented-btn${save.sansuMode === mode ? ' segmented-on' : ''}`} onClick={() => setSansuMode(mode)} aria-pressed={save.sansuMode === mode}>{label}</button>
+                ))}
+              </span>
+            </div>
+            <div className="parent-row parent-row-stack">
+              <b>はやうちの めやす</b>
+              <span className="segmented" role="group" aria-label="はやうちの めやす">
+                {([['relaxed', 'ゆっくり'], ['normal', 'ふつう']] as const).map(([pace, label]) => (
+                  <button key={pace} className={`segmented-btn${save.quickPace === pace ? ' segmented-on' : ''}`} onClick={() => setQuickPace(pace)} aria-pressed={save.quickPace === pace}>{label}</button>
+                ))}
+              </span>
             </div>
             <div className="parent-row parent-row-islands">
               <div>

@@ -72,3 +72,70 @@
 .battle-screen .pop-three-digits { font-size: 116px; }
 .is-portrait .battle-screen .pop-three-digits { font-size: 103px; }
 .is-portrait .battle-screen:has(.question-three-digits) .choices-4:not(.choices-grid) .choice { font-size: 48px; padding-inline: 1px; }
+
+/* たしひきの 10のたば */
+.hint-card.hint-sansu { width: 300px; }
+.ten-diagram { width: 100%; text-align: center; }
+.ten-diagram .hint-caption { margin: 4px 0; font-size: 17px; }
+.ten-bridge { color: #584091; font-size: 15px; font-weight: 900; }
+.ten-model { display: grid; gap: 3px; }
+.ten-bundles { display: grid; grid-template-columns: minmax(0, 1fr) 70px; align-items: center; gap: 7px; }
+.ten-rods, .ten-ones { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.ten-rods i {
+  width: 7px;
+  height: 25px;
+  border: 1px solid #584091;
+  border-radius: 2px;
+  background: repeating-linear-gradient(to bottom, #af9fff 0 1px, #7553cf 1px 2.5px);
+}
+.ten-ones i { width: 8px; height: 8px; border-radius: 50%; background: #ef875c; border: 1px solid #a54526; }
+.ten-bundles .crossed { opacity: 0.25; }
+.ten-diagram .btn { min-height: 32px; }
+
+.q-prey { color: #693409; background: #ffe290; }
+.is-prey .haze span {
+  background: radial-gradient(ellipse, #fff4a3 0%, #f6bd2b 49%, #e7822600 73%);
+  filter: drop-shadow(0 0 12px #ffe263);
+}
+.is-prey .haze::after {
+  content: '✦　✧　✦';
+  position: absolute;
+  inset: 20% 0 auto;
+  color: #fff298;
+  text-align: center;
+  font-size: 32px;
+  filter: drop-shadow(0 0 5px #c36c12);
+}
+.pop-word.pop-bonus-word {
+  font-size: 29px;
+  color: #fff590;
+  white-space: nowrap;
+}
+.result-battle-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  color: #673706;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.quest-tile-calculation .quest-disc-top { fill: #ffe38b; }
+.quest-calculation-sign {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  color: #502e09;
+  background: #ffe590;
+  font-size: 32px;
+  font-weight: 900;
+}
+.quest-tile-calculation .quest-badge { font-size: 13px; }
+.calculation-dialog { max-width: 390px; }
+.calculation-equation { font-size: 38px; font-weight: 900; margin: 0; }
+.calculation-choices { display: flex; justify-content: center; gap: 8px; }
+.calculation-choices .btn { min-width: 76px; font-size: 24px; }

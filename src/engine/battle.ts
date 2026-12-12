@@ -1,7 +1,8 @@
 import { isMythId, type MonType } from '../data/monsters';
 import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
+import { isQuickAnswer, QUICK_MEDAL_CAP } from './battleBonuses';
 import { rollsDrop } from './drops';
-import { BASE_UNIT, scaled, toUnit } from './scale';
+import { BASE_UNIT, hpUnitOf, scaled, toUnit } from './scale';
 import { damageTaken, SOLO_TEAM, type TeamStats } from './party';
 import type { BattlePlan, Difficulty, EnemyPlan, WallRules } from './session';
 import { learnedPartnerSkills, PARTNER_GAUGE_MAX, type PartnerSkillId } from './partnerSkills';
@@ -87,6 +88,7 @@ export interface SkillUseEvent {
 }
 
 export interface BattleState {
+  dan?: number;
   mode: BattleMode;
   difficulty: Difficulty;
   /** 出題順。通常ぼうけんは12問、ぬしは9問ずつ出る。 */
@@ -207,6 +209,9 @@ export interface AttackEvent {
 }
 
 export interface HitEvent {
+  quick?: boolean;
+  preyCleared?: boolean;
+  calculation?: 'add' | 'sub';
   type: 'hit';
   /** 大きく出る数字 = 答えの数（いつも これ） */
   damage: number;
@@ -398,6 +403,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     barrier: 0,
     barrierHalf: 0,
     skillsUsed: 0,
+    ...(plan.dan === undefined ? {} : { dan: plan.dan }),
     ...(plan.dropMul !== undefined && plan.dropMul !== 1 ? { dropMul: plan.dropMul } : {}),
     ...(plan.gaugeGain !== undefined && plan.gaugeGain !== 1 ? { gaugeGain: plan.gaugeGain } : {}),
   };
@@ -648,14 +654,15 @@ export function spilloverHits(hps: readonly number[], target: number, remaining:
 }
 
 export interface AnswerOptions {
+  quickThresholdMs?: number;
   elapsedMs?: number;
   usedHint?: boolean;
   encounter?: boolean;
 }
 
 /** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
-export function damageOf(q: Question, unit: number): number {
-  return isMultiplication(q.op) ? q.answer : unit * 6;
+export function damageOf(q: Question, dan: number): number {
+  return isMultiplication(q.op) ? q.answer : Math.round(hpUnitOf(dan) * 6 * (q.level === 3 ? 1.3 : 1));
 }
 
 function questionResult(q: Question, firstTryCorrect: boolean, usedHint: boolean, elapsedMs?: number): QuestionResult {
@@ -795,7 +802,10 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const endless = isEndless(s);
   let finished = last;
   const unit = s.team.unit ?? BASE_UNIT;
-  const answerDamage = damageOf(q, unit);
+  const quick = opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs, retry, usedHint);
+  const preyCleared = !retry && q.prey === true;
+  const calculation = q.op === 'add' || q.op === 'sub' ? q.op : undefined;
+  const answerDamage = Math.round(damageOf(q, s.dan ?? unit) * (quick ? 1.5 : 1));
   const wall = s.wall;
 
   // 構えている 仲間スキル（⚔ ぜんたいアタック / ✨ パワーチャージ）
@@ -917,6 +927,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     medals = 1 + (combo >= COMBO_BONUS_FROM ? 1 : 0);
     if (fever) medals *= 2;
   }
+  if (quick && s.results.filter((r) => r.quick).length < QUICK_MEDAL_CAP) medals += 1;
+  if (preyCleared) medals += 3;
   // はらした ごほうび: おともは 1、ウェーブ撃破時は リーダーの ボーナス（やり直しの 正解は いつもの数）
   for (const idx of defeatedIndices) {
     if (idx > 0 && !retry) medals += field[idx].defeatBonus ?? DEFEAT_BONUS.adventure;
@@ -933,7 +945,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   // ひっさつゲージ: 出したら 0 から。そうでなければ いっぱつ せいかいで ★1つ
   const firedSpecial = special?.kind === 'special';
   const gaugeGain = Math.max(1, s.gaugeGain ?? 1);
-  const gauge = firedSpecial ? 0 : retry ? s.gauge : Math.min(SPECIAL_GAUGE_MAX, s.gauge + gaugeGain);
+  const extraGauge = Number(quick) + Number(calculation === 'add');
+  const gauge = Math.min(SPECIAL_GAUGE_MAX, (firedSpecial ? 0 : retry ? s.gauge : s.gauge + gaugeGain) + extraGauge);
   const gaugeFilled = gauge === SPECIAL_GAUGE_MAX && s.gauge < SPECIAL_GAUGE_MAX;
 
   // なかま スキルゲージ更新（発動したら 0・そうでなければ 一発正解で +gaugeGain）
@@ -991,7 +1004,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   };
 
   if (field.length === 1) {
-    const orbsNow = orbsLit(s) + 1;
+    const orbsNow = calculation === 'sub' ? Math.max(0, orbsLit(s) - 1) : orbsLit(s) + 1;
     const attackDue = !finished && !s.dizzy && orbsNow >= s.attackEvery;
     prevented = attackDue && (enemyDefeated || dizzied);
     if (attackDue && !prevented) fireEnemyAttack(0);
@@ -1004,7 +1017,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
         continue;
       }
       const every = Math.max(1, e.attackEvery ?? s.attackEvery);
-      const orbsNow = (e.orbs ?? 0) + 1;
+      const orbsNow = calculation === 'sub' && idx === targetIdx ? Math.max(0, (e.orbs ?? 0) - 1) : (e.orbs ?? 0) + 1;
       const due = orbsNow >= every;
       if (finished || s.dizzy || dizzied || enemyDefeated || e.hp <= 0) {
         if (due && !finished && !s.dizzy) prevented = true;
@@ -1043,7 +1056,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
       const detail = defeatedDetails[k];
       const eDef = field[detail.index];
       if (eDef.id === undefined) continue;
-      const lucky = rollsDrop(eDef.dropRoll ?? 1, eDef.rarity ?? 1, fever, drops.length, s.dropMul ?? 1);
+      const lucky = rollsDrop(eDef.dropRoll ?? 1, eDef.rarity ?? 1, fever, drops.length, (s.dropMul ?? 1) * (preyCleared ? 2 : 1));
       const guaranteeLast = finished && !retreated && k === defeatedDetails.length - 1 && drops.length === 0;
       if ((lucky || guaranteeLast) && drops.length < 3) {
         detail.drop = eDef.id;
@@ -1082,7 +1095,11 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     maxCombo: Math.max(s.maxCombo, combo),
     feverLeft,
     medalsEarned: s.medalsEarned + medals + bonus,
-    results: [...s.results, questionResult(q, !retry, usedHint, opts.elapsedMs)],
+    results: [...s.results, {
+      ...questionResult(q, !retry, usedHint, opts.elapsedMs),
+      ...(quick ? { quick: true } : {}),
+      ...(preyCleared ? { preyCleared: true } : {}),
+    }],
     finished,
     partyHp,
     downs,
@@ -1108,6 +1125,9 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
 
   const event: HitEvent = {
     type: 'hit',
+    ...(quick ? { quick: true } : {}),
+    ...(preyCleared ? { preyCleared: true } : {}),
+    ...(calculation ? { calculation } : {}),
     damage: answerDamage,
     retry,
     medals,

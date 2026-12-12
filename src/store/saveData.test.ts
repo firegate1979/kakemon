@@ -444,6 +444,13 @@ describe('セーブデータの後方互換', () => {
     expect(mergeSave({ ...freshSave(), sinceRare: '4' as unknown as number }).sinceRare).toBe(0);
   });
 
+  it('既存セーブを維持し、たしひき・はやうち・えものの既定値を補う', () => {
+    const old = mergeSave({ saveVersion: 5, medals: 42, sessionCount: 8 });
+    expect(old).toMatchObject({ medals: 42, sessionCount: 8, sansuMode: 'normal', sansu: { level: 0, recent: [] }, quickPace: 'normal', missedFacts: [] });
+    const imported = mergeSave({ ...old, sansuMode: 'off', quickPace: 'relaxed', missedFacts: [{ a: 12, b: 7, op: 'mul' }] });
+    expect(imported).toMatchObject({ sansuMode: 'off', quickPace: 'relaxed', missedFacts: [{ a: 12, b: 7, op: 'mul' }] });
+  });
+
   it('個人情報の項目は ふえていない（端末の外に出すものは ない）', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
@@ -471,6 +478,11 @@ describe('セーブデータの後方互換', () => {
         'log',
         'masteryByDan',
         'medals',
+        'missedFacts',
+        'personalTimes',
+        'quickPace',
+        'sansu',
+        'sansuMode',
         'partner',
         'partnerStage',
         'party',

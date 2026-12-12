@@ -1,3 +1,5 @@
+import { cleanSansu, DEFAULT_SANSU, type SansuMode, type SansuProgress } from '../engine/sansu';
+import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type QuickPace } from '../engine/battleBonuses';
 /**
  * セーブデータの形と、読みこみ時の後方互換（Vitest でテスト）。
  * zustand や localStorage には さわらない純粋なロジック。
@@ -125,6 +127,11 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   /** つぎの バトルを ひっさつゲージ まんたんで はじめる（パワーアップマス）。 */
   powerUp: boolean;
   adventureRevenge: boolean;
+  sansuMode: SansuMode;
+  sansu: SansuProgress;
+  quickPace: QuickPace;
+  personalTimes: PersonalTimes;
+  missedFacts: MissedFact[];
   // きょうの ガチャ（DailyState）: dailyDay・dailyTickets・stamps・shinyBoost。
   // きょうの ダンジョン（DungeonState）: dungeonDay・dungeonBest。むかしのセーブには ない → まだ クリアしていない。
   // 日付は「YYYY-MM-DD」だけ（時刻や 場所は 入れない）。
@@ -188,6 +195,11 @@ export function freshSave(): SaveData {
     dice: 0,
     powerUp: false,
     adventureRevenge: false,
+    sansuMode: 'normal',
+    sansu: DEFAULT_SANSU,
+    quickPace: 'normal',
+    personalTimes: {},
+    missedFacts: [],
     ...freshDaily(),
     commemorativeTicket: false,
     ...freshShinwa(),
@@ -472,6 +484,11 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     dice: Math.min(MAX_DICE, count(rest.dice)),
     powerUp: rest.powerUp === true,
     adventureRevenge: rest.adventureRevenge === true,
+    sansuMode: rest.sansuMode === 'off' || rest.sansuMode === 'easy' || rest.sansuMode === 'more' ? rest.sansuMode : 'normal',
+    sansu: cleanSansu(rest.sansu),
+    quickPace: rest.quickPace === 'relaxed' ? 'relaxed' : 'normal',
+    personalTimes: cleanTimes(rest.personalTimes),
+    missedFacts: cleanMissedFacts(rest.missedFacts),
     dailyDay: typeof rest.dailyDay === 'string' && DAY_KEY.test(rest.dailyDay) ? rest.dailyDay : '',
     dailyTickets: Math.min(MAX_DAILY_TICKETS, count(rest.dailyTickets)),
     stamps: count(rest.stamps),

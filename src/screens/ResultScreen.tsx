@@ -268,6 +268,12 @@ export function ResultScreen() {
               </span>
             )}
           </div>
+          {(summary.quickHits > 0 || summary.preyClears > 0) && (
+            <div className="result-battle-bonuses">
+              {summary.quickHits > 0 && <span>⚡ はやうち {summary.quickHits}かい</span>}
+              {summary.preyClears > 0 && <span>🎯 にがてこくふく {summary.preyClears}もん</span>}
+            </div>
+          )}
           <ul className="result-stats">
             <li>
               <span>

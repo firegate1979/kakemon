@@ -1,8 +1,10 @@
 import { dungeonWaveSize } from './dungeon';
+import { markPrey, type MissedFact } from './battleBonuses';
+import { makeSansu, sansuCount, sansuLevel, type SansuMode, type SansuProgress } from './sansu';
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import type { MonType, Rarity } from '../data/monsters';
-import { BASE_UNIT, islandPower, unitOf } from './scale';
+import { BASE_UNIT, hpUnitOf, islandPower, unitOf } from './scale';
 import { DAN, isMultiplication, MULTIPLIERS, type MasteryMap, type Question, type QuestionOp, type QuestionResult } from './types';
 
 /** ぼうけん1回の問題数（かならず 12問 出る）。 */
@@ -76,6 +78,7 @@ export function applyTier(e: EnemyPlan, tier: EnemyTier): EnemyPlan {
  * てったいするまで、この ならびで 出題する（ぼうけん12問・ぬしは9問ずつ）。
  */
 export interface BattlePlan {
+  dan?: number;
   difficulty?: Difficulty;
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。わたさない時は いつもの バトル */
   wall?: WallRules;
@@ -228,6 +231,8 @@ export interface EnemyInfo {
 const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : r >= 3 ? 3 : (r as 1 | 2));
 
 export interface PlanOptions {
+  sansu?: { mode: SansuMode; progress: SansuProgress; calcDay?: boolean };
+  prey?: { history: readonly MissedFact[]; limit: number };
   /** 出てくる てきの レア度（順番どおり）。たりない分は ★1 */
   rarities?: readonly Rarity[];
   difficulty?: Difficulty;
@@ -276,9 +281,7 @@ export const REVIEW_COUNT = SESSION_LENGTH - MULTIPLIERS.length;
  * 1のしまだけは なかまの ついげき（たんい 2）のぶん すこし 多め（1.4）にして、すぐ はれすぎないように する
  * （5のしまと 同じ「2問で 1体・ぬしは 8問目ごろ ふらふら」の 手ごたえに なる 大きさ）。
  */
-export function hpUnitOf(dan: number): number {
-  return dan === 1 ? 1.4 : dan;
-}
+export { hpUnitOf } from './scale';
 
 /**
  * だんに 合わせた つよさ。もとの 数字は ぜんぶ「5 × ○」なので「たんい × ○」に なおす（5のだんは そのまま）。
@@ -428,6 +431,32 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
       ? buildReviewOrder(mastery, opts.review, dan, rng)
       : buildOrder(mastery, rng).map((b) => ({ dan, b }));
   const questions = slots.map((slot) => makeQuestion(slot.b, ADVENTURE_CHOICES, rng, slot.dan));
+  if (opts.sansu && opts.sansu.mode !== 'off' && (!mixed || opts.sansu.calcDay)) {
+    const { mode, progress, calcDay } = opts.sansu;
+    const count = calcDay ? 6 : sansuCount(mode, progress);
+    const kept = new Set([0, slots.length - 1]);
+    if (!calcDay && first) {
+      MULTIPLIERS.forEach((_, i) => kept.add(i));
+    } else if (!calcDay) {
+      for (const b of MULTIPLIERS) {
+        if (slots[0].b === b && slots[0].dan === dan) continue;
+        if (slots.at(-1)?.dan === dan && slots.at(-1)?.b === b) continue;
+        for (let i = 1; i < slots.length; i++) {
+          if (slots[i].dan !== dan || slots[i].b !== b) continue;
+          kept.add(i);
+          break;
+        }
+      }
+    }
+    const level = sansuLevel(mode, progress);
+    const startWithAdd = rng() < 0.5;
+    const available = slots.map((_, i) => i).filter((i) => !kept.has(i));
+    shuffle(rng, available).slice(0, count).sort((a, b) => a - b).forEach((i, index) => {
+      const op = (index % 2 === 0) === startWithAdd ? 'add' : 'sub';
+      questions[i] = makeSansu(rng, level, mode, dan, op);
+    });
+  }
+  if (opts.prey) markPrey(questions, opts.prey.history, opts.prey.limit, rng);
   // てきの モヤは こたえの 数と つりあう だんに 合わせる（ミックス出題は 平均の だん）
   const scaleDan = mixed ? mixScaleDan(slots) : dan;
   const tierAt = (i: number): EnemyTier | null => {
@@ -481,7 +510,7 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
           return { ...e, hp: leaderHp, minions };
         })
       : named;
-  const plan: BattlePlan = { questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty };
+  const plan: BattlePlan = { questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty, ...(opts.sansu ? { dan } : {}) };
   if (opts.dropMul !== undefined && opts.dropMul !== 1) plan.dropMul = opts.dropMul;
   if (opts.gaugeGain !== undefined && opts.gaugeGain !== 1) plan.gaugeGain = opts.gaugeGain;
   if (opts.gaugeStart !== undefined && opts.gaugeStart > 0) plan.gaugeStart = opts.gaugeStart;

@@ -1,3 +1,5 @@
+import { recordSansu, type SansuMode } from '../engine/sansu';
+import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battleBonuses';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { MONS, PARTNERS, rarityOf, wildRarityOf, type PartnerKey } from '../data/monsters';
@@ -17,6 +19,8 @@ import {
   isBlockedAtWall,
   isSugorokuBranch,
   MAX_DICE,
+  calculationTile,
+  type CalculationTile,
   pickSugorokuAlly,
   questCleared,
   rollDice,
@@ -56,7 +60,7 @@ import {
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
-import type { MasteryMap } from '../engine/types';
+import type { MasteryMap, QuestionResult } from '../engine/types';
 import {
   bossOpen,
   defaultWallThrill,
@@ -185,10 +189,13 @@ export interface SessionSummary {
   noMissDice: boolean;
   /** つよいモヤマス クリアの ボーナス メダル（medals に ふくまれる） */
   strongBonus: number;
+  quickHits: number;
+  preyClears: number;
 }
 
 /** すごろくの サイコロで 止まったマスの できごと。 */
 export type SugorokuTileEvent =
+  | { kind: 'calculation'; tile: CalculationTile; node: SugorokuNodeId }
   | { kind: 'treasure'; medals: number; alreadyClaimed: boolean }
   | { kind: 'ally'; drop: DropResult | null; rare: boolean; alreadyClaimed: boolean }
   | { kind: 'powerup'; alreadyActive: boolean }
@@ -254,6 +261,7 @@ interface GameStore {
   rollSugorokuDice: (opts?: { branch?: SugorokuBranch; rng?: Rng }) => SugorokuRollOutcome | null;
   /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
   unlockIsland: (dan: number) => boolean;
+  claimCalculationTile: (node: SugorokuNodeId, result: QuestionResult) => number;
   /** venue を わたさない時は ぼうけんマップの マス 1（いままでと 同じ つよさ） */
   startBattle: (mode: BattleMode, venue?: BattleVenue) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
@@ -275,6 +283,8 @@ interface GameStore {
   setDifficulty: (difficulty: Difficulty) => void;
   /** かべの スリル（じかん＆まちがい）の ON / OFF */
   setWallThrill: (on: boolean) => void;
+  setSansuMode: (mode: SansuMode) => void;
+  setQuickPace: (pace: QuickPace) => void;
   /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
   fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
   evolveKiwamiMon: (target: string) => boolean;
@@ -455,7 +465,10 @@ export const useGame = create<GameStore>()(
         const stoppedEarly = move.stoppedByWall !== null && move.stepsUnused > 0;
         let event: SugorokuTileEvent;
 
-        if (move.bouncedBack) {
+        const calculation = calculationTile(move.landed, save.sansuMode !== 'off');
+        if (calculation) {
+          event = { kind: 'calculation', tile: calculation, node: move.landed };
+        } else if (move.bouncedBack) {
           event = { kind: 'back', from: move.landed, to: move.final };
         } else {
           switch (landedNode.kind) {
@@ -544,6 +557,24 @@ export const useGame = create<GameStore>()(
         return { dan, move, event };
       },
 
+      claimCalculationTile: (node, result) => {
+        const { save } = get();
+        const dan = save.currentDan;
+        const stage = stageProgress(save, dan);
+        const claimed = stage.sugorokuClaimed ?? [];
+        const tile = calculationTile(node, save.sansuMode !== 'off');
+        if (!tile || sugorokuNodeOf(stage) !== node || claimed.includes(node)) return 0;
+        const reward = tile === 'calculationChest' ? SUGOROKU_MAP[node].medals ?? 15 : 5;
+        set({ save: {
+          ...save,
+          medals: save.medals + reward,
+          totalMedals: save.totalMedals + reward,
+          stages: { ...save.stages, [dan]: { ...stage, sugorokuClaimed: [...claimed, node] } },
+          sansu: recordSansu(save.sansu, [result]),
+        } });
+        return reward;
+      },
+
       unlockIsland: (dan) => {
         const { save } = get();
         if (!isStageDan(dan) || !stageOf(dan).playable || stageProgress(save, dan).unlocked) return false;
@@ -555,7 +586,7 @@ export const useGame = create<GameStore>()(
         set((s) => ({
           battleMode: mode,
           // ダンジョン・ふつうの マスは ぼうけん（12問）。かべバトル（9問）は おおモヤ③⑥ か ぬし（わたさない時は ぬし）
-          battleVenue: mode === 'boss' ? (venue?.kind === 'wall' ? venue : NUSHI_VENUE) : venue && venue.kind !== 'wall' ? venue : DEFAULT_VENUE,
+          battleVenue: mode === 'boss' ? (venue?.kind === 'wall' ? venue : NUSHI_VENUE) : venue?.kind === 'dungeon' && venue.theme === 'calculation' && s.save.sansuMode === 'off' ? { ...venue, theme: 'review' } : venue && venue.kind !== 'wall' ? venue : DEFAULT_VENUE,
           battleKey: s.battleKey + 1,
           battlePowerUp: s.save.powerUp,
           battleRevenge: mode === 'adventure' && s.save.adventureRevenge,
@@ -745,6 +776,8 @@ export const useGame = create<GameStore>()(
           diceEarned,
           noMissDice,
           strongBonus,
+          quickHits: battle.results.filter((r) => r.quick).length,
+          preyClears: battle.results.filter((r) => r.preyCleared).length,
         };
         set({
           summary,
@@ -758,6 +791,9 @@ export const useGame = create<GameStore>()(
             collection: withKuku,
             party: drops.reduce((party, drop) => joinParty(party, drop.id), save.party),
             sessionCount: sessionId,
+            sansu: recordSansu(save.sansu, battle.results),
+            personalTimes: recordTimes(save.personalTimes, battle.questions, battle.results),
+            missedFacts: recordMissedFacts(save.missedFacts, battle.questions, battle.results),
             medals: save.medals + gained,
             totalMedals: save.totalMedals + gained,
             dice: Math.min(MAX_DICE, save.dice + diceEarned),
@@ -890,6 +926,8 @@ export const useGame = create<GameStore>()(
 
       setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty, wallThrill: defaultWallThrill(difficulty) } })),
 
+      setSansuMode: (mode) => set((s) => ({ save: { ...s.save, sansuMode: mode } })),
+      setQuickPace: (pace) => set((s) => ({ save: { ...s.save, quickPace: pace } })),
       setWallThrill: (on) => set((s) => ({ save: { ...s.save, wallThrill: on } })),
 
       setFusionBase: (id) => set({ fusionBase: id }),

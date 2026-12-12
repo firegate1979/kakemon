@@ -31,6 +31,7 @@ export interface Question {
   level?: QuestionLevel;
   a: number;
   b: number;
+  prey?: boolean;
   answer: number;
   choices: number[];
 }
@@ -40,6 +41,8 @@ export interface QuestionResult {
   op?: QuestionOp;
   level?: QuestionLevel;
   elapsedMs?: number;
+  quick?: boolean;
+  preyCleared?: boolean;
   b: number;
   firstTryCorrect: boolean;
   usedHint: boolean;

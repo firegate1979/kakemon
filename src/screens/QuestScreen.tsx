@@ -1,5 +1,8 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { TenBundleDiagram } from '../components/TenBundleDiagram';
+import { makeSansu, questionSymbol, sansuLevel } from '../engine/sansu';
+import type { Question } from '../engine/types';
 import { DailyCapsule } from '../components/daily';
 import { DiceOverlay } from '../components/DiceOverlay';
 import {
@@ -24,6 +27,9 @@ import { masteredCount } from '../engine/mastery';
 import { PARTY_SIZE } from '../engine/party';
 import {
   adventureTierForNode,
+  calculationTile,
+  CALCULATION_TILE_LABELS,
+  type CalculationTile,
   isBlockedAtWall,
   needsBranchChoice,
   stepsToGoal,
@@ -150,6 +156,22 @@ export function QuestScreen() {
   const [wallModal, setWallModal] = useState<WallTile | null>(null);
   const [branchModal, setBranchModal] = useState<{ thenRoll: boolean } | null>(null);
   const [eventModal, setEventModal] = useState<SugorokuRollOutcome | null>(null);
+  const claimCalculation = useGame((s) => s.claimCalculationTile);
+  const [calculation, setCalculation] = useState<{ node: SugorokuNodeId; tile: CalculationTile; question: Question | null } | null>(null);
+  const [calculationReward, setCalculationReward] = useState<number | null>(null);
+  const [calculationHint, setCalculationHint] = useState(false);
+  const [calculationMiss, setCalculationMiss] = useState(false);
+  const showCalculation = (node: SugorokuNodeId, tile: CalculationTile) => {
+    const level = sansuLevel(save.sansuMode, save.sansu);
+    const question = useGame.getState().save.stages[dan]?.sugorokuClaimed?.includes(node)
+      ? null
+      : makeSansu(Math.random, level, save.sansuMode, dan, tile === 'plus' ? 'add' : tile === 'minus' ? 'sub' : undefined);
+    setCalculation({ node, tile, question });
+    setCalculationReward(null);
+    setCalculationHint(false);
+    setCalculationMiss(false);
+  };
+
   const [diceModal, setDiceModal] = useState<SugorokuRollOutcome | null>(null);
   const [pieceAt, setPieceAt] = useState<SugorokuNodeId>(at);
   const [stepping, setStepping] = useState<number | null>(null);
@@ -224,6 +246,10 @@ export function QuestScreen() {
       if (pt) fx()?.stars(pt[0], pt[1], 16, 0.95, ['#ffe066', '#ffffff', '#c07bff']);
     }
 
+    if (event.kind === 'calculation') {
+      showCalculation(event.node, event.tile);
+      return;
+    }
     if (event.kind === 'wall') {
       if (event.stoppedEarly) setNote(`${sugorokuWallName(event.wall)}の かべで ストップ！`);
       setWallModal(event.wall);
@@ -368,6 +394,8 @@ export function QuestScreen() {
       startBattle('adventure', { kind: 'quest', tile: node.tier ?? adventureTierForNode(node.id) });
       return;
     }
+    const tile = calculationTile(node.id, save.sansuMode !== 'off');
+    if (state === 'now' && tile && !claimedSet.has(node.id)) return showCalculation(node.id, tile);
     if (state === 'now') {
       if (activeWall !== null) setWallModal(activeWall);
       else if (at === SUGOROKU_GOAL) {
@@ -482,6 +510,7 @@ export function QuestScreen() {
                 const here = node.id === pieceAt;
                 const b = tileBox(layout, node.id, here);
                 const claimed = claimedSet.has(node.id);
+                const tile = calculationTile(node.id, save.sansuMode !== 'off');
                 const wallTileHere = node.wall ?? null;
                 const tileRevenge = wallTileHere !== null && !wallWon(progress, wallTileHere) && wallLosses(progress, wallTileHere) > 0;
                 const tone = boss
@@ -495,10 +524,10 @@ export function QuestScreen() {
                 return (
                   <button
                     key={node.id}
-                    className={`quest-tile quest-tile-${node.kind} quest-tile-${state}${here ? ' quest-tile-here' : ''}${claimed ? ' quest-tile-claimed' : ''}`}
+                    className={`quest-tile${tile ? ' quest-tile-calculation' : ''} quest-tile-${node.kind} quest-tile-${state}${here ? ' quest-tile-here' : ''}${claimed ? ' quest-tile-claimed' : ''}`}
                     style={box(b)}
                     onClick={() => onTile(node)}
-                    aria-label={nodeAriaLabel(node, state, MONS[bossId].name)}
+                    aria-label={nodeAriaLabel(tile ? { ...node, label: CALCULATION_TILE_LABELS[tile] } : node, state, MONS[bossId].name)}
                   >
                     {state === 'now' && !busy && (
                       <span
@@ -549,7 +578,9 @@ export function QuestScreen() {
                       </span>
                     ) : (
                       <span className={`quest-prop${here ? ' quest-prop-side' : ''}`} style={{ bottom: layout.tileH / 2 + TILE_DEPTH + BADGE_DROP - 4 }}>
-                        {renderNodeProp(node, state, here, layout.propSize, claimed)}
+                        {tile === 'calculationChest' ? <ChestIcon size={layout.propSize} /> : tile
+                          ? <span className="quest-calculation-sign" aria-hidden="true">{tile === 'plus' ? '+' : '−'}</span>
+                          : renderNodeProp(node, state, here, layout.propSize, claimed)}
                       </span>
                     )}
 
@@ -563,10 +594,10 @@ export function QuestScreen() {
                           <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
                             <path d="M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z" fill="#ffd23f" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
                           </svg>
-                          {node.label}
+                          {tile ? CALCULATION_TILE_LABELS[tile] : node.label}
                         </>
                       ) : (
-                        node.label
+                        tile ? CALCULATION_TILE_LABELS[tile] : node.label
                       )}
                     </span>
                   </button>
@@ -721,6 +752,40 @@ export function QuestScreen() {
             <button className="btn btn-small branch-cancel" onClick={() => setBranchModal(null)}>
               あとで えらぶ
             </button>
+          </div>
+        </div>
+      )}
+
+      {calculation && (
+        <div className="overlay event-overlay" onClick={() => setCalculation(null)}>
+          <div className="dialog event-dialog calculation-dialog" onClick={(e) => e.stopPropagation()}>
+            <p className="dialog-title">{CALCULATION_TILE_LABELS[calculation.tile]}</p>
+            {calculation.question && calculationReward === null ? (() => {
+              const q = calculation.question;
+              return (
+                <>
+                  <p className="calculation-equation">{q.a} {questionSymbol(q.op)} {q.b} = ？</p>
+                  {calculationHint && <TenBundleDiagram question={q} dan={dan} />}
+                  <div className="calculation-choices">
+                    {q.choices.map((choice) => (
+                      <button key={choice} className="btn btn-primary" onClick={() => {
+                        if (choice !== q.answer) {
+                          setCalculationMiss(true);
+                          setCalculationHint(true);
+                          return;
+                        }
+                        setCalculationReward(claimCalculation(calculation.node, {
+                          op: q.op, level: q.level, b: q.b, firstTryCorrect: !calculationMiss, usedHint: calculationHint,
+                        }));
+                      }}>{choice}</button>
+                    ))}
+                  </div>
+                  {calculationMiss && <p className="event-desc">ずを みて もういちど！</p>}
+                  {!calculationHint && <button className="btn btn-small" onClick={() => setCalculationHint(true)}>ヒント</button>}
+                </>
+              );
+            })() : <p className="event-desc">{calculationReward ? `せいかい！ メダル +${calculationReward}` : 'もう メダルを もらったよ！'}</p>}
+            <button className="btn btn-small" onClick={() => setCalculation(null)}>とじる</button>
           </div>
         </div>
       )}

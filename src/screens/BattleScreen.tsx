@@ -1,5 +1,9 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { TenBundleDiagram } from '../components/TenBundleDiagram';
+import { quickThreshold } from '../engine/battleBonuses';
+import { questionSymbol } from '../engine/sansu';
+import { isMultiplication } from '../engine/types';
 import { BlockDiagram } from '../components/BlockDiagram';
 import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge, TypeDot } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
@@ -101,6 +105,14 @@ interface Callout {
 }
 
 /** 開発中だけ: ?atk=60 で てきの こうげきを かえて、ふっかつの演出を たしかめる（本番ビルドには 入らない）。 */
+function hitWord(event: HitEvent, fallback: string = event.word): string {
+  if (event.quick) return '⚡キラーン！はやうち！';
+  if (event.preyCleared) return '🎯にがてこくふく！';
+  if (event.calculation === 'add') return 'たす！';
+  if (event.calculation === 'sub') return 'ひく！';
+  return fallback;
+}
+
 function devAttack(plan: BattlePlan): BattlePlan {
   if (!import.meta.env.DEV) return plan;
   const raw = new URLSearchParams(window.location.search).get('atk');
@@ -162,6 +174,8 @@ export function BattleScreen() {
       dan,
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review,
+      ...(!dungeon || dungeon.theme === 'calculation' ? { sansu: { mode: save.sansuMode, progress: save.sansu, calcDay: !!dungeon } } : {}),
+      prey: { history: save.missedFacts, limit: dungeon ? 3 : 2 },
       // ダンジョンは はらすたびに 1かい おりて つよく なる。ぼうけんマップは マスの つよさ
       tier: dungeon ? DUNGEON_TIERS : tier,
       ...(mixed ? { mix: mixSources } : {}),
@@ -606,7 +620,7 @@ export function BattleScreen() {
     } else {
       setAoePop(null);
     }
-    setPop({ word: event.word, damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits: 0 });
+    setPop({ word: hitWord(event), damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits: 0 });
     const P = partnerRef.current;
     const hitEls = (event.aoe ? hitsList.map((h) => h.index) : [hitTarget]).map((idx) => enemyRefs.current[idx]).filter((el): el is HTMLDivElement => !!el);
     const S = shakeRef.current;
@@ -738,7 +752,7 @@ export function BattleScreen() {
     } else {
       setAoePop(null);
     }
-    setPop({ word: 'ドッカーン！', damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits });
+    setPop({ word: hitWord(event, 'ドッカーン！'), damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits });
     setArmed(false);
     if (special.kind === 'special') setGauge(0); // つかった ゲージは すぐ からに
     const P = partnerRef.current;
@@ -1312,6 +1326,7 @@ export function BattleScreen() {
       elapsedMs: now - shownAtRef.current,
       usedHint: hintOpen,
       encounter: isEncounter(currentQuestion(before)),
+      quickThresholdMs: quickThreshold(currentQuestion(before), save.quickPace, save.personalTimes),
     });
     setMissStreak(state.misses);
     if (event.type === 'hit') setCounterSlot(null);
@@ -1527,7 +1542,7 @@ export function BattleScreen() {
 
   return (
     <div
-      className={`screen battle-screen${reduced ? ' battle-reduced' : ''}${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${multi ? ' is-multi-enemy' : ''}${retreating ? ' is-retreating' : ''}`}
+      className={`screen battle-screen${reduced ? ' battle-reduced' : ''}${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${multi ? ' is-multi-enemy' : ''}${retreating ? ' is-retreating' : ''}${q.prey && showQuestion ? ' is-prey' : ''}`}
       style={rootVars}
       onPointerDown={onSkip}
     >
@@ -1641,10 +1656,12 @@ export function BattleScreen() {
         </div>
 
         <div className={`question-panel${q.a > 10 ? ' question-three-digits' : ''}${showQuestion ? '' : ' question-hidden'}`}>
-          {q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
+          {q.prey ? (
+            <span className="q-review q-prey">{phase === 'anim' && revealed && picked === q.answer && battleRef.current.results.at(-1)?.preyCleared ? '🎯にがてこくふく！' : '🎯えもの！'}</span>
+          ) : isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
           <span key={qKey} className="question-inner">
             <span className="q-num">{q.a}</span>
-            <span className="q-op">×</span>
+            <span className="q-op">{questionSymbol(q.op)}</span>
             <span className="q-num">{q.b}</span>
             <span className="q-op">=</span>
             <span className={revealed ? 'q-num q-answer' : 'q-num q-blank'}>{revealed ? q.answer : '？'}</span>
@@ -1847,7 +1864,8 @@ export function BattleScreen() {
           })}
 
         {hintOpen && showQuestion && (
-          <div className={`hint-card${phase === 'teach' ? ' hint-teach' : ''}`}>
+          <div className={`hint-card${isMultiplication(q.op) ? '' : ' hint-sansu'}${phase === 'teach' ? ' hint-teach' : ''}`}>
+            {isMultiplication(q.op) ? <>
             {/* ブロックは「だんの 数」この れつ。10この れつは 小さく ならべる（とびかぞえの 字は そのまま） */}
             <BlockDiagram
               key={`${qKey}-${labels}`}
@@ -1866,6 +1884,7 @@ export function BattleScreen() {
                 {q.a}が {q.b}こ
               </p>
             )}
+            </> : <TenBundleDiagram key={qKey} question={q} dan={dan} reveal={phase === 'teach'} />}
           </div>
         )}
 
@@ -1910,7 +1929,7 @@ export function BattleScreen() {
           {specialState === 'ready' && <span className="btn-special-tag">おして！</span>}
         </button>
 
-        <div className="pop-word" ref={wordRef} style={wordPos}>
+        <div className={`pop-word${pop.word.startsWith('⚡') || pop.word.startsWith('🎯') ? ' pop-bonus-word' : ''}`} ref={wordRef} style={wordPos}>
           {pop.word}
         </div>
         <div className={`pop-damage${pop.damage >= 100 ? ' pop-three-digits' : ''}`} ref={dmgRef} style={{ left: damagePopCenter(cx, stage.w) - 150, top: cy - 80 }}>

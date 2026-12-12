@@ -27,6 +27,11 @@ export const BASE_UNIT = 5;
 /** たんいの さいしょう（1のしま用）。 */
 export const MIN_UNIT = 2;
 
+/** モヤのたんい。1のしまは ついげきで はれすぎないように すこし大きい。 */
+export function hpUnitOf(dan: number): number {
+  return dan === 1 ? 1.4 : dan;
+}
+
 /** その しまの「つよさの たんい」。 */
 export function unitOf(dan: number): number {
   return Math.max(MIN_UNIT, dan);

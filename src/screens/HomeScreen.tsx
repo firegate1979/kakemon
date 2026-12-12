@@ -38,7 +38,9 @@ export function HomeScreen() {
   const island = stageOf(dan);
   const found = zukanFound(save.collection, defeatedBossIds(save).length);
   // きょうの ダンジョン: 日がわりの テーマ（端末の ローカル日付）。さいしょの ぼうけんを おえると ひらく
-  const theme = dungeonThemeDef(today);
+  const arithmeticEnabled = save.sansuMode !== 'off';
+  const theme = dungeonThemeDef(today, arithmeticEnabled);
+  const tomorrow = tomorrowTheme(today, arithmeticEnabled);
   const dPhase = dungeonPhase(save, today, save.sessionCount > 0);
   const [dungeonOpen, setDungeonOpen] = useState(false);
   const enterDungeon = () => startBattle('adventure', { kind: 'dungeon', theme: theme.id, day: today, practice: dPhase === 'cleared' });
@@ -177,7 +179,7 @@ export function HomeScreen() {
                 <span className="btn-main">きょうの ダンジョン</span>
                 {dPhase === 'cleared' ? (
                   <span className="btn-sub">
-                    <b className="dungeon-done">きょうは クリア！</b> あしたは {tomorrowTheme(today).name}
+                    <b className="dungeon-done">きょうは クリア！</b> あしたは {tomorrow.name}
                   </span>
                 ) : (
                   <span className="btn-sub">
@@ -255,7 +257,7 @@ export function HomeScreen() {
               <>
                 <p className="dungeon-dialog-done">きょうは クリア！</p>
                 <p className="dungeon-dialog-desc">
-                  あしたは <b>{tomorrowTheme(today).name}</b>（{tomorrowTheme(today).perk}）
+                  あしたは <b>{tomorrow.name}</b>（{tomorrow.perk}）
                   <br />
                   また あした あたらしい ダンジョンが ひらくよ
                 </p>

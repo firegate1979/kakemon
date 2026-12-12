@@ -28,8 +28,8 @@ import {
 import { TILE_TIERS } from './quest';
 
 describe('きょうの ダンジョン: 日がわりの テーマ（端末の ローカル日付）', () => {
-  it('テーマは 4つ。それぞれ ちがう とくちょうを もつ', () => {
-    expect(DUNGEON_THEMES).toEqual(['treasure', 'friends', 'review', 'special']);
+  it('テーマは 5つ。それぞれ ちがう とくちょうを もつ', () => {
+    expect(DUNGEON_THEMES).toEqual(['treasure', 'friends', 'review', 'special', 'calculation']);
     expect(DUNGEON_THEME_DEFS.treasure).toMatchObject({ name: 'おたからデー', medalMul: 2, dropMul: 1, rareUp: false, mix: false, gaugeGain: 1, gaugeStart: 0, chest: DUNGEON_CHEST });
     expect(DUNGEON_THEME_DEFS.friends).toMatchObject({ name: 'なかまデー', medalMul: 1, dropMul: 2, rareUp: true, mix: false, chest: DUNGEON_CHEST });
     expect(DUNGEON_THEME_DEFS.review).toMatchObject({ name: 'おさらいデー', medalMul: 1, dropMul: 1, mix: true, chest: DUNGEON_CHEST_BIG });
@@ -52,8 +52,10 @@ describe('きょうの ダンジョン: 日がわりの テーマ（端末の �
     expect(dungeonThemeOf('1970-01-02')).toBe('friends');
     expect(dungeonThemeOf('1970-01-03')).toBe('review');
     expect(dungeonThemeOf('1970-01-04')).toBe('special');
-    expect(dungeonThemeOf('1970-01-05')).toBe('treasure');
-    expect(dungeonThemeOf('2026-12-12')).toBe('special');
+    expect(dungeonThemeOf('1970-01-05')).toBe('calculation');
+    expect(dungeonThemeOf('1970-01-05', false)).toBe('review');
+    expect(dungeonThemeOf('1970-01-06')).toBe('treasure');
+    expect(dungeonThemeOf('2026-12-12')).toBe('calculation');
     expect(dungeonThemeOf('2026-12-13')).toBe('treasure');
     // 朝でも 夜の 23:59 でも、その日の キーは 同じ → テーマも 同じ
     const morning = dayKey(new Date(2026, 11, 12, 6, 0));
@@ -62,17 +64,18 @@ describe('きょうの ダンジョン: 日がわりの テーマ（端末の �
     expect(dungeonThemeOf(morning)).toBe(dungeonThemeOf(night));
     // 0時を こえると つぎの テーマ
     expect(dungeonThemeOf(dayKey(new Date(2026, 11, 13, 0, 0)))).not.toBe(dungeonThemeOf(night));
-    expect(dungeonThemeDef('2026-12-12')).toBe(DUNGEON_THEME_DEFS.special);
+    expect(dungeonThemeDef('2026-12-12')).toBe(DUNGEON_THEME_DEFS.calculation);
   });
 
-  it('つぎの日は かならず ちがう テーマ。4日で ひとめぐり（月末・年末・うるう年も とぎれない）', () => {
+  it('つぎの日は かならず ちがう テーマ。5日で ひとめぐり（月末・年末・うるう年も とぎれない）', () => {
     let day = '2026-12-01';
     for (let i = 0; i < 900; i++) {
       const next = nextDayKey(day);
       expect(dayNumber(next)).toBe(dayNumber(day)! + 1);
       expect(dungeonThemeOf(next), `${day} → ${next}`).not.toBe(dungeonThemeOf(day));
-      const four = [day, next, nextDayKey(next), nextDayKey(nextDayKey(next))].map(dungeonThemeOf);
-      expect(new Set(four).size).toBe(4);
+      const five = [day];
+      for (let j = 1; j < 5; j++) five.push(nextDayKey(five[j - 1]));
+      expect(new Set(five.map((key) => dungeonThemeOf(key))).size).toBe(5);
       expect(tomorrowTheme(day)).toBe(dungeonThemeDef(next));
       day = next;
     }
@@ -92,7 +95,7 @@ describe('きょうの ダンジョン: 日がわりの テーマ（端末の �
     expect(dayNumber('1970-01-01')).toBe(0);
     expect(dayNumber('1970-01-31')).toBe(30);
     expect(dayNumber('1969-12-31')).toBe(-1);
-    expect(dungeonThemeOf('1969-12-31')).toBe('special');
+    expect(dungeonThemeOf('1969-12-31')).toBe('calculation');
   });
 });
 
