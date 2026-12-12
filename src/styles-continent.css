@@ -1,3 +1,5 @@
+.is-portrait .zukan-screen .home-title { word-break: keep-all; }
+
 .map-pages {
   position: absolute;
   inset: 73px 14px auto;
@@ -19,7 +21,9 @@
 
 .map-screen .map-grid { top: 127px; }
 .is-portrait .map-screen .map-grid { top: 128px; }
-.is-portrait .map-pages { top: 68px; }
+.is-portrait .is-portrait .zukan-screen .home-title { word-break: keep-all; }
+
+.map-pages { top: 68px; }
 .is-portrait .map-card-open { grid-template-columns: auto minmax(0, 1fr); }
 .is-portrait .map-place { white-space: normal; line-height: 1.15; }
 

@@ -4,6 +4,7 @@ import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, SkillBox, TypeBadge
 import { isBossId, LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
 import { STAGE_ORDER, stageOf } from '../data/stages';
 import { isSeen } from '../engine/drops';
+import { kiwamiRecipe } from '../engine/kiwami';
 import {
   filterAndSortMonsters,
   nextSortMode,
@@ -67,7 +68,7 @@ export function ZukanScreen() {
       id,
       monId: id,
       no: zukanNoOf(id),
-      label: `★${rarity} ${RARITY_LABEL[rarity]}`,
+      label: `★${rarity} ${kiwamiRecipe(id) ? 'きわみ' : RARITY_LABEL[rarity]}`,
       found: (c?.count ?? 0) > 0,
       seen: isSeen(save.collection, id),
       count: c?.count ?? 0,

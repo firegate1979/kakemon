@@ -138,7 +138,7 @@ export function ShinwaFusion({ initialBase }: { initialBase: string | null }) {
       </>}
       {joined && (
         <div className="shinwa-dialog-back">
-          <section className="shinwa-dialog" role="dialog" aria-modal="true" aria-label="しんわが なかまに">
+          <section className="shinwa-dialog" role="dialog" aria-modal="true" aria-label={kiwamiRecipe(joined) ? 'きわみが なかまに' : 'しんわが なかまに'}>
             <RarityStars rarity={5} label />
             <Mon id={joined} size={150} shiny={!!collection[joined]?.shiny} aura />
             <h2>{MONS[joined].name}が なかまに！</h2>
