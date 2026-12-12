@@ -6,7 +6,7 @@
  *   大きく出る こうげきの数字は いつも「答えの数」。出題・おぼえ度の判定には いっさい さわらない。
  * - ★が高いほど ロールが強い（★1: 1 / ★2: 2 / ★3: 3 ＋ もう1つ）。
  */
-import { BOSS_ID, BOSS_IDS, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
+import { BOSS_ID, BOSS_IDS, LEGEND_IDS, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind, type WildRarity } from '../data/monsters';
 import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
@@ -18,8 +18,8 @@ export const PARTY_SIZE = 2;
 /** なかまの id（スロット順）。 */
 export type Party = string[];
 
-/** なかまに できる子: やせいモン ぜんぶ ＋ ぬし（たおした あと）。 */
-export const PARTY_POOL: readonly string[] = [...WILD_IDS, ...BOSS_IDS];
+/** なかまに できる子: やせいモン ぜんぶ ＋ ぬし（たおした あと）＋ ★4 でんせつ（がったい しんかで あえた あと）。 */
+export const PARTY_POOL: readonly string[] = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS];
 
 /**
  * なかま編成で つかう「もっている子」。ぬしは ガチャに 出ないので、
@@ -120,7 +120,7 @@ export interface PowerMeter {
 }
 
 /** メーターが まんたんに なる数字（いちばん強い編成より すこし上）。 */
-export const POWER_MAX: Record<RoleKind, number> = { atk: 30, hp: 220, def: 25, sp: 9 };
+export const POWER_MAX: Record<RoleKind, number> = { atk: 60, hp: 300, def: 40, sp: 12 };
 
 export function powerMeters(team: TeamStats): PowerMeter[] {
   const pursuit = team.pursuits.reduce((n, v) => n + v, 0);
@@ -143,7 +143,7 @@ export function roleOwners(party: readonly string[], kind: RoleKind, roles: (id:
     .sort((x, y) => roleOf(y, kind, roles) - roleOf(x, kind, roles));
 }
 
-/** なかまの つよさ（ロールの レベル合計）。★1=1 / ★2=2 / ★3=4 / ぬし=4。 */
+/** なかまの つよさ（ロールの レベル合計）。★1=1 / ★2=2 / ★3=4 / ぬし=4 / ★4 でんせつ=7。 */
 export function rolePower(id: string, roles: (id: string) => Role[] = rolesOf): number {
   return roles(id).reduce((n, r) => n + r.level, 0);
 }
@@ -243,7 +243,11 @@ export function recommendParty(
 /* ───── てきの抽選 ───── */
 
 /** てきの 出やすさ（★が高いほど めずらしい）。 */
-export const ENEMY_WEIGHT: Record<Rarity, number> = { 1: 6, 2: 3, 3: 1 };
+export const ENEMY_WEIGHT: Record<WildRarity, number> = { 1: 6, 2: 3, 3: 1 };
+/** レアな子が 出やすい ならび（おおモヤの マス・ダンジョンの なかまデー）。 */
+export const RARE_ENEMY_WEIGHT: Record<WildRarity, number> = { 1: 4, 2: 4, 3: 2 };
+
+const weightOf = (r: Rarity, weights: Record<WildRarity, number>) => weights[r >= 3 ? 3 : (r as WildRarity)];
 
 /** party に わたした子を のぞく（いまは パーティの子も てきに 出るので、ふつうは 空を わたす）。 */
 export function enemyPool(pool: readonly string[], party: readonly string[]): string[] {
@@ -257,6 +261,7 @@ export function pickEnemies(
   party: readonly string[],
   count: number,
   rarity: (id: string) => Rarity = rarityOf,
+  weights: Record<WildRarity, number> = ENEMY_WEIGHT,
 ): string[] {
   const rest = enemyPool(pool, party);
   const out: string[] = [];
@@ -264,7 +269,7 @@ export function pickEnemies(
     const id = weightedPick(
       rng,
       rest,
-      rest.map((r) => ENEMY_WEIGHT[rarity(r)]),
+      rest.map((r) => weightOf(rarity(r), weights)),
     );
     out.push(id);
     rest.splice(rest.indexOf(id), 1);
@@ -283,12 +288,13 @@ export function pickLineup(
   party: readonly string[],
   count: number,
   rarity: (id: string) => Rarity = rarityOf,
+  weights: Record<WildRarity, number> = ENEMY_WEIGHT,
 ): string[] {
   const out: string[] = [];
   const size = enemyPool(pool, party).length;
   if (size === 0) return out;
   while (out.length < count) {
-    let round = pickEnemies(rng, pool, party, size, rarity);
+    let round = pickEnemies(rng, pool, party, size, rarity, weights);
     // ひとまわり目の さいごと、次の さいしょが 同じに ならないように する
     if (out.length > 0 && round.length > 1 && round[0] === out[out.length - 1]) round = [...round.slice(1), round[0]];
     out.push(...round);
@@ -299,11 +305,18 @@ export function pickLineup(
 /**
  * ぼうけん1回ぶんの てきの ならび。
  * パーティにいる子も てきに 出る（モヤを はらして なかまに すれば、がったいの そざいに なる）。
- * はじめての ぼうけんは ★1 の子だけ。
+ * はじめての ぼうけんは ★1 の子だけ。weights で レアな子の 出やすさを かえられる（おおモヤの マス・なかまデー）。
  */
-export function adventureLineup(rng: Rng, pool: readonly string[], firstEver: boolean, count: number, rarity: (id: string) => Rarity = rarityOf): string[] {
+export function adventureLineup(
+  rng: Rng,
+  pool: readonly string[],
+  firstEver: boolean,
+  count: number,
+  rarity: (id: string) => Rarity = rarityOf,
+  weights: Record<WildRarity, number> = ENEMY_WEIGHT,
+): string[] {
   const from = firstEver ? pool.filter((id) => rarity(id) === 1) : pool;
-  return pickLineup(rng, from, [], count, rarity);
+  return pickLineup(rng, from, [], count, rarity, weights);
 }
 
 export const CHEERS = ['だいじょうぶ！', 'いっしょに かぞえよ！', 'つぎは いけるよ！'] as const;

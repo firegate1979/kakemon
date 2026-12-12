@@ -7,21 +7,23 @@
  * - いっぱつ せいかいか どうかは 見ない（まちがえても もらえる数は へらない）。ぬしバトルでは 出ない。
  * - なかまに なった子は「いま いる数」（count）が 1 ふえる。かぶった子は がったいの そざいに なる。
  */
-import type { Rarity } from '../data/monsters';
+import type { Rarity, WildRarity } from '../data/monsters';
 import type { Collection, CollectionEntry } from './gacha';
 
-export const DROP_RATE: Record<Rarity, number> = { 1: 0.35, 2: 0.2, 3: 0.1 };
+export const DROP_RATE: Record<WildRarity, number> = { 1: 0.35, 2: 0.2, 3: 0.1 };
 export const FEVER_DROP_MULT = 2;
 /** 1かいの ぼうけんで なかまに なる数の 上限。 */
 export const MAX_DROPS = 3;
 
-export function dropChance(rarity: Rarity, fever: boolean): number {
-  return Math.min(1, DROP_RATE[rarity] * (fever ? FEVER_DROP_MULT : 1));
+/** mul: ダンジョンの「なかまデー」の ばいりつ（いつもは 1）。フィーバーと かさなっても 100% まで。 */
+export function dropChance(rarity: Rarity, fever: boolean, mul: number = 1): number {
+  const base = DROP_RATE[rarity >= 3 ? 3 : (rarity as WildRarity)];
+  return Math.min(1, base * (fever ? FEVER_DROP_MULT : 1) * Math.max(0, mul));
 }
 
 /** roll（0以上1未満の乱数）で なかまに なるか。もう 3びき いる時は ならない。 */
-export function rollsDrop(roll: number, rarity: Rarity, fever: boolean, soFar: number): boolean {
-  return soFar < MAX_DROPS && roll < dropChance(rarity, fever);
+export function rollsDrop(roll: number, rarity: Rarity, fever: boolean, soFar: number, mul: number = 1): boolean {
+  return soFar < MAX_DROPS && roll < dropChance(rarity, fever, mul);
 }
 
 const EMPTY: CollectionEntry = { count: 0, kizuna: 0, shiny: false };

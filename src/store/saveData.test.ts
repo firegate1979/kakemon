@@ -278,7 +278,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(Object.keys(fix({ stages: null }).stages)).toHaveLength(10);
     expect(Object.keys(fix({ masteryByDan: 'x' }).masteryByDan)).toHaveLength(10);
     // ポイントは 0〜99・ベースに できる子だけ
-    expect(fix({ evoPoints: { hitoden: 250, koinobon: 40.7, ryusei: 50, gotchi: 10, nazo: 5, hanago: -3 } }).evoPoints).toEqual({ hitoden: 99, koinobon: 40 });
+    expect(fix({ evoPoints: { hitoden: 250, koinobon: 40.7, ryusei: 50, gurenoh: 30, gotchi: 10, nazo: 5, hanago: -3 } }).evoPoints).toEqual({ hitoden: 99, koinobon: 40, ryusei: 50 });
     expect(fix({ evoPoints: null }).evoPoints).toEqual({});
     expect(fix({ lastFusion: { baseId: 1 } }).lastFusion).toBeNull();
     expect(fix({ lastFusion: 'x' }).lastFusion).toBeNull();
@@ -432,6 +432,8 @@ describe('セーブデータの後方互換', () => {
         'dailyDay',
         'dailyTickets',
         'difficulty',
+        'dungeonBest',
+        'dungeonDay',
         'dupStreak',
         'evoPoints',
         'gachaCount',
@@ -485,5 +487,34 @@ describe('ぼうけんマップの すすみ（questBest）の 読みこみ', ()
     expect(fix(-2)).toBeUndefined();
     expect(fix('3')).toBeUndefined();
     expect(fix(2.7)).toBe(2);
+  });
+
+  it('きょうの ダンジョンの きろく: さいごに クリアした日・いちばん ふかい かいすう', () => {
+    expect(freshSave()).toMatchObject({ dungeonDay: '', dungeonBest: 0 });
+    const fix = (over: Record<string, unknown>) => mergeSave({ ...freshSave(), ...(over as Partial<SaveData>) });
+    expect(fix({ dungeonDay: '2026-12-13', dungeonBest: 5 })).toMatchObject({ dungeonDay: '2026-12-13', dungeonBest: 5 });
+    // こわれた 日付は「まだ」に もどす（きょうの ダンジョンが あそべなく ならない）
+    for (const bad of ['きのう', '2026/12/13', '20261213', 13, null, undefined, {}]) expect(fix({ dungeonDay: bad }).dungeonDay).toBe('');
+    // かいすうは 0〜12（1セッションの 問題数まで）の 整数
+    expect(fix({ dungeonBest: 99 }).dungeonBest).toBe(12);
+    expect(fix({ dungeonBest: -3 }).dungeonBest).toBe(0);
+    expect(fix({ dungeonBest: 4.8 }).dungeonBest).toBe(4);
+    expect(fix({ dungeonBest: '6' }).dungeonBest).toBe(0);
+    // むかしの セーブ（ダンジョンが なかった ころ）は まっさらから
+    const { dungeonDay: _d, dungeonBest: _b, ...old } = freshSave();
+    expect(mergeSave(old as SavedData)).toMatchObject({ dungeonDay: '', dungeonBest: 0 });
+  });
+
+  it('でんせつ（★4）の なかま・いろちがいは そのまま のこる。さいごの がったいの いろちがいの しるしも', () => {
+    const now = freshSave();
+    now.collection = { ...now.collection, gurenoh: { count: 2, kizuna: 0, shiny: true, seen: true }, tsukikagerou: { count: 1, kizuna: 0, shiny: false, seen: true } };
+    now.lastFusion = { baseId: 'ryusei', materials: ['ryusei', 'ryusei'], targetId: 'gurenoh', pointsBefore: 0, pointsAfter: 10, evolutions: 1, targetWasNew: true, shinyGained: true };
+    const merged = mergeSave(now);
+    expect(merged.collection.gurenoh).toMatchObject({ count: 2, shiny: true, seen: true });
+    expect(merged.collection.tsukikagerou).toMatchObject({ count: 1, shiny: false });
+    expect(merged.lastFusion).toEqual(now.lastFusion);
+    // しるしが true でない時は つけない
+    const odd = mergeSave({ ...now, lastFusion: { ...now.lastFusion, shinyGained: 'yes' } } as unknown as SavedData);
+    expect(odd.lastFusion?.shinyGained).toBeUndefined();
   });
 });

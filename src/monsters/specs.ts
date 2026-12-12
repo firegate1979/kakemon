@@ -57,6 +57,8 @@ export const HAND_DRAWN_IDS: readonly string[] = [
   'koinobon', 'sakukon', 'gokakun', 'goennya',
   'ryusei', 'nijipega', 'mikazukin',
   'gotchi',
+  // ★4 でんせつ（legends.tsx）
+  'gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou',
 ];
 
 /** その子の 絵が あるか（手がき・モンビルダー・ぬしビルダーの どれか）。 */
@@ -64,7 +66,9 @@ export function hasArt(id: string): boolean {
   return HAND_DRAWN_IDS.includes(id) || id in MON_SPECS || id in BOSS_SPECS;
 }
 
-/** ぬしは 240×240 の 絵（ほかは 200×200）。 */
+const LEGEND_ART_IDS: readonly string[] = ['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou'];
+
+/** ぬしと ★4 でんせつは 240×240 の 絵（ほかは 200×200）。 */
 export function viewOf(id: string): number {
-  return id === 'gotchi' || id in BOSS_SPECS ? 240 : 200;
+  return id === 'gotchi' || id in BOSS_SPECS || LEGEND_ART_IDS.includes(id) ? 240 : 200;
 }

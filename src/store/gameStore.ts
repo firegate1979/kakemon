@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { PARTNERS, rarityOf, type PartnerKey } from '../data/monsters';
+import { PARTNERS, wildRarityOf, type PartnerKey } from '../data/monsters';
 import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
+import { completeDungeon, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
 import { fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import type { GachaResult } from '../engine/gacha';
@@ -17,6 +18,31 @@ import { freshSave, introSeen, masteryOf, mergeSave, openDans, partyMine, stageP
 export { freshSave, type PlayRecord, type SaveData };
 
 export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
+
+/**
+ * バトルの ばしょ（保存しない）。出題・おぼえ度の 判定は どこでも 同じ。かわるのは てきの つよさと ごほうび だけ。
+ * - quest: ぼうけんマップの マス（1〜6。おくの マスほど てきが つよい）。ぬしバトルでは つかわない。
+ * - dungeon: きょうの ダンジョン。day は 入った日（その日の テーマ）。practice は クリアした あとの れんしゅう（ごほうびなし）。
+ */
+export type BattleVenue = { kind: 'quest'; tile: number } | { kind: 'dungeon'; theme: DungeonTheme; day: string; practice: boolean };
+
+export const DEFAULT_VENUE: BattleVenue = { kind: 'quest', tile: 1 };
+
+/** リザルトに 見せる ダンジョンの まとめ。 */
+export interface DungeonSummary {
+  theme: DungeonTheme;
+  /** その日の さいしょの クリア（ごほうびを もらった） */
+  first: boolean;
+  /** れんしゅう（クリアした あとの 2回目から） */
+  practice: boolean;
+  /** おりた かいすう（はらした かず） */
+  floors: number;
+  /** いちばん ふかい きろくを こうしん した */
+  newBest: boolean;
+  /** テーマの ボーナス（おたからデーの 2ばいぶん）と たからばこ。medals に ふくまれる */
+  themeBonus: number;
+  chest: number;
+}
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
@@ -56,6 +82,8 @@ export interface SessionSummary {
   partnerEvolved: boolean;
   /** おさらい（まえの しまの 3問）: どの だんで、いくつ いっぱつで できたか。おさらいなしは null */
   review: { dan: number; total: number; firstTry: number } | null;
+  /** きょうの ダンジョンの まとめ（ぼうけん・ぬしバトルは null） */
+  dungeon: DungeonSummary | null;
 }
 
 /** ガチャに 出る子: ひらいている しまの やせいモン（しまの 順番どおり）。 */
@@ -74,6 +102,8 @@ const LOG_LIMIT = 60;
 interface GameStore {
   screen: Screen;
   battleMode: BattleMode;
+  /** バトルの ばしょ（ぼうけんマップの マス / きょうの ダンジョン）。保存しない */
+  battleVenue: BattleVenue;
   /** バトル画面を作り直すためのキー */
   battleKey: number;
   summary: SessionSummary | null;
@@ -90,7 +120,8 @@ interface GameStore {
   selectIsland: (dan: number) => void;
   /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
   unlockIsland: (dan: number) => boolean;
-  startBattle: (mode: BattleMode) => void;
+  /** venue を わたさない時は ぼうけんマップの マス 1（いままでと 同じ つよさ） */
+  startBattle: (mode: BattleMode, venue?: BattleVenue) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
   /** ガチャを 1回。きょうの チケットが あれば 先に つかう（タダ） */
   drawGacha: () => GachaDraw | null;
@@ -123,6 +154,7 @@ export const useGame = create<GameStore>()(
     (set, get) => ({
       screen: 'title',
       battleMode: 'adventure',
+      battleVenue: DEFAULT_VENUE,
       battleKey: 0,
       summary: null,
       pendingJoin: null,
@@ -162,10 +194,17 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
-      startBattle: (mode) => set((s) => ({ battleMode: mode, battleKey: s.battleKey + 1, screen: 'battle' })),
+      startBattle: (mode, venue) =>
+        set((s) => ({
+          battleMode: mode,
+          // ダンジョンは ぼうけん（12問）だけ。ぬしバトルは いつも ぼうけんマップの おく
+          battleVenue: mode === 'adventure' && venue ? venue : DEFAULT_VENUE,
+          battleKey: s.battleKey + 1,
+          screen: 'battle',
+        })),
 
       completeBattle: (battle, seconds) => {
-        const { save } = get();
+        const { save, battleVenue } = get();
         const dan = save.currentDan;
         const sessionId = save.sessionCount + 1;
         const before = masteryOf(save, dan);
@@ -175,10 +214,12 @@ export const useGame = create<GameStore>()(
         const after = applyResults(before, byDan.get(dan) ?? [], sessionId);
         const masteryByDan = { ...save.masteryByDan, [dan]: after };
         let review: SessionSummary['review'] = null;
-        for (const [d, results] of byDan) {
-          if (d === dan || !isStageDan(d)) continue;
+        const otherDans = [...byDan.keys()].filter((d) => d !== dan && isStageDan(d));
+        for (const d of otherDans) {
+          const results = byDan.get(d) ?? [];
           masteryByDan[d] = applyResults(masteryOf(save, d), results, sessionId);
-          review = { dan: d, total: results.length, firstTry: results.filter((r) => r.firstTryCorrect).length };
+          // 「○のだんの おさらい」は まえの しま 1つの時だけ 見せる（ダンジョンの ミックス出題は いろんな だんが まざる）
+          review = otherDans.length === 1 ? { dan: d, total: results.length, firstTry: results.filter((r) => r.firstTryCorrect).length } : null;
         }
         const firstTry = battle.results.filter((r) => r.firstTryCorrect).length;
         const unlockedNow = allMastered(after);
@@ -191,7 +232,17 @@ export const useGame = create<GameStore>()(
         const unlockedDan = next !== null && !stageProgress(save, next).unlocked ? next : null;
         // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
         const { state: daily, grant } = grantDaily(save, dayKey(new Date()));
-        const gained = battle.medalsEarned + grant.medalBonus;
+        // きょうの ダンジョン: その日の さいしょの クリアで テーマの ボーナス ＋ たからばこ（れんしゅうは なし）
+        const inDungeon = !isBoss && battleVenue.kind === 'dungeon' ? battleVenue : null;
+        const dungeonDone = inDungeon ? completeDungeon(save, inDungeon.day, battle.cleared, inDungeon.practice) : null;
+        const reward = inDungeon && dungeonDone ? dungeonReward(inDungeon.theme, battle.medalsEarned, dungeonDone.first) : null;
+        const dungeon: DungeonSummary | null =
+          inDungeon && dungeonDone && reward
+            ? { theme: inDungeon.theme, first: dungeonDone.first, practice: !dungeonDone.first, floors: battle.cleared, newBest: dungeonDone.newBest, themeBonus: reward.themeBonus, chest: reward.chest }
+            : null;
+        // バトルの メダル ＋ ダンジョンの ごほうび（リザルトで いっしょに 数える）
+        const earned = battle.medalsEarned + (reward?.total ?? 0);
+        const gained = earned + grant.medalBonus;
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const met = battle.enemies.slice(0, battle.enemyIndex + 1).flatMap((e) => (e.id && !isBoss ? [e.id] : []));
         const { collection, results: drops } = applyDrops(markSeen(save.collection, met), isBoss ? [] : battle.drops);
@@ -200,7 +251,7 @@ export const useGame = create<GameStore>()(
           mode: battle.mode,
           total: battle.results.length,
           firstTry,
-          medals: battle.medalsEarned,
+          medals: earned,
           maxCombo: battle.maxCombo,
           seconds: Math.round(seconds),
           dan,
@@ -209,7 +260,7 @@ export const useGame = create<GameStore>()(
           mode: battle.mode,
           total: battle.results.length,
           firstTry,
-          medals: battle.medalsEarned,
+          medals: earned,
           maxCombo: battle.maxCombo,
           before,
           after,
@@ -229,6 +280,7 @@ export const useGame = create<GameStore>()(
           unlockedDan,
           partnerEvolved,
           review,
+          dungeon,
         };
         // ぼうけんマップの コマ: すすんだ マスは おぼえておく（ほうせきが うすく なっても もどらない）
         const bossUnlocked = stage.bossUnlocked || unlockedNow;
@@ -253,6 +305,7 @@ export const useGame = create<GameStore>()(
             dailyTickets: daily.dailyTickets,
             stamps: daily.stamps,
             shinyBoost: daily.shinyBoost,
+            ...(dungeonDone ? dungeonDone.state : {}),
             partnerStage: partnerEvolved ? 2 : save.partnerStage,
             log: [...save.log, record].slice(-LOG_LIMIT),
           },
@@ -273,7 +326,7 @@ export const useGame = create<GameStore>()(
             { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost },
             gachaPool(save),
             Math.random,
-            rarityOf,
+            wildRarityOf,
           );
           set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1 } });
           return { ...result, free, boosted };

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, TypeBadge } from '../components/ui';
-import { isBossId, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
+import { isBossId, LEGEND_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
 import { STAGE_ORDER, stageOf } from '../data/stages';
 import { useStage } from '../layout/StageContext';
 import { tallness } from '../layout/stage';
@@ -13,7 +13,7 @@ interface Entry {
   key: string;
   /** いま見せる すがた */
   monId: string;
-  /** ずかんの ばんごう（あいぼうは 1。でんせつは まだ ない） */
+  /** ずかんの ばんごう（あいぼうは 1。しまの 子の あとに でんせつが つづく） */
   no: number | null;
   label: string;
   found: boolean;
@@ -27,15 +27,17 @@ interface Entry {
   rarity?: Rarity;
   /** ぬしの しま（だん） */
   bossOf?: number;
-  /** まだ だれも 知らない（でんせつ） */
-  mystery?: boolean;
+  /** ★4 でんせつ（がったいで しか 会えない） */
+  legend?: boolean;
 }
 
 /** タブ: あいぼう / しま（だん）/ でんせつ。 */
 type Tab = 'partner' | 'legend' | number;
 
-/** でんせつの ページに ならぶ「？」の かず（まだ だれも 見つけていない）。 */
-const LEGEND_SLOTS = 5;
+/** でんせつの ずかん ばんごうの はじまり（ぜんぶの しまの 子の あと）。 */
+function legendFirstNo(): number {
+  return STAGE_ORDER.reduce((no, d) => no + stageOf(d).wildIds.length + (stageOf(d).bossId ? 1 : 0), 2);
+}
 
 /** その しまの ずかん ばんごうの はじまり（あいぼう = 1。しまの 順番どおりに つづく）。 */
 function firstNoOf(dan: number): number {
@@ -50,7 +52,7 @@ function firstNoOf(dan: number): number {
 
 /**
  * ずかん（タブ: あいぼう／しまごと／でんせつ）。1ページは 14マスまで（スクロールなし）。
- * 5のしま = やせい12ひき＋ぬし、ほかの しま = やせい7ひき＋ぬし。
+ * 5のしま = やせい12ひき＋ぬし、ほかの しま = やせい7ひき＋ぬし。でんせつ = ★4 の 5ひき（がったいで うまれる）。
  */
 export function ZukanScreen() {
   const save = useGame((s) => s.save);
@@ -94,18 +96,13 @@ export function ZukanScreen() {
       });
     }
     if (t === 'legend') {
-      return Array.from({ length: LEGEND_SLOTS }, (_, i) => ({
-        key: `legend-${i}`,
-        monId: line.forms[0],
-        no: null,
-        label: 'でんせつ',
-        found: false,
-        seen: false,
-        count: 0,
-        hasShiny: false,
-        kizuna: null,
-        mystery: true,
-      }));
+      // ★4 でんせつ: まだ 会っていない子は かげだけ 見える（どの ぞくせいかは 色で わかる）
+      const first = legendFirstNo();
+      return LEGEND_IDS.map((id, i) => {
+        const c = save.collection[id];
+        const found = (c?.count ?? 0) > 0;
+        return { key: id, monId: id, no: first + i, label: `★4 ${RARITY_LABEL[4]}`, found, seen: found, count: c?.count ?? 0, hasShiny: !!c?.shiny, kizuna: null, rarity: 4 as Rarity, legend: true };
+      });
     }
     const s = stageOf(t);
     const first = firstNoOf(t);
@@ -124,10 +121,14 @@ export function ZukanScreen() {
   const entry = entries.find((e) => e.key === selected) ?? entries[0];
   const mon = MONS[entry.monId];
   const showShiny = shiny && entry.hasShiny;
-  // みつけた数: あいぼう 1 ＋ やせい ＋ たおした ぬし（でんせつは まだ 数えない）
-  const foundCount = 1 + STAGE_ORDER.reduce((n, d) => n + stageOf(d).wildIds.filter((id) => (save.collection[id]?.count ?? 0) > 0).length, 0) + beaten.length;
+  // みつけた数: あいぼう 1 ＋ やせい ＋ たおした ぬし ＋ でんせつ
+  const foundCount =
+    1 +
+    STAGE_ORDER.reduce((n, d) => n + stageOf(d).wildIds.filter((id) => (save.collection[id]?.count ?? 0) > 0).length, 0) +
+    beaten.length +
+    LEGEND_IDS.filter((id) => (save.collection[id]?.count ?? 0) > 0).length;
   const pageFound = (t: Tab) => (t === 'partner' ? 1 : pageOf(t).filter((e) => e.found).length);
-  const pageTotal = (t: Tab) => (t === 'partner' ? 1 : t === 'legend' ? 0 : pageOf(t).length);
+  const pageTotal = (t: Tab) => (t === 'partner' ? 1 : pageOf(t).length);
 
   const select = (key: string) => {
     setSelected(key);
@@ -162,7 +163,7 @@ export function ZukanScreen() {
         {tabs.map((t) => {
           const isDan = typeof t.tab === 'number';
           const total = pageTotal(t.tab);
-          const done = isDan && !t.off && pageFound(t.tab) === total;
+          const done = (isDan || t.tab === 'legend') && !t.off && pageFound(t.tab) === total;
           return (
             <button
               key={String(t.tab)}
@@ -179,7 +180,7 @@ export function ZukanScreen() {
         })}
       </div>
 
-      <div className={`zukan-grid${entries.length <= 10 ? ' zukan-grid-few' : ''}`}>
+      <div className={`zukan-grid${entries.length <= 10 ? ' zukan-grid-few' : ''}${tab === 'legend' ? ' zukan-grid-legend' : ''}`}>
         {entries.map((e) => (
           <button
             key={e.key}
@@ -187,18 +188,12 @@ export function ZukanScreen() {
             onClick={() => select(e.key)}
           >
             <span className="zukan-no">{e.no === null ? 'No.？' : `No.${e.no}`}</span>
-            {e.mystery ? (
-              <span className="zukan-mystery" style={{ height: portrait ? Math.round(44 + 28 * k) : 76 }}>
-                ？
-              </span>
-            ) : (
-              <Mon id={e.monId} size={portrait ? Math.round(44 + 28 * k) : 76} silhouette={!e.seen} gems={9} className={!e.found && e.seen ? 'mon-seen' : undefined} />
-            )}
+            <Mon id={e.monId} size={(portrait ? Math.round(44 + 28 * k) : 76) + (e.legend ? (portrait ? 20 : 24) : 0)} silhouette={!e.seen} gems={9} className={!e.found && e.seen ? 'mon-seen' : undefined} />
             <span className="zukan-cell-name">{e.seen ? MONS[e.monId].name : '？？？'}</span>
             {e.count > 1 && <span className="zukan-cell-count">×{e.count}</span>}
             {e.rarity && (
               <span className="zukan-cell-stars">
-                <RarityStars rarity={e.rarity} size={portrait ? 12 : 15} />
+                <RarityStars rarity={e.rarity} size={portrait ? (e.rarity === 4 ? 11 : 12) : e.rarity === 4 ? 14 : 15} />
               </span>
             )}
             {e.bossOf !== undefined && <span className="zukan-cell-nushi">ぬし</span>}
@@ -212,21 +207,17 @@ export function ZukanScreen() {
           {entry.rarity ? <RarityStars rarity={entry.rarity} size={18} label /> : entry.label}
         </span>
         <div className="zukan-art">
-          {entry.mystery ? (
-            <span className="zukan-mystery zukan-mystery-big">？</span>
-          ) : (
-            <Mon
-              key={`${entry.monId}-${showShiny}`}
-              id={entry.monId}
-              size={portrait ? artSize - 16 : 200}
-              silhouette={!entry.seen}
-              shiny={showShiny}
-              bob={entry.found}
-              gems={9}
-              aura
-              className={`pop-in${!entry.found && entry.seen ? ' mon-seen' : ''}`}
-            />
-          )}
+          <Mon
+            key={`${entry.monId}-${showShiny}`}
+            id={entry.monId}
+            size={portrait ? artSize - 16 : 200}
+            silhouette={!entry.seen}
+            shiny={showShiny}
+            bob={entry.found}
+            gems={9}
+            aura
+            className={`pop-in${!entry.found && entry.seen ? ' mon-seen' : ''}`}
+          />
         </div>
         {entry.found ? (
           <>
@@ -260,10 +251,18 @@ export function ZukanScreen() {
           </>
         ) : (
           <>
-            <p className="zukan-name">{entry.seen ? mon.name : '？？？'}</p>
+            <p className="zukan-name">
+              {entry.seen ? mon.name : '？？？'}
+              {entry.legend && (
+                <>
+                  {' '}
+                  <TypeBadge type={mon.type} />
+                </>
+              )}
+            </p>
             <p className="zukan-desc">
-              {entry.mystery
-                ? 'でんせつの かけモン。ぜんぶの しまを めぐると あえるかも…？'
+              {entry.legend
+                ? `${mon.type}の でんせつの かけモン。${mon.type}の ★3 スーパーレアを ベースに「がったい」で 100ポイント ためると…？`
                 : entry.seen
                   ? 'ぼうけんで であった！ モヤを はらすと なかまに なって くれるかも。'
                   : tab === 'partner'
@@ -271,7 +270,7 @@ export function ZukanScreen() {
                     : isBossId(entry.monId)
                       ? `${stageOf(entry.bossOf ?? save.currentDan).name}の どこかに いる ぬし。ほうせきを ぜんぶ ひからせると…？`
                       : entry.rarity === 3
-                        ? 'でんせつの かけモン。メダルガチャを つづけると かならず あえる！'
+                        ? 'まぼろしの かけモン。メダルガチャを つづけると かならず あえる！'
                         : entry.rarity === 2
                           ? 'めずらしい かけモン。ぼうけんや ガチャで あえるかも！'
                           : 'まだ であっていない。ぼうけんや ガチャで あえるかも！'}

@@ -6,7 +6,7 @@ import { BOSS_ID, MONS, partnerMonId } from '../data/monsters';
 import { nextPlayableDan, stageOf } from '../data/stages';
 import { clearedToday, MAX_DAILY_TICKETS } from '../engine/daily';
 import { masteredCount } from '../engine/mastery';
-import { BOSS_TILE, questCleared, questPosition, questTiles, type QuestTile } from '../engine/quest';
+import { BOSS_TILE, QUEST_STEPS, questCleared, questPosition, questTiles, tileTier, type QuestTile } from '../engine/quest';
 import { MULTIPLIERS } from '../engine/types';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
@@ -69,14 +69,26 @@ function FlagArt({ size }: { size: number }) {
 function tileLabel(tile: QuestTile, bossName: string): string {
   if (tile.kind === 'stones') return 'とびいしで れんしゅう';
   if (tile.kind === 'boss') return tile.state === 'ahead' ? 'ぬしバトル（まだ モヤの 中）' : `ぬしバトル ${bossName}`;
-  const name = tile.kind === 'moya' ? `おおモヤの マス ${tile.index}` : `ぼうけんマス ${tile.index}`;
+  const name = `${tile.kind === 'moya' ? `おおモヤの マス ${tile.index}` : `ぼうけんマス ${tile.index}`}・てきの つよさ ${tileTier(tile.index).level}`;
   return tile.state === 'done' ? `${name}（クリア）` : tile.state === 'now' ? `${name}（つぎは ここ）` : `${name}（まだ 先）`;
+}
+
+/** てきの つよさ（1〜6）: 小さな モヤの つぶが ならぶ。おくの マスほど 多い。 */
+function TierPips({ level, size = 9 }: { level: number; size?: number }) {
+  return (
+    <span className={`quest-tier quest-tier-${level >= 5 ? 'high' : level >= 3 ? 'mid' : 'low'}`} aria-hidden="true">
+      {Array.from({ length: QUEST_STEPS }, (_, i) => (
+        <i key={i} className={i < level ? 'on' : undefined} style={{ width: size, height: size }} />
+      ))}
+    </span>
+  );
 }
 
 /**
  * ぼうけんマップ: いまの しまを すごろくの ように すすむ。
  * とびいし → ぼうけんマス 6こ（3つめ と 6つめ は おおモヤ）→ おくの ぬし。
  * コマ（あいぼう）は おぼえ度で すすみ、ひかっている マスを タップすると すぐ バトル（いつもの 12問）。
+ * おくの マスほど てきが つよい（モヤと モヤモヤだま）。ぬしバトルは おくの ぬしの マスから だけ。
  */
 export function QuestScreen() {
   const save = useGame((s) => s.save);
@@ -134,7 +146,8 @@ export function QuestScreen() {
       return startBattle('boss');
     }
     if (tile.state === 'ahead') return setNote('ひかっている マスから じゅんばんに いこう！');
-    startBattle('adventure');
+    // マスで かわるのは てきの つよさ だけ（出題・12問は 同じ）
+    startBattle('adventure', { kind: 'quest', tile: tile.index });
   };
 
   const box = (b: { x: number; y: number; w: number; h: number }): CSSProperties => ({ left: b.x, top: b.y, width: b.w, height: b.h });
@@ -231,6 +244,7 @@ export function QuestScreen() {
                 ) : (
                   tile.index
                 )}
+                {!boss && tile.kind !== 'stones' && <TierPips level={tileTier(tile.index).level} size={stage.portrait ? 6 : 7} />}
               </span>
             </button>
           );
@@ -282,14 +296,14 @@ export function QuestScreen() {
       ) : (
         <p className="quest-hint" style={box(layout.hint)}>
           {progress.bossDefeated ? (
-            <b>すきな マスで また あそべるよ</b>
+            <b>すきな マスで また あそべるよ（おくほど つよい）</b>
           ) : bossTile.state === 'now' ? (
             <b>ぬしを タップで ちょうせん！</b>
           ) : (
             <>
               <span className="quest-hint-text">
                 <b>ひかる マスを タップ！</b>
-                <span>{dailyOpen ? '12もん クリアで きょうの ガチャ！' : 'やせいの かけモンと 12もん'}</span>
+                <span>{dailyOpen ? '12もん クリアで きょうの ガチャ！' : tileTier(at).big ? 'おおモヤの マスは てきが つよいぞ！' : 'おくの マスほど てきが つよいよ'}</span>
               </span>
               {dailyOpen && <DailyCapsule fog size={stage.portrait ? 44 : 42} />}
             </>

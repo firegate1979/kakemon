@@ -6,12 +6,13 @@ import type { PartnerKey } from '../data/monsters';
 import { isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
+import { freshDungeon, type DungeonState } from '../engine/dungeon';
 import { canBeBase, EVO_NEED, type EvoPoints, type FusionRecord } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
 import { QUEST_STEPS } from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
-import type { Difficulty } from '../engine/session';
+import { SESSION_LENGTH, type Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
 
 /** 保護者用のプレイ記録（1セッション1行）。 */
@@ -46,7 +47,7 @@ export interface StageProgress {
 export const SAVE_VERSION = 3;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
-export interface SaveData extends DailyState {
+export interface SaveData extends DailyState, DungeonState {
   saveVersion: number;
   partner: PartnerKey | null;
   partnerStage: 1 | 2;
@@ -80,6 +81,7 @@ export interface SaveData extends DailyState {
   /** がったい: さいごの 1回（保護者メニューの「さいごの がったいを もどす」用） */
   lastFusion: FusionRecord | null;
   // きょうの ガチャ（DailyState）: dailyDay・dailyTickets・stamps・shinyBoost。
+  // きょうの ダンジョン（DungeonState）: dungeonDay・dungeonBest。むかしのセーブには ない → まだ クリアしていない。
   // 日付は「YYYY-MM-DD」だけ（時刻や 場所は 入れない）。
 }
 
@@ -133,6 +135,7 @@ export function freshSave(): SaveData {
     evoPoints: {},
     lastFusion: null,
     ...freshDaily(),
+    ...freshDungeon(),
   };
 }
 
@@ -237,6 +240,7 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     pointsAfter: Math.min(EVO_NEED - 1, count(v.pointsAfter)),
     evolutions: count(v.evolutions),
     targetWasNew: v.targetWasNew === true,
+    ...(v.shinyGained === true ? { shinyGained: true } : {}),
   };
 }
 
@@ -251,6 +255,7 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
  * - パーティの中の、もっていない子・知らない id は 外す（ぬしは たおした あとだけ なかまに できる）。
  * - てきの つよさが まだない むかしのセーブ: ふつう。
  * - きょうの ガチャが まだない むかしのセーブ: チケット0・スタンプ0 から はじまる。
+ * - きょうの ダンジョンが まだない むかしのセーブ: まだ クリアしていない（きょうから あそべる）。
  */
 export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const base = freshSave();
@@ -330,5 +335,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     dailyTickets: Math.min(MAX_DAILY_TICKETS, count(rest.dailyTickets)),
     stamps: count(rest.stamps),
     shinyBoost: rest.shinyBoost === true,
+    dungeonDay: typeof rest.dungeonDay === 'string' && DAY_KEY.test(rest.dungeonDay) ? rest.dungeonDay : '',
+    dungeonBest: Math.min(SESSION_LENGTH, count(rest.dungeonBest)),
   };
 }

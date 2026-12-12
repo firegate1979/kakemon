@@ -2,7 +2,7 @@
   "name": "kakemon",
   "private": true,
   "version": "0.0.1",
-  "description": "かけモン Phase 0.5 — 5のだんの かけざん モンスター ぼうけん＋なかまバトル（完全無音）",
+  "description": "かけモン — かけざん モンスター ぼうけん＋なかまバトル・きょうの ダンジョン・★4 でんせつ（完全無音）",
   "type": "module",
   "scripts": {
     "dev": "vite",

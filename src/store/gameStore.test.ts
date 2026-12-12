@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
 import { stageOf } from '../data/stages';
+import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
 import { MULTIPLIERS } from '../engine/types';
-import { gachaPool, useGame } from './gameStore';
+import { DEFAULT_VENUE, gachaPool, useGame } from './gameStore';
 import { freshSave, openDans, stageProgress, type SaveData } from './saveData';
 
 /** 5のしまで あそんでいる セーブ（とびいしは おえている）。 */
@@ -583,5 +584,152 @@ describe('ぼうけんマップ（すごろく）の コマ（ストア）', () 
     useGame.getState().unlockIsland(5);
     useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
     expect(stageProgress(save(), 5)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+  });
+});
+
+describe('きょうの ダンジョン（ストア）', () => {
+  const at = (y: number, m: number, d: number, h = 12, min = 0) => vi.setSystemTime(new Date(y, m - 1, d, h, min, 0));
+  const save = () => useGame.getState().save;
+  const summary = () => useGame.getState().summary!;
+  const q = (a: number, b: number) => ({ a, b, answer: a * b, choices: [a * b] });
+  const enter = (theme: DungeonTheme, day: string, practice = false) => useGame.getState().startBattle('adventure', { kind: 'dungeon', theme, day, practice });
+  const clear = (medals = 14, over: Partial<BattleState> = {}) => useGame.getState().completeBattle(clearedBattle(medals, 'adventure', over), 60);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    at(2026, 12, 13);
+    useGame.setState({
+      save: { ...fresh5(), partner: 'fire', introDone: true },
+      screen: 'home',
+      battleMode: 'adventure',
+      battleVenue: DEFAULT_VENUE,
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ダンジョンに 入ると バトルの ばしょが ダンジョンに なる。ふつうの マスに 入ると もどる', () => {
+    enter('treasure', '2026-12-13');
+    expect(useGame.getState()).toMatchObject({ screen: 'battle', battleMode: 'adventure', battleKey: 1, battleVenue: { kind: 'dungeon', theme: 'treasure', day: '2026-12-13', practice: false } });
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 4 });
+    expect(useGame.getState().battleVenue).toEqual({ kind: 'quest', tile: 4 });
+    useGame.getState().startBattle('adventure');
+    expect(useGame.getState().battleVenue).toEqual(DEFAULT_VENUE);
+  });
+
+  it('ぬしバトルは ダンジョンに ならない（ぬしは いつも マップの おく）', () => {
+    useGame.setState({ save: bossOpen(save()) });
+    useGame.getState().startBattle('boss', { kind: 'dungeon', theme: 'treasure', day: '2026-12-13', practice: false });
+    expect(useGame.getState().battleVenue).toEqual(DEFAULT_VENUE);
+    useGame.getState().completeBattle(clearedBattle(12, 'boss'), 60);
+    expect(summary().dungeon).toBeNull();
+    expect(save().dungeonDay).toBe('');
+  });
+
+  it('おたからデー: さいしょの クリアで メダル2ばい ＋ たからばこ。チケットと スタンプも もらえる', () => {
+    expect(dungeonThemeOf('2026-12-13')).toBe('treasure');
+    enter('treasure', '2026-12-13');
+    clear(14, { cleared: 5 });
+    expect(summary().dungeon).toEqual({ theme: 'treasure', first: true, practice: false, floors: 5, newBest: true, themeBonus: 14, chest: DUNGEON_CHEST });
+    expect(summary().medals).toBe(14 + 14 + DUNGEON_CHEST);
+    expect(save()).toMatchObject({ medals: 28 + DUNGEON_CHEST, totalMedals: 28 + DUNGEON_CHEST, dungeonDay: '2026-12-13', dungeonBest: 5, sessionCount: 1 });
+    // きょうの ガチャの チケット ＋ スタンプ（その日の さいしょの クリア）
+    expect(save()).toMatchObject({ dailyDay: '2026-12-13', dailyTickets: 1, stamps: 1 });
+    expect(summary().daily).toMatchObject({ granted: true, ticketAdded: true, stampNo: 1 });
+    expect(save().log.at(-1)).toMatchObject({ mode: 'adventure', medals: 28 + DUNGEON_CHEST, total: 12 });
+    expect(useGame.getState().screen).toBe('result');
+  });
+
+  it('ほかの テーマは メダルは そのまま ＋ たからばこ（おさらいデーは 大きい たからばこ）', () => {
+    enter('friends', '2026-12-14');
+    clear(10);
+    expect(summary().dungeon).toMatchObject({ theme: 'friends', first: true, themeBonus: 0, chest: DUNGEON_CHEST });
+    expect(save().medals).toBe(10 + DUNGEON_CHEST);
+    at(2026, 12, 15);
+    enter('review', '2026-12-15');
+    clear(10);
+    expect(summary().dungeon).toMatchObject({ theme: 'review', first: true, themeBonus: 0, chest: DUNGEON_CHEST_BIG });
+    at(2026, 12, 16);
+    enter('special', '2026-12-16');
+    clear(10);
+    expect(summary().dungeon).toMatchObject({ theme: 'special', first: true, themeBonus: 0, chest: DUNGEON_CHEST });
+    expect(save().medals).toBe(30 + 2 * DUNGEON_CHEST + DUNGEON_CHEST_BIG);
+  });
+
+  it('1日1回: 同じ日の 2回目・れんしゅうは ごほうびなし（バトルの メダルだけ）', () => {
+    enter('treasure', '2026-12-13');
+    clear(14, { cleared: 3 });
+    const after1 = save().medals;
+    // れんしゅう
+    enter('treasure', '2026-12-13', true);
+    clear(10, { cleared: 6 });
+    expect(summary().dungeon).toEqual({ theme: 'treasure', first: false, practice: true, floors: 6, newBest: true, themeBonus: 0, chest: 0 });
+    expect(summary().medals).toBe(10);
+    expect(save().medals).toBe(after1 + 10);
+    // れんしゅうの しるしが なくても、同じ日は 1回だけ
+    enter('treasure', '2026-12-13');
+    clear(10, { cleared: 2 });
+    expect(summary().dungeon).toMatchObject({ first: false, practice: true, newBest: false, themeBonus: 0, chest: 0 });
+    expect(save()).toMatchObject({ medals: after1 + 20, dungeonDay: '2026-12-13', dungeonBest: 6, dailyTickets: 1, stamps: 1 });
+  });
+
+  it('つぎの日は また さいしょの 1回。いちばん ふかい きろくは へらない', () => {
+    enter('treasure', '2026-12-13');
+    clear(14, { cleared: 6 });
+    at(2026, 12, 14);
+    enter('friends', '2026-12-14');
+    clear(14, { cleared: 4 });
+    expect(summary().dungeon).toMatchObject({ theme: 'friends', first: true, newBest: false, chest: DUNGEON_CHEST });
+    expect(save()).toMatchObject({ dungeonDay: '2026-12-14', dungeonBest: 6, dailyTickets: 2, stamps: 2 });
+  });
+
+  it('0時を またいでも 入った日の ダンジョンとして 数える（つぎの日の ぶんは のこる）', () => {
+    at(2026, 12, 13, 23, 58);
+    enter('treasure', '2026-12-13');
+    at(2026, 12, 14, 0, 2);
+    clear(14);
+    expect(summary().dungeon).toMatchObject({ theme: 'treasure', first: true });
+    expect(save().dungeonDay).toBe('2026-12-13');
+    // 14日の ダンジョンは まだ あそべる
+    enter('friends', '2026-12-14');
+    clear(14);
+    expect(summary().dungeon).toMatchObject({ theme: 'friends', first: true });
+    expect(save().dungeonDay).toBe('2026-12-14');
+  });
+
+  it('ふつうの マスの ぼうけんは ダンジョンに 数えない', () => {
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 6 });
+    clear(14);
+    expect(summary().dungeon).toBeNull();
+    expect(save()).toMatchObject({ medals: 14, dungeonDay: '', dungeonBest: 0 });
+  });
+
+  it('学習の 芯は かわらない: おぼえ度は 答えの きろくだけで きまる（ダンジョンでも マスでも 同じ）', () => {
+    const questions = MULTIPLIERS.map((b) => q(5, b));
+    const results = MULTIPLIERS.map((b) => ({ b, firstTryCorrect: b !== 7, usedHint: false }));
+    enter('treasure', '2026-12-13');
+    clear(11, { questions, results });
+    const inDungeon = save().masteryByDan[5];
+    useGame.setState({ save: { ...fresh5(), partner: 'fire', introDone: true }, summary: null });
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 1 });
+    clear(11, { questions, results });
+    expect(save().masteryByDan[5]).toEqual(inDungeon);
+  });
+
+  it('おさらいデーの ミックス出題: ほかの だんの 答えは その だんの おぼえ度へ', () => {
+    useGame.getState().unlockIsland(1);
+    const questions = [...MULTIPLIERS.slice(0, 6).map((b) => q(5, b)), ...MULTIPLIERS.slice(0, 6).map((b) => q(1, b))];
+    const results = questions.map((x) => ({ b: x.b, firstTryCorrect: true, usedHint: false }));
+    const before1 = JSON.stringify(save().masteryByDan[1] ?? null);
+    enter('review', '2026-12-15');
+    clear(12, { questions, results });
+    expect(JSON.stringify(save().masteryByDan[1] ?? null)).not.toBe(before1);
+    expect(summary().dungeon).toMatchObject({ theme: 'review', first: true });
+    expect(summary().total).toBe(12);
   });
 });

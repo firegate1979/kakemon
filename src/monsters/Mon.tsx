@@ -22,6 +22,7 @@ import {
   Tentogo,
 } from './art';
 import { BuiltBoss, BuiltMon } from './builder';
+import { Daijuoh, Gurenoh, Sunraio, Tsukikagerou, Uzumaking } from './legends';
 import { BOSS_SPECS, MON_SPECS, viewOf } from './specs';
 
 interface MonProps {
@@ -36,7 +37,7 @@ interface MonProps {
   bob?: boolean;
   /** ぬしの ほうせき（光っている数 or 1こずつ） */
   gems?: number | boolean[];
-  /** ★3 スーパーレアの にじのオーラ（足もとの光の輪）を出す */
+  /** ★3 スーパーレアの にじのオーラ（足もとの光の輪）／★4 でんせつの おうごんの オーラを 出す */
   aura?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -62,6 +63,12 @@ const ART: Record<string, (gems?: number | boolean[]) => ReactNode> = {
   nijipega: () => <Nijipega />,
   mikazukin: () => <Mikazukin />,
   gotchi: (gems) => <Gotchi gems={gems} />,
+  // ★4 でんせつ
+  gurenoh: () => <Gurenoh />,
+  uzumaking: () => <Uzumaking />,
+  daijuoh: () => <Daijuoh />,
+  sunraio: () => <Sunraio />,
+  tsukikagerou: () => <Tsukikagerou />,
 };
 
 /** 絵を かく: 手がき（art.tsx）→ モンビルダー → ぬしビルダー の じゅんに さがす。 */
@@ -80,20 +87,31 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
   const pal = shiny ? def.shiny : def.palette;
   const view = viewOf(id);
   const vars = { '--a': pal.a, '--b': pal.b, '--c': pal.c, '--d': pal.d, '--o': pal.o } as CSSProperties;
-  const showAura = aura && !silhouette && def.rarity === 3;
+  const showAura = aura && !silhouette && (def.rarity ?? 0) >= 3;
+  const legend = showAura && def.rarity === 4;
   const cls = [
     'mon',
     bob ? 'mon-bob' : '',
     silhouette ? 'mon-silhouette' : '',
     shiny && !silhouette ? 'mon-shiny' : '',
     showAura ? 'mon-aura' : '',
+    legend ? 'mon-aura-legend' : '',
     className ?? '',
   ]
     .filter(Boolean)
     .join(' ');
   return (
     <div className={cls} style={{ width: size, height: size, ...style }}>
+      {legend && <span className="mon-aura-rays" aria-hidden="true" />}
       {showAura && <span className="mon-aura-ring" aria-hidden="true" />}
+      {legend && (
+        <span className="mon-aura-sparks" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
       <svg
         viewBox={`0 0 ${view} ${view}`}
         width={size}

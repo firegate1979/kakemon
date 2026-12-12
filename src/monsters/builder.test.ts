@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BOSS_IDS, evolvesTo, ISLAND_MONS, MONS, rarityOf, ROLE_KINDS, rolesOf, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { BOSS_IDS, evolvesTo, ISLAND_MONS, LEGEND_IDS, legendOfType, MONS, rarityOf, ROLE_KINDS, rolesOf, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { Mon } from './Mon';
 import { bellyLayout, BODIES, BODY_KINDS, crestLayout, maneLayout, orbitLayout, silhouetteKey, slotClashes, slotsOf, specProblems, tailLayout, VIEW_MAX, VIEW_MIN } from './parts';
@@ -12,13 +12,18 @@ const BUILT_DANS = [1, 2, 10, 3];
 const render = (id: string, shiny = false) => renderToStaticMarkup(createElement(Mon, { id, size: 120, shiny, gems: 9 }));
 
 describe('モンビルダー: 全員に 絵が ある（2A）', () => {
-  it('ずかんの 46ぴき ぜんいんに 絵が ある（手がき か ビルダー）', () => {
+  it('ずかんの 51ぴき ぜんいんに 絵が ある（手がき か ビルダー）', () => {
     const all = Object.keys(MONS);
     for (const id of all) expect(hasArt(id), id).toBe(true);
     // 設計図は かならず 図鑑の だれかの もの（あまりが ない）
     for (const id of [...Object.keys(MON_SPECS), ...Object.keys(BOSS_SPECS), ...HAND_DRAWN_IDS]) expect(MONS[id], id).toBeDefined();
-    expect(WILD_IDS.length + BOSS_IDS.length + 1).toBe(ZUKAN_TOTAL);
-    expect(ZUKAN_TOTAL).toBe(46);
+    expect(WILD_IDS.length + BOSS_IDS.length + LEGEND_IDS.length + 1).toBe(ZUKAN_TOTAL);
+    expect(ZUKAN_TOTAL).toBe(51);
+    // ★4 でんせつは 5ひきとも 専用の 手がき（240×240・ぬしと 同じ 大きさ）
+    for (const id of LEGEND_IDS) {
+      expect(HAND_DRAWN_IDS, id).toContain(id);
+      expect(viewOf(id), id).toBe(240);
+    }
     // あたらしい 32ぴきは ぜんぶ ビルダー
     expect(Object.keys(MON_SPECS)).toHaveLength(28);
     expect(Object.keys(BOSS_SPECS)).toHaveLength(4);
@@ -183,13 +188,15 @@ describe('あたらしい 4しまの かけモン（2C）', () => {
     }
   });
 
-  it('がったい しんか: ★1 → ★2 → ★3 と 同じ しまの 中で つながる（★3 は さいきょう）', () => {
+  it('がったい しんか: ★1 → ★2 → ★3 と 同じ しまの 中で つながる（★3 は 同じ ぞくせいの ★4 でんせつへ）', () => {
     for (const dan of BUILT_DANS) {
       const wild = ISLAND_MONS[dan].wildIds;
       for (const id of wild) {
         const to = evolvesTo(id);
         if (rarityOf(id) === 3) {
-          expect(to, id).toBeNull();
+          expect(to, id).toBe(legendOfType(MONS[id].type));
+          expect(rarityOf(to!), id).toBe(4);
+          expect(homeDanOf(to!), id).toBeNull();
           continue;
         }
         expect(to, id).not.toBeNull();

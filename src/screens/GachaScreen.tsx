@@ -39,7 +39,7 @@ const CAPSULE_FILL: Record<GachaLight, string> = {
   rainbow: 'url(#capsule-rainbow)',
 };
 /** あける時の擬音（レア度が高いほど 大きい）。 */
-const OPEN_WORD: Record<Rarity, string> = { 1: 'ポンッ！', 2: 'パカーン！', 3: 'ドッカーン！' };
+const OPEN_WORD: Record<Rarity, string> = { 1: 'ポンッ！', 2: 'パカーン！', 3: 'ドッカーン！', 4: 'ドッカーン！' };
 
 /** ゆれ1回ぶんの長さと、ゆれと ゆれの間。 */
 const SHAKE_AT = 1.2;

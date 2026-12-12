@@ -1,0 +1,698 @@
+/* かけモン — きょうの ダンジョン・マスの つよさ・★4 でんせつ。
+   よこむき（1024×768）が きほん。たてむきの 上書きは 各ブロックの 下の .is-portrait。
+   音は 一切 使わない。 */
+
+/* ───────── ホーム: きょうの ダンジョン ───────── */
+
+.home-menu .btn-dungeon {
+  position: relative;
+  height: 104px;
+  flex-direction: row;
+  gap: 14px;
+  justify-content: flex-start;
+  padding: 6px 96px 6px 22px;
+  background: linear-gradient(#dcd6ff, #a394f5);
+  text-align: left;
+}
+
+.home-menu .btn-dungeon.btn-locked {
+  padding-right: 18px;
+  background: linear-gradient(#e7e3f0, #cdc7dc);
+}
+
+.home-menu .btn-dungeon-treasure {
+  background: linear-gradient(#fff1b8, #ffc94a);
+}
+
+.home-menu .btn-dungeon-friends {
+  background: linear-gradient(#ffe1ee, #ff9fc4);
+}
+
+.home-menu .btn-dungeon-review {
+  background: linear-gradient(#d9f3ff, #7fcdf7);
+}
+
+.home-menu .btn-dungeon-special {
+  background: linear-gradient(#e6dcff, #b79cff);
+}
+
+.home-menu .btn-dungeon-cleared {
+  background: linear-gradient(#e9f9dc, #aee293);
+}
+
+.btn-dungeon .btn-art {
+  flex: none;
+  line-height: 0;
+  filter: drop-shadow(0 3px 0 rgba(36, 20, 69, 0.22));
+}
+
+.btn-dungeon.btn-locked .btn-art {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.btn-dungeon-text {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.btn-dungeon .btn-main {
+  font-size: 33px;
+  letter-spacing: 0.02em;
+}
+
+.btn-dungeon .btn-sub {
+  font-size: 17.5px;
+  opacity: 1;
+}
+
+.dungeon-theme-name {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffe066;
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+.dungeon-done {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #2f8f46;
+  color: #fff;
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+.dungeon-emblem {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 72px;
+  height: 72px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.3);
+  pointer-events: none;
+}
+
+.dungeon-emblem-done {
+  background: #f3fbe9;
+}
+
+.dungeon-emblem-done > svg:first-child {
+  opacity: 0.55;
+}
+
+.dungeon-check {
+  position: absolute;
+  right: -8px;
+  bottom: -6px;
+}
+
+.is-portrait .home-menu .btn-dungeon {
+  height: 92px;
+  gap: 10px;
+  padding: 6px 78px 6px 14px;
+}
+
+.is-portrait .home-menu .btn-dungeon.btn-locked {
+  padding-right: 12px;
+}
+
+.is-portrait .btn-dungeon .btn-main {
+  font-size: 28px;
+}
+
+.is-portrait .btn-dungeon .btn-sub {
+  font-size: 14.5px;
+}
+
+.is-portrait .dungeon-emblem {
+  right: 12px;
+  width: 60px;
+  height: 60px;
+  border-width: 3.5px;
+}
+
+/* ───────── きょうの ダンジョンの 入り口（ダイアログ） ───────── */
+
+.dungeon-dialog {
+  position: relative;
+  width: 690px;
+  word-break: keep-all;
+  padding: 26px 40px 34px;
+  background: linear-gradient(#fffdf5, #f1ecff);
+}
+
+.dungeon-dialog-kicker {
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 24px;
+  color: #5b4a9c;
+}
+
+.dungeon-dialog-title {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 46px;
+}
+
+.dungeon-dialog-desc {
+  margin: 0 0 14px;
+  font-size: 23px;
+  line-height: 1.4;
+}
+
+.dungeon-dialog-desc b {
+  color: #c2410c;
+}
+
+.dungeon-dialog-done {
+  margin: 0 auto 10px;
+  width: fit-content;
+  padding: 2px 26px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #58c66a;
+  color: #fff;
+  font-size: 30px;
+  text-shadow: 0 2px 0 rgba(36, 20, 69, 0.45);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.dungeon-rewards {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.dungeon-rewards li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 6px 10px;
+  border: 3.5px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
+  font-size: 16px;
+  line-height: 1.2;
+  text-align: left;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.3);
+}
+
+.dungeon-rewards li > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.dungeon-rewards b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 23px;
+  color: #c2410c;
+  white-space: nowrap;
+}
+
+.dungeon-dialog-note {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: #5b5078;
+}
+
+.dungeon-dialog-best {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.dungeon-dialog-best b {
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffe066;
+}
+
+.dungeon-dialog .dialog-buttons {
+  margin-top: 14px;
+  flex-direction: row;
+  justify-content: center;
+  gap: 16px;
+}
+
+.dungeon-dialog .dialog-buttons .btn-big {
+  padding: 12px 28px;
+  font-size: 30px;
+  white-space: nowrap;
+}
+
+.is-portrait .dungeon-dialog {
+  min-width: 0;
+  width: 500px;
+  padding: 22px 18px 28px;
+}
+
+.is-portrait .dungeon-dialog-kicker {
+  font-size: 21px;
+}
+
+.is-portrait .dungeon-dialog-title {
+  font-size: 38px;
+}
+
+.is-portrait .dungeon-dialog-desc {
+  font-size: 20px;
+  word-break: keep-all;
+}
+
+.is-portrait .dungeon-rewards {
+  gap: 8px;
+}
+
+.is-portrait .dungeon-rewards li {
+  padding: 5px 10px 5px 7px;
+  font-size: 14px;
+}
+
+.is-portrait .dungeon-rewards b {
+  font-size: 19px;
+}
+
+.is-portrait .dungeon-dialog-note,
+.is-portrait .dungeon-dialog-best {
+  font-size: 16px;
+  word-break: keep-all;
+}
+
+.is-portrait .dungeon-dialog .dialog-buttons {
+  flex-direction: column;
+  gap: 14px;
+}
+
+.is-portrait .dungeon-dialog .dialog-buttons .btn-big {
+  font-size: 28px;
+}
+
+/* ───────── けっか: ダンジョンの ごほうび ───────── */
+
+.result-notice-dungeon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  animation-delay: 0.9s;
+}
+
+.result-notice-dungeon b {
+  color: #ffe066;
+}
+
+.result-notice-dungeon svg {
+  flex: none;
+}
+
+/* よるの けしき（ダンジョン）では ほうせきの 字を しろく */
+.result-night .result-gems .home-gem-text {
+  color: #fff;
+  opacity: 0.85;
+}
+
+/* ───────── ぼうけんマップ: マスの つよさ（おくほど つよい） ───────── */
+
+.quest-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.quest-tier i {
+  display: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: #8f7bea;
+  box-sizing: border-box;
+}
+
+.quest-tier i.on {
+  display: block;
+}
+
+.quest-tier-mid i {
+  background: #ff9f43;
+}
+
+.quest-tier-high i {
+  background: #ff5d6c;
+}
+
+.quest-tile-ahead .quest-tier i {
+  opacity: 0.75;
+}
+
+/* ───────── バトル: ばしょの ふだ（ちか ○かい・おおモヤ） ───────── */
+
+.fighter-name:has(.venue-tag) {
+  position: relative;
+}
+
+.venue-tag {
+  position: absolute;
+  right: 14px;
+  bottom: 100%;
+  margin-bottom: -4px;
+  padding: 1px 12px 2px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #ff9f43;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-shadow: 0 1.5px 0 rgba(36, 20, 69, 0.55);
+  pointer-events: none;
+}
+
+.venue-tag-dungeon {
+  background: #6f5fd6;
+}
+
+/* たてむき: 名前の ふだの 左に おく（上は メダルの ふだと かさなる） */
+.is-portrait .venue-tag {
+  right: 100%;
+  bottom: auto;
+  top: 50%;
+  translate: 0 -50%;
+  margin: 0 6px 0 0;
+  padding: 0 9px 1px;
+  border-width: 2.5px;
+  font-size: 14px;
+}
+
+/* ───────── ★4 でんせつ: ほし ───────── */
+
+.rarity-4 .rarity-star-on path {
+  fill: #ffd23f;
+  stroke: #7a3d00;
+}
+
+.rarity-4 .rarity-star-on:nth-child(even) path {
+  fill: #ff9f1a;
+}
+
+.rarity-4 {
+  filter: drop-shadow(0 0 3px rgba(255, 214, 80, 0.95));
+}
+
+.rarity-4 .rarity-star-on {
+  animation: star-twinkle 1.5s ease-in-out infinite;
+}
+
+.rarity-4 .rarity-star-on:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.rarity-4 .rarity-star-on:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.rarity-4 .rarity-star-on:nth-child(4) {
+  animation-delay: 0.6s;
+}
+
+.rarity-4 .rarity-label {
+  color: #b45309;
+  font-weight: 900;
+}
+
+/* ───────── ★4 でんせつ: おうごんの オーラ ───────── */
+
+.mon-aura-legend .mon-aura-ring {
+  left: -3%;
+  right: -3%;
+  height: 30%;
+  background: conic-gradient(#ffe066, #fffbe0, #ffb347, #ffe066, #ffffff, #ffd23f, #ff9f1a, #ffe066);
+  opacity: 1;
+}
+
+.mon-aura-legend .mon-aura-ring::before {
+  background: linear-gradient(to top, rgba(255, 244, 170, 0.75), rgba(255, 214, 80, 0.32) 50%, rgba(255, 255, 255, 0));
+}
+
+.mon-aura-rays {
+  position: absolute;
+  inset: -24%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 232, 130, 0.8) 0deg 8deg, rgba(255, 232, 130, 0) 8deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, #000 16%, rgba(0, 0, 0, 0.5) 40%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 16%, rgba(0, 0, 0, 0.5) 40%, transparent 68%);
+  z-index: -2;
+  pointer-events: none;
+  animation: legend-rays 16s linear infinite;
+}
+
+@keyframes legend-rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mon-aura-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mon-aura-sparks i {
+  position: absolute;
+  width: 11%;
+  height: 11%;
+  background: #fff7ae;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 3px #ffd23f);
+  animation: legend-spark 1.8s ease-in-out infinite;
+}
+
+.mon-aura-sparks i:nth-child(1) {
+  left: -4%;
+  top: 12%;
+}
+
+.mon-aura-sparks i:nth-child(2) {
+  right: -5%;
+  top: 30%;
+  width: 8%;
+  height: 8%;
+  animation-delay: 0.45s;
+}
+
+.mon-aura-sparks i:nth-child(3) {
+  left: 4%;
+  top: 62%;
+  width: 8%;
+  height: 8%;
+  animation-delay: 0.9s;
+}
+
+.mon-aura-sparks i:nth-child(4) {
+  right: 2%;
+  top: 2%;
+  animation-delay: 1.35s;
+}
+
+@keyframes legend-spark {
+  0%,
+  100% {
+    transform: scale(0.2) rotate(0deg);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1) rotate(45deg);
+    opacity: 1;
+  }
+}
+
+/* サンライオの たてがみ: ゆっくり まわる たいよう */
+.mon-sunspin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: legend-rays 30s linear infinite;
+}
+
+.mon-silhouette .mon-sunspin,
+.reduced-fx .mon-sunspin,
+.reduced-fx .mon-aura-rays,
+.reduced-fx .mon-aura-sparks i,
+.reduced-fx .rarity-4 .rarity-star-on,
+.reduced-fx .fusion-anim-rays {
+  animation: none;
+}
+
+.reduced-fx .mon-aura-sparks i {
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mon-sunspin,
+  .mon-aura-rays,
+  .mon-aura-sparks i,
+  .fusion-anim-rays {
+    animation: none;
+  }
+}
+
+/* ───────── ★4 でんせつ: カード・タブ・ずかん ───────── */
+
+.party-card-r4,
+.drop-card-open.drop-card-r4 {
+  background: linear-gradient(135deg, #fff3b0, #ffd23f 42%, #fffbe0 58%, #ffb347);
+}
+
+.party-card-r4 .rarity {
+  align-self: flex-start;
+  margin-left: 2px;
+}
+
+.power-badge-legend {
+  background: linear-gradient(#fff3a3, #ffc93c);
+  color: #7a3d00;
+}
+
+.island-tab-legend {
+  background: linear-gradient(#fff7d6, #ffe08a);
+  color: #7a3d00;
+}
+
+.island-tab-legend.island-tab-on {
+  background: linear-gradient(#ffe066, #ffb347);
+}
+
+.zukan-cell-r4:not(.zukan-cell-unknown) {
+  background: linear-gradient(135deg, #fff3b0, #ffd23f 42%, #fffbe0 58%, #ffb347);
+}
+
+.zukan-cell-r4.zukan-cell-unknown .mon-body {
+  opacity: 0.7;
+}
+
+.zukan-label-r4 {
+  background: linear-gradient(#fff3a3, #ffc93c);
+}
+
+/* でんせつの ページ: 5ひきを 大きく ならべる */
+.zukan-tabbed .zukan-grid-legend .zukan-cell {
+  height: 196px;
+  justify-content: center;
+}
+
+.is-portrait .zukan-tabbed .zukan-grid-legend .zukan-cell {
+  height: calc(var(--z-cell-h) + 58px);
+}
+
+/* ★が 4つ: たてむきでも ばんごうと かさならない ように 名前の 下に おく */
+.is-portrait .zukan-cell-r4 .zukan-cell-stars {
+  position: static;
+}
+
+.zukan-desc {
+  word-break: keep-all;
+}
+
+/* ───────── がったい: ★3 → ★4 でんせつ ───────── */
+
+.fusion-slot-legend {
+  background: linear-gradient(#fff7d6, #ffd76a);
+}
+
+.fusion-slot-legend .fusion-slot-label {
+  background: #b45309;
+  color: #fff7ae;
+}
+
+.fusion-anim-legend .fusion-anim-flash {
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #ffe066 30%, #ffb347 52%, rgba(255, 159, 26, 0) 78%);
+}
+
+.fusion-anim-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 640px;
+  margin: -320px 0 0 -320px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 230, 120, 0.85) 0deg 7deg, rgba(255, 230, 120, 0) 7deg 20deg);
+  -webkit-mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.45) 40%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.45) 40%, transparent 70%);
+  pointer-events: none;
+  animation: legend-rays 12s linear infinite;
+}
+
+.fusion-anim-legend-kicker {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 2px;
+  padding: 0 18px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: linear-gradient(#fff3a3, #ffc93c);
+  color: #7a3d00;
+  font-size: 22px;
+  line-height: 1.5;
+  text-shadow: none;
+}
+
+.is-portrait .fusion-anim-rays {
+  width: 520px;
+  height: 520px;
+  margin: -260px 0 0 -260px;
+}
+
+.is-portrait .fusion-anim-legend-kicker {
+  font-size: 18px;
+}
+
+/* がったいの カード: なかまカードの たかさ（つよさバッジつき）を もらわない。
+   よこむきで 2だん ならんでも ボタンに かさならない */
+.fusion-roster .fusion-card {
+  height: 96px;
+  padding: 2px 0;
+  justify-content: center;
+}
+
+.is-portrait .fusion-roster .fusion-card {
+  height: 92px;
+  padding: 4px 0 0;
+  justify-content: flex-start;
+}
+
+/* なかま: でんせつの タブは 5ひきを 大きく ならべる */
+.party-legend-tab .party-roster {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.party-legend-tab.party-has-tabs .party-card {
+  height: 142px;
+}
+
+.is-portrait .party-legend-tab.party-has-tabs .party-card {
+  height: 116px;
+}

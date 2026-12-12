@@ -1,19 +1,20 @@
+import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
-import { AdventureIcon, BookIcon, FriendsIcon, FusionIcon, GachaIcon, IslandIcon, StonesIcon } from '../components/icons';
-import { Backdrop, Gem, MedalCounter } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, IslandIcon, StonesIcon, ThemeIcon } from '../components/icons';
+import { Backdrop, MedalIcon, Gem, MedalCounter } from '../components/ui';
+import { LEGEND_IDS, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, clearedToday, dailyPhase, MAX_DAILY_TICKETS } from '../engine/daily';
+import { dungeonPhase, dungeonThemeDef, tomorrowTheme } from '../engine/dungeon';
 import { canFuseAny, evolvableBases } from '../engine/fusion';
 import { GACHA_COST, ownedCount } from '../engine/gacha';
-import { masteredCount } from '../engine/mastery';
 import { PARTY_SIZE } from '../engine/party';
 import { MULTIPLIERS } from '../engine/types';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { defeatedBossIds, masteryOf, openDans, stageProgress } from '../store/saveData';
+import { defeatedBossIds, masteryOf, openDans } from '../store/saveData';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -32,13 +33,15 @@ export function HomeScreen() {
   // いまの しま（だん）
   const dan = save.currentDan;
   const island = stageOf(dan);
-  const progress = stageProgress(save, dan);
   const mastery = masteryOf(save, dan);
-  const bossId = island.bossId ?? BOSS_ID;
-  const found = ownedCount(save.collection, WILD_IDS) + 1 + defeatedBossIds(save).length;
+  const found = ownedCount(save.collection, WILD_IDS) + ownedCount(save.collection, LEGEND_IDS) + 1 + defeatedBossIds(save).length;
   // ほかにも ひらいた しまが ある（しまえらびに「！」）
   const islands = openDans(save).length;
-  const lit = masteredCount(mastery);
+  // きょうの ダンジョン: 日がわりの テーマ（端末の ローカル日付）。さいしょの ぼうけんを おえると ひらく
+  const theme = dungeonThemeDef(today);
+  const dPhase = dungeonPhase(save, today, save.sessionCount > 0);
+  const [dungeonOpen, setDungeonOpen] = useState(false);
+  const enterDungeon = () => startBattle('adventure', { kind: 'dungeon', theme: theme.id, day: today, practice: dPhase === 'cleared' });
   // がったい: いますぐ しんか できる / ポイントを ためられる
   const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
   const canFuse = canFuseAny(save.collection);
@@ -101,22 +104,44 @@ export function HomeScreen() {
           )}
         </button>
 
-        {progress.bossUnlocked ? (
-          <button className="btn btn-boss" onClick={() => startBattle('boss')}>
-            <Mon id={bossId} size={76} gems={9} />
-            <span>
-              <span className="btn-main">ぬしバトル</span>
-              <span className="btn-sub">{progress.bossDefeated ? `${MONS[bossId].name}と もういちど` : `${MONS[bossId].name}が まっている！`}</span>
+        {/* きょうの ダンジョン: 日がわりの テーマ。1日 1回 クリアで ごほうび（ぬしバトルは ぼうけんマップの おくへ） */}
+        {dPhase === 'locked' ? (
+          <div className="btn btn-dungeon btn-locked" aria-label="きょうの ダンジョン（ぼうけんを 1かい クリアすると ひらく）">
+            <span className="btn-art">
+              <DungeonIcon size={stage.portrait ? 64 : 76} />
             </span>
-          </button>
-        ) : (
-          <div className="btn btn-boss btn-locked">
-            <Mon id={bossId} size={76} silhouette />
-            <span>
-              <span className="btn-main">ぬしバトル</span>
-              <span className="btn-sub">ほうせきを 9こ ひからせよう（{lit}/9）</span>
+            <span className="btn-dungeon-text">
+              <span className="btn-main">きょうの ダンジョン</span>
+              <span className="btn-sub">ぼうけんを 1かい クリアすると ひらくよ</span>
             </span>
           </div>
+        ) : (
+          <button className={`btn btn-dungeon btn-dungeon-${theme.id}${dPhase === 'cleared' ? ' btn-dungeon-cleared' : ' btn-ready'}`} onClick={() => setDungeonOpen(true)}>
+            <span className="btn-art">
+              <DungeonIcon size={stage.portrait ? 64 : 76} />
+            </span>
+            <span className="btn-dungeon-text">
+              <span className="btn-main">きょうの ダンジョン</span>
+              {dPhase === 'cleared' ? (
+                <span className="btn-sub">
+                  <b className="dungeon-done">きょうは クリア！</b> あしたは {tomorrowTheme(today).name}
+                </span>
+              ) : (
+                <span className="btn-sub">
+                  <b className="dungeon-theme-name">{theme.name}</b> {theme.perk}
+                </span>
+              )}
+            </span>
+            <span className={`dungeon-emblem${dPhase === 'cleared' ? ' dungeon-emblem-done' : ''}`}>
+              <ThemeIcon theme={theme.id} size={stage.portrait ? 48 : 58} />
+              {dPhase === 'cleared' && (
+                <svg className="dungeon-check" viewBox="0 0 24 24" width={stage.portrait ? 30 : 34} height={stage.portrait ? 30 : 34} aria-hidden="true">
+                  <circle cx={12} cy={12} r={10} fill="#58c66a" stroke="#241445" strokeWidth={2.4} />
+                  <path d="M6.5 12.5 L10.5 16.3 L17.5 8.3" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
+          </button>
         )}
 
         <div className="home-row home-row-5">
@@ -160,6 +185,75 @@ export function HomeScreen() {
           </button>
         </div>
       </nav>
+
+      {/* きょうの ダンジョンの 入り口: テーマと ごほうびを 見てから ちょうせん */}
+      {dungeonOpen && dPhase !== 'locked' && (
+        <div className="overlay" onClick={() => setDungeonOpen(false)}>
+          <div className={`dialog dungeon-dialog dungeon-dialog-${theme.id}`} onClick={(e) => e.stopPropagation()}>
+            <p className="dungeon-dialog-kicker">
+              <DungeonIcon size={stage.portrait ? 40 : 46} />
+              きょうの ダンジョン
+            </p>
+            <p className="dialog-title dungeon-dialog-title">
+              <ThemeIcon theme={theme.id} size={stage.portrait ? 54 : 64} />
+              {theme.name}
+            </p>
+            {dPhase === 'cleared' ? (
+              <>
+                <p className="dungeon-dialog-done">きょうは クリア！</p>
+                <p className="dungeon-dialog-desc">
+                  あしたは <b>{tomorrowTheme(today).name}</b>（{tomorrowTheme(today).perk}）
+                  <br />
+                  また あした あたらしい ダンジョンが ひらくよ
+                </p>
+                <p className="dungeon-dialog-note">れんしゅうは いつでも できるよ（たからばこは 1日 1かい）</p>
+              </>
+            ) : (
+              <>
+                <p className="dungeon-dialog-desc">{theme.desc}</p>
+                <ul className="dungeon-rewards" aria-label="クリアの ごほうび">
+                  <li>
+                    <ChestIcon size={stage.portrait ? 38 : 44} />
+                    <span>
+                      たからばこ
+                      <b>
+                        <MedalIcon size={22} />+{theme.chest}
+                      </b>
+                    </span>
+                  </li>
+                  {!cleared && (
+                    <li>
+                      <DailyCapsule size={stage.portrait ? 36 : 42} />
+                      <span>
+                        きょうの ガチャ
+                        <b>{tickets < MAX_DAILY_TICKETS ? 'チケット＋スタンプ' : 'スタンプ'}</b>
+                      </span>
+                    </li>
+                  )}
+                </ul>
+                <p className="dungeon-dialog-note">
+                  12もん。モヤを はらすたびに ちかへ おりるよ
+                  <br />
+                  おくほど てきが つよく なる！
+                </p>
+              </>
+            )}
+            {save.dungeonBest > 0 && (
+              <p className="dungeon-dialog-best">
+                いちばん ふかく おりた きろく <b>ちか {save.dungeonBest}かい</b>
+              </p>
+            )}
+            <div className="dialog-buttons">
+              <button className={`btn btn-primary btn-big${dPhase === 'cleared' ? '' : ' btn-ready'}`} onClick={enterDungeon}>
+                {dPhase === 'cleared' ? 'れんしゅうで もういちど' : 'ちょうせん！'}
+              </button>
+              <button className="btn btn-big" onClick={() => setDungeonOpen(false)}>
+                {dPhase === 'cleared' ? 'とじる' : 'あとで'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="home-gems">
         <span className="home-gems-label">

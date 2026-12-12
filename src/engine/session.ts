@@ -1,6 +1,6 @@
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
-import type { MonType } from '../data/monsters';
+import type { MonType, Rarity } from '../data/monsters';
 import { BASE_UNIT, unitOf } from './scale';
 import { DAN, MULTIPLIERS, type MasteryMap, type Question, type QuestionResult } from './types';
 
@@ -26,6 +26,41 @@ export interface EnemyPlan {
   rarity?: 1 | 2 | 3;
   /** ドロップの 乱数（0以上1未満・はじめに ふっておく）。小さいほど なかまに なりやすい */
   dropRoll?: number;
+  /** はらした時の メダル（マスの つよさで ふえる）。わたさない時は いつもの +1 */
+  defeatBonus?: number;
+  /** つよさの レベル（ぼうけんマップの マス 1〜6・ダンジョンの ちか○かい）。わたさない時は 1 */
+  level?: number;
+  /** おおモヤに つつまれている（ぼうけんマップの 3つめ・6つめの マス） */
+  big?: boolean;
+}
+
+/**
+ * てきの つよさの だんかい（ぼうけんマップの マス・ダンジョンの ふかさ）。
+ * かわるのは モヤ（HP）・モヤモヤだまの つよさ・はらした時の メダル だけ。
+ * 出題・問題数・おぼえ度の 判定には いっさい さわらない。
+ */
+export interface EnemyTier {
+  /** 1〜6（1 = いままでと 同じ つよさ） */
+  level: number;
+  /** モヤ（HP）の ばいりつ */
+  hpMul: number;
+  /** モヤモヤだまの ばいりつ */
+  attackMul: number;
+  /** はらした時の メダル */
+  defeatBonus: number;
+  /** おおモヤ（中ボスの ような マス） */
+  big: boolean;
+}
+
+/** いままでと 同じ つよさ（マス 1）。 */
+export const BASE_TIER: EnemyTier = { level: 1, hpMul: 1, attackMul: 1, defeatBonus: 1, big: false };
+
+const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
+
+/** だんかいを かけた つよさ（5のしまの 数字・5きざみ）。レベル 1 は そのまま。 */
+export function applyTier(e: EnemyPlan, tier: EnemyTier): EnemyPlan {
+  if (tier.hpMul === 1 && tier.attackMul === 1) return { ...e };
+  return { ...e, hp: round5(e.hp * tier.hpMul), attack: round5(e.attack * tier.attackMul) };
 }
 
 /**
@@ -38,6 +73,12 @@ export interface BattlePlan {
   enemies: EnemyPlan[];
   /** てきが こうげきしてくる間かく（ぼうけん 3問ごと / ぬし 2問ごと） */
   attackEvery: number;
+  /** ドロップの 確率の ばいりつ（わたさない時は 1） */
+  dropMul?: number;
+  /** いっぱつ せいかいで たまる ひっさつゲージ（わたさない時は 1） */
+  gaugeGain?: number;
+  /** はじめから たまっている ひっさつゲージ（わたさない時は 0） */
+  gaugeStart?: number;
 }
 
 /** やせいの つよさ: ★1 やせい / ★2 レア / ★3 でんせつ。 */
@@ -62,7 +103,7 @@ export const FIRST_ADVENTURE_HP: readonly number[] = [30, 100, 85];
 /** 「やさしい」: モヤは 7わり（5きざみ）・モヤモヤだまは はんぶん。 */
 export function scaleEnemy(e: EnemyPlan, difficulty: Difficulty): EnemyPlan {
   if (difficulty !== 'easy') return { ...e };
-  return { hp: Math.max(5, Math.round((e.hp * 0.7) / 5) * 5), attack: Math.max(5, Math.round(e.attack / 2 / 5) * 5) };
+  return { ...e, hp: Math.max(5, Math.round((e.hp * 0.7) / 5) * 5), attack: Math.max(5, Math.round(e.attack / 2 / 5) * 5) };
 }
 
 export function isFirstEver(mastery: MasteryMap): boolean {
@@ -137,12 +178,15 @@ export function buildOrder(mastery: MasteryMap, rng: Rng): number[] {
 export interface EnemyInfo {
   id: string;
   type?: MonType;
-  rarity?: 1 | 2 | 3;
+  /** レア度（★4 でんせつは てきに 出ないが、わたされたら ★3 として あつかう） */
+  rarity?: Rarity;
 }
+
+const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : r >= 3 ? 3 : (r as 1 | 2));
 
 export interface PlanOptions {
   /** 出てくる てきの レア度（順番どおり）。たりない分は ★1 */
-  rarities?: readonly (1 | 2 | 3)[];
+  rarities?: readonly Rarity[];
   difficulty?: Difficulty;
   /** しまの だん（わたさない時は 5のだん）。問題の 作りかた・問題数は どの だんでも 同じ */
   dan?: number;
@@ -153,6 +197,22 @@ export interface PlanOptions {
    * わたすと 12問 ＝ この だんの 9問 ＋ まえの しまの おさらい 3問（にがてな おかわりの かわり）。
    */
   review?: ReviewSource;
+  /**
+   * てきの つよさの だんかい（ぼうけん だけ）。1つ わたすと ぜんぶの てきが その つよさ（ぼうけんマップの マス）。
+   * ならびを わたすと 出てくる順に つよく なる（ダンジョン。たりない分は さいごの だんかい）。わたさない時は いままでと 同じ。
+   */
+  tier?: EnemyTier | readonly EnemyTier[];
+  /**
+   * ミックス出題（ダンジョンの おさらいデー）: ひらいた しまの だんと おぼえ度。2つ以上 わたすと 12問を その中から 出す。
+   * てきの つよさは 問題の だんの 平均に 合わせる（mixScaleDan）。
+   */
+  mix?: readonly ReviewSource[];
+  /** ドロップの 確率の ばいりつ（ダンジョンの なかまデー）。わたさない時は 1 */
+  dropMul?: number;
+  /** ひっさつゲージ: いっぱつ せいかいで たまる ★の 数（ダンジョンの ひっさつデーは 2）。わたさない時は 1 */
+  gaugeGain?: number;
+  /** ひっさつゲージ: はじめから たまっている ★の 数（ひっさつデーは まんたん）。わたさない時は 0 */
+  gaugeStart?: number;
 }
 
 /** おさらいの もと（まえの しまの だんと、その おぼえ度）。 */
@@ -187,9 +247,61 @@ export function scaleForDan(e: EnemyPlan, dan: number): EnemyPlan {
 }
 
 /** 出題 1問ぶん（どの だんの 何ばんか）。 */
-interface Slot {
+export interface Slot {
   dan: number;
   b: number;
+}
+
+/** ミックス出題で 1つの だんから かならず 出す 問題数（その だんの にがてな 問題から）。 */
+export const MIX_MIN_PER_DAN = 2;
+
+/**
+ * ミックス出題の 12問（ひらいた しまの だんから まぜて 出す。同じ 問題は 2回 出ない）。
+ * - どの だんからも 2問ずつ（だんが 7つ以上の時は 入るだけ）。のこりは ぜんぶの 中で にがてな 問題から。
+ * - さいしょと さいごは えらんだ 中で とくいな 問題（気持ちよく 始まり、気持ちよく 終わる）。
+ * - だんが 1つだけの時は いつもの 12問（buildOrder）と 同じ。
+ */
+export function buildMixOrder(sources: readonly ReviewSource[], rng: Rng): Slot[] {
+  if (sources.length === 0) throw new Error('buildMixOrder: no sources');
+  if (sources.length === 1) return buildOrder(sources[0].mastery, rng).map((b) => ({ dan: sources[0].dan, b }));
+  const key = (s: Slot) => `${s.dan}x${s.b}`;
+  const fact = (s: Slot) => sources.find((x) => x.dan === s.dan)?.mastery[s.b];
+  // にがて順（おぼえ度が 低い → まちがいが 多い。同点は 乱数）
+  const weakFirst = (list: Slot[]) =>
+    shuffle(rng, list).sort((x, y) => {
+      const lv = (fact(x)?.level ?? 0) - (fact(y)?.level ?? 0);
+      return lv !== 0 ? lv : (fact(y)?.wrong ?? 0) - (fact(x)?.wrong ?? 0);
+    });
+  const picked: Slot[] = [];
+  const has = new Set<string>();
+  const take = (s: Slot) => {
+    if (picked.length >= SESSION_LENGTH || has.has(key(s))) return;
+    has.add(key(s));
+    picked.push(s);
+  };
+  const perDan = Math.min(MIX_MIN_PER_DAN, Math.floor(SESSION_LENGTH / sources.length));
+  for (const src of sources) {
+    weakFirst(MULTIPLIERS.map((b) => ({ dan: src.dan, b })))
+      .slice(0, perDan)
+      .forEach(take);
+  }
+  weakFirst(sources.flatMap((src) => MULTIPLIERS.map((b) => ({ dan: src.dan, b })))).forEach(take);
+  const strong = weakFirst(picked).reverse();
+  const first = strong[0];
+  const last = strong[1];
+  const middle = shuffle(rng, picked.filter((s) => s !== first && s !== last));
+  return [first, ...middle, last];
+}
+
+/** ミックス出題の「つよさの だん」: 出る 問題の だんの 平均（四捨五入・さいてい 1）。てきの モヤと 小さな数字を これに 合わせる。 */
+export function mixScaleDan(slots: readonly Slot[]): number {
+  if (slots.length === 0) return DAN;
+  return Math.max(1, Math.round(slots.reduce((n, s) => n + s.dan, 0) / slots.length));
+}
+
+/** この よていの「つよさの だん」（ミックス出題は 平均の だん・それ以外は しまの だん）。パーティの 数字も これに 合わせる。 */
+export function planScaleDan(questions: readonly Question[], dan: number, mixed: boolean): number {
+  return mixed ? mixScaleDan(questions.map((q) => ({ dan: q.a, b: q.b }))) : dan;
 }
 
 /**
@@ -244,25 +356,47 @@ export function resultsByDan(questions: readonly Question[], results: readonly Q
 export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions = {}): BattlePlan {
   const difficulty = opts.difficulty ?? 'normal';
   const dan = opts.dan ?? DAN;
-  const first = isFirstEver(mastery);
+  // ミックス出題（だんが 2つ以上）: はじめての ぼうけん用の モヤは つかわない
+  const mixed = (opts.mix?.length ?? 0) > 1;
+  const first = !mixed && isFirstEver(mastery);
   // おさらいなし（さいしょの しま）は いままでと まったく 同じ 出題。おさらいの 選択肢は その問題の だんから 作る
-  const slots: Slot[] = opts.review ? buildReviewOrder(mastery, opts.review, dan, rng) : buildOrder(mastery, rng).map((b) => ({ dan, b }));
+  const slots: Slot[] = mixed
+    ? buildMixOrder(opts.mix ?? [], rng)
+    : opts.review
+      ? buildReviewOrder(mastery, opts.review, dan, rng)
+      : buildOrder(mastery, rng).map((b) => ({ dan, b }));
   const questions = slots.map((slot) => makeQuestion(slot.b, ADVENTURE_CHOICES, rng, slot.dan));
+  // てきの モヤは こたえの 数と つりあう だんに 合わせる（ミックス出題は 平均の だん）
+  const scaleDan = mixed ? mixScaleDan(slots) : dan;
+  const tierAt = (i: number): EnemyTier | null => {
+    if (!opts.tier) return null;
+    const t = opts.tier as EnemyTier | readonly EnemyTier[];
+    if (!Array.isArray(t)) return t as EnemyTier;
+    const list = t as readonly EnemyTier[];
+    return list.length === 0 ? null : list[Math.min(i, list.length - 1)];
+  };
   const enemies = questions.map((_, i) => {
     const info = opts.enemyInfo?.[i];
-    const rarity = info?.rarity ?? opts.rarities?.[i] ?? 1;
-    // 「やさしい」は 5のしまの 数字で かけてから、しまの たんいに なおす（どの しまでも きれいな 数字）
-    const e = scaleForDan(scaleEnemy(ENEMY_STATS[rarity], difficulty), dan);
+    const rarity = wildRarity(info?.rarity ?? opts.rarities?.[i]);
+    const tier = tierAt(i);
+    // マスの つよさ → 「やさしい」の じゅんに 5のしまの 数字で かけてから、しまの たんいに なおす（どの しまでも きれいな 数字）
+    const base = tier ? applyTier(ENEMY_STATS[rarity], tier) : ENEMY_STATS[rarity];
+    const e = scaleForDan(scaleEnemy(base, difficulty), scaleDan);
+    const marked: EnemyPlan = tier ? { ...e, defeatBonus: tier.defeatBonus, level: tier.level, ...(tier.big ? { big: true } : {}) } : e;
     // はじめての ぼうけんは、とびかぞえの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
-    return first && i < FIRST_ADVENTURE_HP.length ? { ...e, hp: (FIRST_ADVENTURE_HP[i] / DAN) * dan } : e;
+    return first && i < FIRST_ADVENTURE_HP.length ? { ...marked, hp: (FIRST_ADVENTURE_HP[i] / DAN) * dan } : marked;
   });
   // ドロップの 乱数は 出題の 乱数を ぜんぶ つかった あとに ふる（出題は てきの 正体に よらず 同じ）
   const named = opts.enemyInfo ? enemies.map((e, i) => withInfo(e, opts.enemyInfo?.[i], rng)) : enemies;
-  return { questions, enemies: named, attackEvery: ADVENTURE_ATTACK_EVERY };
+  const plan: BattlePlan = { questions, enemies: named, attackEvery: ADVENTURE_ATTACK_EVERY };
+  if (opts.dropMul !== undefined && opts.dropMul !== 1) plan.dropMul = opts.dropMul;
+  if (opts.gaugeGain !== undefined && opts.gaugeGain !== 1) plan.gaugeGain = opts.gaugeGain;
+  if (opts.gaugeStart !== undefined && opts.gaugeStart > 0) plan.gaugeStart = opts.gaugeStart;
+  return plan;
 }
 
 function withInfo(e: EnemyPlan, info: EnemyInfo | undefined, rng: Rng): EnemyPlan {
-  return info ? { ...e, id: info.id, type: info.type, rarity: info.rarity ?? 1, dropRoll: rng() } : e;
+  return info ? { ...e, id: info.id, type: info.type, rarity: wildRarity(info.rarity), dropRoll: rng() } : e;
 }
 
 /** ぬしバトル: だん×1〜だん×9 を1回ずつ（ばらばら）。ぬし 1体。ドロップは ない（たおすと なかまに なる）。 */

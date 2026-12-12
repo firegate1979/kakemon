@@ -58,7 +58,7 @@ export function Gem({ index, level, size = 44, pulse = false }: { index: number;
 
 const STAR_PATH = 'M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z';
 
-/** レア度の ★（1〜3）。★3 は にじ色に光る。 */
+/** レア度の ★（1〜4）。★3 は にじ色、★4 でんせつは おうごんに 光る。 */
 export function RarityStars({ rarity, size = 22, lit = rarity, label = false }: { rarity: Rarity; size?: number; lit?: number; label?: boolean }) {
   return (
     <span className={`rarity rarity-${rarity}`} aria-label={`★${rarity} ${RARITY_LABEL[rarity]}`}>
@@ -207,7 +207,7 @@ export function PowerBadge({ roles, size = 18 }: { roles: Role[]; size?: number 
   const [main, sub] = roles;
   const text = roleShort(main, unit);
   return (
-    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${roleShort(sub, unit)}` : ''}`}>
+    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}${main.level >= 4 ? ' power-badge-legend' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${roleShort(sub, unit)}` : ''}`}>
       <RoleIcon kind={main.kind} size={size} />
       <b>{text}</b>
       {sub && (

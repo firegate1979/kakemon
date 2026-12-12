@@ -19,11 +19,13 @@ import {
   type HitEvent,
   type MissEvent,
 } from '../engine/battle';
+import { DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
 import { needsAutoHint } from '../engine/mastery';
-import { adventureLineup, CHEERS, PARTY_SIZE, roleOwners, teamStats } from '../engine/party';
+import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
+import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
-import { buildAdventure, buildBoss, isFirstEver, type BattlePlan } from '../engine/session';
+import { buildAdventure, buildBoss, isFirstEver, planScaleDan, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout, orbsWidth } from '../layout/battleLayout';
@@ -31,7 +33,7 @@ import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
 import { unitOf } from '../engine/scale';
-import { masteryOf, stageProgress } from '../store/saveData';
+import { masteryOf, openDans, stageProgress } from '../store/saveData';
 
 /** tip: ぬし戦前の ひとこと / enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる */
 type Phase = 'tip' | 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
@@ -100,26 +102,43 @@ export function BattleScreen() {
   const island = stageOf(dan);
   const mastery = masteryOf(save, dan);
   const bossId = island.bossId ?? BOSS_ID;
-  // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
-  // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう
-  const [team] = useState(() => teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(dan)));
+  // バトルの ばしょ: ぼうけんマップの マス（おくほど てきが つよい）か、きょうの ダンジョン
+  const [venue] = useState(() => useGame.getState().battleVenue);
+  const dungeon = !isBoss && venue.kind === 'dungeon' ? venue : null;
+  const dungeonDef = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
+  // テーマの ごほうび（なかまに なりやすい・レアが 出やすい）は その日の さいしょの 1回だけ。れんしゅうでは つかない
+  const themeBonus = !!dungeon && !dungeon.practice;
+  const tier = tileTier(venue.kind === 'quest' ? venue.tile : 1);
   // おさらい: 2つめの しまからは、まえの しま（ひらいている時）の 3問が まざる
   const reviewDan = prevDan(dan);
   const review = !isBoss && reviewDan !== null && stageOf(reviewDan).playable && stageProgress(save, reviewDan).unlocked ? { dan: reviewDan, mastery: masteryOf(save, reviewDan) } : undefined;
-  // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
-  const [enemyIds] = useState<string[]>(() => {
-    if (isBoss) return [bossId];
-    return adventureLineup(Math.random, island.wildIds, isFirstEver(mastery), 12);
-  });
-  const [initial] = useState<BattleState>(() => {
-    const opts = {
+  // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
+  // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう。ミックス出題の時は 問題の だんの 平均に そろえる
+  const [{ enemyIds, team, initial }] = useState(() => {
+    // おさらいデー: もう あそんだ ことの ある しま（ひらいている しま）の 問題を まぜる
+    const mixSources = dungeonDef?.mix
+      ? openDans(save)
+          .filter((d) => !isFirstEver(masteryOf(save, d)))
+          .map((d) => ({ dan: d, mastery: masteryOf(save, d) }))
+      : [];
+    const mixed = mixSources.length > 1;
+    // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
+    const pool = mixed ? mixSources.flatMap((s) => stageOf(s.dan).wildIds) : island.wildIds;
+    const rareUp = dungeon ? themeBonus && !!dungeonDef?.rareUp : tier.big;
+    const ids = isBoss ? [bossId] : adventureLineup(Math.random, pool, !mixed && isFirstEver(mastery), 12, rarityOf, rareUp ? RARE_ENEMY_WEIGHT : ENEMY_WEIGHT);
+    const opts: PlanOptions = {
       difficulty: save.difficulty,
       dan,
-      enemyInfo: enemyIds.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
+      enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review,
+      // ダンジョンは はらすたびに 1かい おりて つよく なる。ぼうけんマップは マスの つよさ
+      tier: dungeon ? DUNGEON_TIERS : tier,
+      ...(mixed ? { mix: mixSources } : {}),
+      ...(dungeonDef ? { dropMul: themeBonus ? dungeonDef.dropMul : 1, gaugeGain: dungeonDef.gaugeGain, gaugeStart: dungeonDef.gaugeStart } : {}),
     };
     const plan = isBoss ? buildBoss(Math.random, opts) : buildAdventure(mastery, Math.random, opts);
-    return createBattle(mode, devAttack(plan), team);
+    const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)));
+    return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(plan), stats) };
   });
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ぬしを なかまに して ぬしに いどむ時は、モヤが つくった かげ（いろちがい）が あいて
@@ -205,6 +224,8 @@ export function BattleScreen() {
   const enemyId = enemyIds[enemyIdx];
   const enemyMon = MONS[enemyId];
   const enemyName = shadowBoss ? `モヤ${enemyMon.name}` : enemyMon.name;
+  // ばしょの ふだ: ダンジョンは「ちか ○かい」、おおモヤの マスは「おおモヤ」
+  const venueTag = isBoss ? null : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : tier.big ? 'おおモヤ' : null;
   // 向き（よこ・たて）ごとの配置。よこむきは これまでの固定値そのまま
   const L = battleLayout(stage, isBoss, q.choices.length);
   const { enemySize, enemyBox } = L;
@@ -278,8 +299,10 @@ export function BattleScreen() {
     const name = shadowBoss ? `モヤ${MONS[id].name}` : MONS[id].name;
     setPhase('enter');
     const rarity = rarityOf(id);
-    const kind = rarity === 3 ? 'でんせつの' : rarity === 2 ? 'レアな' : 'やせいの';
-    setBanner(isBoss ? `${island.name}の ぬし ${name}！` : `${kind} ${name}が あらわれた！`);
+    const kind = rarity >= 3 ? 'まぼろしの' : rarity === 2 ? 'レアな' : 'やせいの';
+    // ダンジョン: はじめに テーマ、そのあとは「ちか ○かい」。おおモヤの マス: おおモヤに つつまれて 出てくる
+    const where = dungeon ? (state.enemyIndex === 0 ? `${dungeonDef?.name ?? 'ダンジョン'}！ ` : `ちか ${dungeonFloor(state.enemyIndex)}かい！ `) : '';
+    setBanner(isBoss ? `${island.name}の ぬし ${name}！` : tier.big && !dungeon ? `おおモヤの ${name}が あらわれた！` : `${where}${kind} ${name}が あらわれた！`);
     const E = enemyRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
@@ -328,7 +351,7 @@ export function BattleScreen() {
       const el = allyRefs.current[i];
       if (!el || event.pursuit[i] === undefined) return;
       const color = TYPE_COLOR[MONS[id].type];
-      const legend = rarityOf(id) === 3;
+      const legend = rarityOf(id) >= 3;
       const start = at + i * 0.05;
       const rush = allyRush(i);
       const num = pursuitRefs.current[i];
@@ -931,7 +954,7 @@ export function BattleScreen() {
       onPointerDown={onSkip}
     >
       <div className="battle-shake" ref={shakeRef}>
-        <Backdrop variant={isBoss ? 'boss' : 'battle'} theme={island.theme} />
+        <Backdrop variant={isBoss ? 'boss' : dungeon ? 'night' : 'battle'} theme={dungeon ? undefined : island.theme} />
         <div className="fever-bg" aria-hidden="true" />
 
         <header className="battle-hud">
@@ -979,6 +1002,7 @@ export function BattleScreen() {
 
         <div className="fighter-info fighter-right">
           <span className="fighter-name">
+            {venueTag && <span className={`venue-tag${dungeon ? ' venue-tag-dungeon' : ''}`}>{venueTag}</span>}
             {enemyName} <TypeBadge type={enemyMon.type} />
           </span>
         </div>

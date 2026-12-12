@@ -1,5 +1,5 @@
 export type MonType = 'ほのお' | 'みず' | 'くさ' | 'ひかり' | 'やみ';
-export type MonKind = 'partner' | 'wild' | 'boss';
+export type MonKind = 'partner' | 'wild' | 'boss' | 'legend';
 export type PartnerKey = 'fire' | 'water' | 'grass';
 
 /** SVGの色変数。a: からだ / b: おなか・かお / c: さし色 / d: アクセント / o: ふちどり線 */
@@ -11,23 +11,27 @@ export interface Palette {
   o: string;
 }
 
-/** レア度。★1 ノーマル / ★2 レア / ★3 スーパーレア（でんせつ） */
-export type Rarity = 1 | 2 | 3;
-export const RARITY_LABEL: Record<Rarity, string> = { 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア' };
+/** レア度。★1 ノーマル / ★2 レア / ★3 スーパーレア / ★4 でんせつ（がったい しんか だけで あえる） */
+export type Rarity = 1 | 2 | 3 | 4;
+/** やせいで であえる レア度（ガチャ・ドロップ・ぼうけんの てき）。★4 は やせいには いない。 */
+export type WildRarity = 1 | 2 | 3;
+export const RARITY_LABEL: Record<Rarity, string> = { 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア', 4: 'でんせつ' };
 
 /**
  * ロール（パーティでの やくわり）。★と いっしょに 強くなる。
- * - atk ⚔ こうげき: いっぱつ せいかいの「ついげき」が つよい（+10 / +15 / +20。ロールなしは +5）
- * - hp  ❤ たいりょく: みんなの げんき（HP）が ふえる（+20 / +40 / +60）
- * - def 🛡 ぼうぎょ: モヤモヤだまを ふせぐ（−5 / −10 / −15。うける ダメージは さいてい 5）
- * - sp  ✨ ひっさつ: ひっさつわざの ヒットが ふえる（+1 / +2 / +3）
+ * - atk ⚔ こうげき: いっぱつ せいかいの「ついげき」が つよい（+10 / +15 / +20 / でんせつ +30。ロールなしは +5）
+ * - hp  ❤ たいりょく: みんなの げんき（HP）が ふえる（+20 / +40 / +60 / でんせつ +100）
+ * - def 🛡 ぼうぎょ: モヤモヤだまを ふせぐ（−5 / −10 / −15 / でんせつ −20。うける ダメージは さいてい 5）
+ * - sp  ✨ ひっさつ: ひっさつわざの ヒットが ふえる（+1 / +2 / +3 / でんせつ +4）
+ *
+ * レベル 4 は ★4 でんせつ だけ（1つめが レベル4・2つめが レベル3）。
  *
  * 大きく出る数字（こうげき）は いつも「答えの数」。ロールが かえるのは まわりの 小さな数字だけ。
  */
 export type RoleKind = 'atk' | 'hp' | 'def' | 'sp';
 export interface Role {
   kind: RoleKind;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
 }
 
 export const ROLE_KINDS: readonly RoleKind[] = ['atk', 'hp', 'def', 'sp'];
@@ -39,12 +43,12 @@ export const ROLE_NAME: Record<RoleKind, string> = {
   sp: 'ひっさつ',
 };
 
-/** ロールの強さ（レベル1〜3 → 数字）。 */
-export const ROLE_VALUES: Record<RoleKind, readonly [number, number, number]> = {
-  atk: [10, 15, 20],
-  hp: [20, 40, 60],
-  def: [5, 10, 15],
-  sp: [1, 2, 3],
+/** ロールの強さ（レベル1〜4 → 数字）。レベル4 は ★4 でんせつ だけ。 */
+export const ROLE_VALUES: Record<RoleKind, readonly [number, number, number, number]> = {
+  atk: [10, 15, 20, 30],
+  hp: [20, 40, 60, 100],
+  def: [5, 10, 15, 20],
+  sp: [1, 2, 3, 4],
 };
 
 /**
@@ -82,9 +86,9 @@ export interface MonDef {
   name: string;
   type: MonType;
   kind: MonKind;
-  /** レア度（やせいだけ。あいぼう・ぬしは なし） */
+  /** レア度（やせいと でんせつ。あいぼう・ぬしは なし） */
   rarity?: Rarity;
-  /** ロール（やせいと ぬし）。★1・★2 は1つ、★3 は2つ（2つめは レベル1）、ぬしは 4つ ぜんぶ */
+  /** ロール（やせい・ぬし・でんせつ）。★1・★2 は1つ、★3 は2つ（2つめは レベル1）、★4 は2つ（レベル4 と 3）、ぬしは 4つ ぜんぶ */
   roles?: Role[];
   /** ずかんの ひとこと */
   desc: string;
@@ -205,25 +209,25 @@ export const MONS: Record<string, MonDef> = {
     palette: { a: '#fffaf0', b: '#ffe9c7', c: '#ffc93c', d: '#ff6f6f', o: '#4a3518' },
     shiny: { a: '#4a4460', b: '#d9d3ee', c: '#9be7ff', d: '#ffd23f', o: '#17122b' },
   },
-  /* ───── ★3 スーパーレア（でんせつ） ───── */
+  /* ───── ★3 スーパーレア ───── */
   ryusei: {
     id: 'ryusei', name: 'リュウセイ', type: 'ほのお', kind: 'wild',
     rarity: 3, roles: [{ kind: 'sp', level: 3 }, { kind: 'atk', level: 1 }],
-    desc: 'ながれぼしと いっしょに あらわれる でんせつの りゅう。むねに 5つの ほし。',
+    desc: 'ながれぼしと いっしょに あらわれる まぼろしの りゅう。むねに 5つの ほし。',
     palette: { a: '#ff5a4d', b: '#fff0c9', c: '#ffd23f', d: '#7a2bd6', o: '#3a1030' },
     shiny: { a: '#2d3a8c', b: '#e6f0ff', c: '#9ff3ff', d: '#ffd23f', o: '#0d1238' },
   },
   nijipega: {
     id: 'nijipega', name: 'ニジペガ', type: 'ひかり', kind: 'wild',
     rarity: 3, roles: [{ kind: 'hp', level: 3 }, { kind: 'sp', level: 1 }],
-    desc: 'にじの たてがみで そらを かける でんせつの てんま。とおると にじが かかる。',
+    desc: 'にじの たてがみで そらを かける まぼろしの てんま。とおると にじが かかる。',
     palette: { a: '#ffffff', b: '#fff1f7', c: '#ffd23f', d: '#ff8fc7', o: '#4a3a70' },
     shiny: { a: '#3a3560', b: '#d8d2f5', c: '#9ff3ff', d: '#c07bff', o: '#120e2e' },
   },
   mikazukin: {
     id: 'mikazukin', name: 'ミカヅキン', type: 'やみ', kind: 'wild',
     rarity: 3, roles: [{ kind: 'def', level: 3 }, { kind: 'hp', level: 1 }],
-    desc: 'みかづきの ずきんを かぶった でんせつの うさぎ。よるの しまを みまもる。',
+    desc: 'みかづきの ずきんを かぶった まぼろしの うさぎ。よるの しまを みまもる。',
     palette: { a: '#5b4bc4', b: '#fff7e0', c: '#ffd95a', d: '#9be7ff', o: '#1c1440' },
     shiny: { a: '#e8457a', b: '#fff7e0', c: '#fff3a8', d: '#ffd0e6', o: '#4a1030' },
   },
@@ -275,14 +279,14 @@ export const MONS: Record<string, MonDef> = {
   suginoo: {
     id: 'suginoo', name: 'スギノオー', type: 'くさ', kind: 'wild',
     rarity: 3, roles: [{ kind: 'def', level: 3 }, { kind: 'hp', level: 1 }],
-    desc: 'おかの 1ぽんすぎに やどる でんせつの もりびと。どんな かぜにも たおれない。',
+    desc: 'おかの 1ぽんすぎに やどる まぼろしの もりびと。どんな かぜにも たおれない。',
     palette: pal('#6fbf73', '#f1ffe6', '#2e8b4a', '#b9793f', '#1d3a26'),
     shiny: pal('#ffb7d5', '#fff6fa', '#ff6fa5', '#8a5a3c', '#5a2a4a'),
   },
   ichibanboshi: {
     id: 'ichibanboshi', name: 'イチバンボシ', type: 'ひかり', kind: 'wild',
     rarity: 3, roles: [{ kind: 'sp', level: 3 }, { kind: 'atk', level: 1 }],
-    desc: 'ゆうがたの そらに 1ばんに ひかる でんせつの とり。ねがいを 1つ きいてくれる。',
+    desc: 'ゆうがたの そらに 1ばんに ひかる まぼろしの とり。ねがいを 1つ きいてくれる。',
     palette: pal('#5b6fe0', '#fff7d6', '#ffd23f', '#9be7ff', '#1c1f52'),
     shiny: pal('#ff8fb4', '#fff7e6', '#fff3a8', '#ffd0e6', '#5a1a3a'),
   },
@@ -333,14 +337,14 @@ export const MONS: Record<string, MonDef> = {
   twindora: {
     id: 'twindora', name: 'ツインドラ', type: 'みず', kind: 'wild',
     rarity: 3, roles: [{ kind: 'atk', level: 3 }, { kind: 'def', level: 1 }],
-    desc: '2ほんの つので おおなみを よぶ でんせつの りゅう。2つの うみを いききする。',
+    desc: '2ほんの つので おおなみを よぶ まぼろしの りゅう。2つの うみを いききする。',
     palette: pal('#3f8fe8', '#eaf6ff', '#ffd23f', '#9ff3ff', '#142452'),
     shiny: pal('#8a5cd6', '#f3ecff', '#ff9a5a', '#ffd0e6', '#24144a'),
   },
   nijikurage: {
     id: 'nijikurage', name: 'ニジクラゲ', type: 'ひかり', kind: 'wild',
     rarity: 3, roles: [{ kind: 'hp', level: 3 }, { kind: 'sp', level: 1 }],
-    desc: '2ほんの リボンを なびかせる でんせつの くらげ。よるの うみに にじを かける。',
+    desc: '2ほんの リボンを なびかせる まぼろしの くらげ。よるの うみに にじを かける。',
     palette: pal('#ffc2e2', '#fffafd', '#ff8fc7', '#9be7ff', '#4a2a5c'),
     shiny: pal('#b8f0d0', '#f6fff9', '#3fd0a8', '#ffe066', '#1d4a3c'),
   },
@@ -391,14 +395,14 @@ export const MONS: Record<string, MonDef> = {
   tenryu: {
     id: 'tenryu', name: 'テンリュウ', type: 'ほのお', kind: 'wild',
     rarity: 3, roles: [{ kind: 'atk', level: 3 }, { kind: 'sp', level: 1 }],
-    desc: 'おなかに 10の ほしを もつ でんせつの りゅう。かざんの うえを 10しゅう する。',
+    desc: 'おなかに 10の ほしを もつ まぼろしの りゅう。かざんの うえを 10しゅう する。',
     palette: pal('#e8452c', '#fff0c9', '#ffd23f', '#ff9a4a', '#3a1020'),
     shiny: pal('#2d8c6a', '#e6fff2', '#ffe066', '#9ff3ff', '#0d3828'),
   },
   juuou: {
     id: 'juuou', name: 'ジュウオウ', type: 'ほのお', kind: 'wild',
     rarity: 3, roles: [{ kind: 'hp', level: 3 }, { kind: 'def', level: 1 }],
-    desc: '10の ほのおの たてがみを もつ でんせつの おう。ひとこえで かざんが しずまる。',
+    desc: '10の ほのおの たてがみを もつ まぼろしの おう。ひとこえで かざんが しずまる。',
     palette: pal('#ffc24a', '#fff7dc', '#ff6a2a', '#e8452c', '#4a2410'),
     shiny: pal('#e8e8f6', '#ffffff', '#6d9bff', '#3653c9', '#232a4a'),
   },
@@ -449,14 +453,14 @@ export const MONS: Record<string, MonDef> = {
   kuroban: {
     id: 'kuroban', name: 'クローバン', type: 'くさ', kind: 'wild',
     rarity: 3, roles: [{ kind: 'hp', level: 3 }, { kind: 'def', level: 1 }],
-    desc: '3まいの みつばを せおう でんせつの ようせい。であえた 子に しあわせを 3つ くれる。',
+    desc: '3まいの みつばを せおう まぼろしの ようせい。であえた 子に しあわせを 3つ くれる。',
     palette: pal('#fff6d8', '#ffffff', '#4fbf5a', '#ff8fb4', '#2a4a2a'),
     shiny: pal('#fff0f8', '#ffffff', '#ffd23f', '#9be7ff', '#5a4a18'),
   },
   mitsuhane: {
     id: 'mitsuhane', name: 'ミツハネ', type: 'やみ', kind: 'wild',
     rarity: 3, roles: [{ kind: 'sp', level: 3 }, { kind: 'atk', level: 1 }],
-    desc: 'あたまに 3まいの はねを もつ でんせつの ふくろう。よるの もりを 3かい まわって みまもる。',
+    desc: 'あたまに 3まいの はねを もつ まぼろしの ふくろう。よるの もりを 3かい まわって みまもる。',
     palette: pal('#5a4a9c', '#f6eedd', '#ffd23f', '#9be7ff', '#1c1440'),
     shiny: pal('#c8553a', '#fff3e0', '#fff3a8', '#ffd0e6', '#4a1820'),
   },
@@ -466,6 +470,42 @@ export const MONS: Record<string, MonDef> = {
     desc: '3のしまの ぬし。かんむりの 3まいの みつばと おなかの 9この ほうせきが 3のだんの あかし。',
     palette: pal('#3f9e8a', '#fff2c0', '#7fd858', '#ffb347', '#123a36'),
     shiny: pal('#d85a8a', '#fff2e6', '#ffd23f', '#9be7ff', '#4a1430'),
+  },
+  /* ═════ ★4 でんせつ（がったい しんか だけで あえる。ぞくせいごとに 1ぴき・むねに「×」の しるし） ═════ */
+  gurenoh: {
+    id: 'gurenoh', name: 'グレンオー', type: 'ほのお', kind: 'legend',
+    rarity: 4, roles: [{ kind: 'sp', level: 4 }, { kind: 'atk', level: 3 }],
+    desc: 'ほのおの つばさで そらを こがす でんせつの りゅうおう。むねの ×の しるしが もえると ひっさつわざが とまらない。',
+    palette: pal('#e8352c', '#fff0c9', '#ffd23f', '#ff8a2a', '#3a0f1e'),
+    shiny: pal('#2b3aa8', '#e6f0ff', '#9ff3ff', '#7d6bff', '#0b0f33'),
+  },
+  uzumaking: {
+    id: 'uzumaking', name: 'ウズマキング', type: 'みず', kind: 'legend',
+    rarity: 4, roles: [{ kind: 'atk', level: 4 }, { kind: 'def', level: 3 }],
+    desc: 'うずまきの うみを おさめる でんせつの うみへび。ほこを ひとふり すれば おおなみが おこる。',
+    palette: pal('#2f7fe0', '#eaf6ff', '#ffd23f', '#7fe0ff', '#10204a'),
+    shiny: pal('#1fa88f', '#ecfff8', '#ff9ec4', '#c8fff0', '#0c3a34'),
+  },
+  daijuoh: {
+    id: 'daijuoh', name: 'ダイジュオー', type: 'くさ', kind: 'legend',
+    rarity: 4, roles: [{ kind: 'def', level: 4 }, { kind: 'hp', level: 3 }],
+    desc: 'えだの つのに はなを さかせる でんせつの もりの ぬし。あるいた あとには めが でる。',
+    palette: pal('#4fae5a', '#fff6d8', '#ffd23f', '#ff8fb4', '#173a24'),
+    shiny: pal('#e8a03c', '#fff7e0', '#fffaf0', '#c0452a', '#4a2a10'),
+  },
+  sunraio: {
+    id: 'sunraio', name: 'サンライオ', type: 'ひかり', kind: 'legend',
+    rarity: 4, roles: [{ kind: 'hp', level: 4 }, { kind: 'sp', level: 3 }],
+    desc: 'たいようの たてがみを もつ でんせつの ライオン。ほえると くもが はれて みんな げんきに なる。',
+    palette: pal('#ffd24a', '#fffbe8', '#ff8a2a', '#ff5d5d', '#4a2a10'),
+    shiny: pal('#f2f2ff', '#ffffff', '#6ac6ff', '#c07bff', '#2a2a5c'),
+  },
+  tsukikagerou: {
+    id: 'tsukikagerou', name: 'ツキカゲロウ', type: 'やみ', kind: 'legend',
+    rarity: 4, roles: [{ kind: 'atk', level: 4 }, { kind: 'sp', level: 3 }],
+    desc: 'みかづきの きばを もつ でんせつの おおかみ。つきの かげから かげへ おとも なく かける。',
+    palette: pal('#4a3fa8', '#efeaff', '#ffe066', '#9be7ff', '#150f3a'),
+    shiny: pal('#c8324f', '#fff0f0', '#fff3a8', '#ffb7d5', '#3a0a18'),
   },
 };
 
@@ -510,8 +550,26 @@ export const ISLAND_MONS: Readonly<Record<number, { wildIds: readonly string[]; 
 /** やせいモン ぜんぶ（5のしまの 12ひきが 先。ドロップ・ガチャ・がったいの 対象）。 */
 export const WILD_IDS: readonly string[] = [...WILD_5, ...WILD_1, ...WILD_2, ...WILD_10, ...WILD_3];
 
+/** ★4 でんせつ（ほのお・みず・くさ・ひかり・やみ の じゅん）。がったい しんか だけで あえる。ガチャ・ドロップ・てきには 出ない。 */
+export const LEGEND_IDS: readonly string[] = ['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou'];
+
+export function isLegendId(id: string): boolean {
+  return LEGEND_IDS.includes(id);
+}
+
+/** その ぞくせいの でんせつ。 */
+export function legendOfType(type: MonType): string {
+  return LEGEND_IDS.find((id) => MONS[id].type === type) ?? LEGEND_IDS[0];
+}
+
 export function rarityOf(id: string): Rarity {
   return MONS[id]?.rarity ?? 1;
+}
+
+/** やせいの レア度（★1〜★3）。ガチャ・ドロップ・てきの つよさ用（でんせつは 出ないが、★3 として あつかう）。 */
+export function wildRarityOf(id: string): WildRarity {
+  const r = rarityOf(id);
+  return r >= 3 ? 3 : (r as WildRarity);
 }
 
 export function rolesOf(id: string): Role[] {
@@ -528,8 +586,8 @@ export function isBossId(id: string): boolean {
   return BOSS_IDS.includes(id);
 }
 
-/** ずかんに のる かず（あいぼう 1 ＋ ぬし ＋ やせい）。 */
-export const ZUKAN_TOTAL = WILD_IDS.length + BOSS_IDS.length + 1;
+/** ずかんに のる かず（あいぼう 1 ＋ ぬし ＋ やせい ＋ でんせつ）。 */
+export const ZUKAN_TOTAL = WILD_IDS.length + BOSS_IDS.length + LEGEND_IDS.length + 1;
 
 /** ぬしの ほうせき9この色（だん×1〜だん×9）。 */
 export const GEM_COLORS = ['#ff5d5d', '#ff9f43', '#ffd23f', '#7bd86a', '#3fd0c9', '#4dc3ff', '#7d8bff', '#c07bff', '#ff7ad1'];
@@ -543,8 +601,8 @@ export function typeOf(id: string): MonType {
 }
 
 /**
- * がったい しんかの 行き先（ベース → しんか後）。★1 → ★2 → ★3。
- * ★3 と ぬしは これ以上 しんかしない。
+ * がったい しんかの 行き先（ベース → しんか後）。★1 → ★2 → ★3 → ★4 でんせつ。
+ * ★3 は 同じ ぞくせいの でんせつに しんかする。でんせつ と ぬしは これ以上 しんかしない。
  * - そらを とぶ子: テントゴ・ヒトデン → コイノボン → リュウセイ（こいが たきを のぼって りゅうに なる）
  * - はなの子: ハナゴ → サクコン → ニジペガ
  * - よるの子: テブクロン → ゴカクン → ミカヅキン
@@ -584,6 +642,18 @@ export const EVOLVES_TO: Readonly<Record<string, string>> = {
   sankino: 'mitsuboshi',
   sanbiko: 'kuroban',
   mitsuboshi: 'mitsuhane',
+  // ★3 → ★4 でんせつ（同じ ぞくせいの でんせつへ）
+  ryusei: 'gurenoh',
+  tenryu: 'gurenoh',
+  juuou: 'gurenoh',
+  twindora: 'uzumaking',
+  suginoo: 'daijuoh',
+  kuroban: 'daijuoh',
+  nijipega: 'sunraio',
+  ichibanboshi: 'sunraio',
+  nijikurage: 'sunraio',
+  mikazukin: 'tsukikagerou',
+  mitsuhane: 'tsukikagerou',
 };
 
 export function evolvesTo(id: string): string | null {

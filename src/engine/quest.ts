@@ -8,8 +8,10 @@
  * - コマ（あいぼう）は「おぼえ度」で すすむ。出題・おぼえ度の 判定には いっさい さわらない（見せかただけ）。
  *   おぼえ度の 合計（9問 × 0〜2 ＝ 0〜18）が 3 ふえるごとに 1マス。18（ほうせき 9こ）で ぬしの 前。
  * - どの マスを タップしても、はじまるのは いつもの ぼうけん（12問）。マスで 問題は かわらない。
+ *   かわるのは てきの つよさ だけ: おくの マスほど モヤ（HP）と モヤモヤだまが つよく、はらした時の メダルも 多い（TILE_TIERS）。
  * - いちど すすんだ マスからは もどらない（まちがえて ほうせきが うすく なっても、コマは そのまま）。
  */
+import type { EnemyTier } from './session';
 import { MAX_MASTERY, MULTIPLIERS, type MasteryMap } from './types';
 
 /** ぼうけんマス の かず（とびいし と ぬし は べつ）。 */
@@ -39,6 +41,42 @@ export function tileKind(index: number): QuestTileKind {
   if (index <= 0) return 'stones';
   if (index >= BOSS_TILE) return 'boss';
   return index % 3 === 0 ? 'moya' : 'adventure';
+}
+
+/**
+ * マスごとの てきの つよさ（マス 1 → 6。おくへ すすむほど だんだん つよく なる）。
+ *
+ *   マス      モヤ(HP)  モヤモヤだま  はらした メダル   ★1 の 数字（5のしま）
+ *   1         ×1.0      ×1.0         +1               モヤ  80・こうげき 10（いままでと 同じ）
+ *   2         ×1.25     ×1.25        +1               モヤ 100・こうげき 15
+ *   3 おおモヤ ×1.75     ×1.5         +2               モヤ 140・こうげき 15
+ *   4         ×2.0      ×1.5         +2               モヤ 160・こうげき 15
+ *   5         ×2.25     ×1.75        +2               モヤ 180・こうげき 20
+ *   6 おおモヤ ×3.0      ×2.0         +3               モヤ 240・こうげき 20
+ *
+ *   モヤモヤだま（こうげき）は 5きざみ: ★2 は 20/25/30/30/35/40、★3 は 30/40/45/45/55/60。
+ *   シミュレーション（★1 2ひきの パーティ・ぜんぶ いっぱつ せいかい）: マス 3 で げんきが 半分ほど のこり、
+ *   マス 6 は 3回に 1回ほど ダウン（はんぶん ふっかつ）。★3 いじょうの パーティなら ほぼ ダウンしない。
+ *   こうげきを 3ばいまで 上げると ★1 パーティが マス 6 で ほぼ 毎回 ダウンして しまうので、2ばいまでに している。
+ *
+ * - おおモヤの マス（3・6）は 大きく つよく なる 中ボス。レアな子も 出やすい（party.ts の RARE_ENEMY_WEIGHT）。
+ * - モヤモヤだまが つよい マスでは、とくいな ぞくせいの「ガード！」（はんぶん）・🛡ぼうぎょ・❤たいりょくの なかまが いきる。
+ * - 問題数（12問）・出題・おぼえ度の 判定は どの マスでも 同じ。げんきが 0 に なっても 負けない（はんぶん ふっかつ）。
+ * - 保護者メニューの「やさしい」は この 数字に さらに かかる（モヤ 7わり・モヤモヤだま はんぶん）。
+ */
+export const TILE_TIERS: readonly EnemyTier[] = [
+  { level: 1, hpMul: 1, attackMul: 1, defeatBonus: 1, big: false },
+  { level: 2, hpMul: 1.25, attackMul: 1.25, defeatBonus: 1, big: false },
+  { level: 3, hpMul: 1.75, attackMul: 1.5, defeatBonus: 2, big: true },
+  { level: 4, hpMul: 2, attackMul: 1.5, defeatBonus: 2, big: false },
+  { level: 5, hpMul: 2.25, attackMul: 1.75, defeatBonus: 2, big: false },
+  { level: 6, hpMul: 3, attackMul: 2, defeatBonus: 3, big: true },
+];
+
+/** ぼうけんマス（1〜6）の てきの つよさ。はんいの 外は ちかい マスに まるめる。 */
+export function tileTier(index: number): EnemyTier {
+  const i = Math.max(1, Math.min(QUEST_STEPS, Math.floor(Number.isFinite(index) ? index : 1)));
+  return TILE_TIERS[i - 1];
 }
 
 /** おぼえ度の 合計（0〜18）。 */

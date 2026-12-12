@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge } from '../components/ui';
 import { IslandTabs } from '../components/IslandTabs';
-import { isBossId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
+import { isBossId, isLegendId, LEGEND_IDS, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { unitOf } from '../engine/scale';
 import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
@@ -81,8 +81,13 @@ export function PartyScreen() {
     const home = selected ? homeDanOf(selected) : null;
     return home !== null && dans.includes(home) ? home : dans.includes(save.currentDan) ? save.currentDan : (dans[0] ?? save.currentDan);
   });
+  // ★4 でんせつの タブ: がったいで でんせつが うまれたら あらわれる（しまには すんでいない）
+  const hasLegend = LEGEND_IDS.some((id) => (mine[id]?.count ?? 0) > 0);
+  const [legendTab, setLegendTab] = useState<boolean>(() => !!selected && isLegendId(selected));
+  const showLegend = hasLegend && legendTab;
+  const hasTabs = dans.length + (hasLegend ? 1 : 0) > 1;
   const tabStage = stageOf(islandTab);
-  const rosterIds = [...tabStage.wildIds, ...(tabStage.bossId ? [tabStage.bossId] : [])];
+  const rosterIds: readonly string[] = showLegend ? LEGEND_IDS : [...tabStage.wildIds, ...(tabStage.bossId ? [tabStage.bossId] : [])];
   // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
   const recommended = recommendFor(save);
   // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
@@ -98,6 +103,7 @@ export function PartyScreen() {
     setSelected(id);
     setSwapping(null);
     const home = homeDanOf(id);
+    setLegendTab(isLegendId(id));
     if (home !== null && dans.includes(home)) setIslandTab(home);
   };
 
@@ -130,7 +136,7 @@ export function PartyScreen() {
   };
 
   return (
-    <div className={`screen party-screen${swapping ? ' is-swapping' : ''}${dans.length > 1 ? ' party-has-tabs' : ''}`}>
+    <div className={`screen party-screen${swapping ? ' is-swapping' : ''}${hasTabs ? ' party-has-tabs' : ''}${showLegend ? ' party-legend-tab' : ''}`}>
       <Backdrop variant="day" />
       <header className="home-head">
         <h1 className="home-title outlined">なかま</h1>
@@ -215,7 +221,16 @@ export function PartyScreen() {
         )}
       </div>
 
-      <IslandTabs dans={dans} value={islandTab} onChange={setIslandTab} className="party-tabs" />
+      <IslandTabs
+        dans={dans}
+        value={islandTab}
+        onChange={(d) => {
+          setIslandTab(d);
+          setLegendTab(false);
+        }}
+        className="party-tabs"
+        legend={hasLegend ? { on: showLegend, onSelect: () => setLegendTab(true) } : undefined}
+      />
 
       <section className="party-roster">
         {rosterIds.map((id) => {
@@ -238,8 +253,8 @@ export function PartyScreen() {
                   {mark !== 'even' && <b>{MATCHUP_MARK[mark]}</b>}
                 </span>
               )}
-              <Mon id={id} size={dans.length > 1 ? (portrait ? Math.min(56, 42 + grow) : 54) : portrait ? Math.min(56, 52 + grow) : 66} silhouette={!have} shiny={have && !!save.collection[id]?.shiny} gems={boss && have ? 9 : undefined} />
-              {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 14} />}
+              <Mon id={id} size={showLegend ? (portrait ? 64 : 80) : hasTabs ? (portrait ? Math.min(56, 42 + grow) : 54) : portrait ? Math.min(56, 52 + grow) : 66} silhouette={!have} shiny={have && !!save.collection[id]?.shiny} gems={boss && have ? 9 : undefined} />
+              {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={showLegend ? (portrait ? 13 : 16) : portrait ? 11 : 14} />}
               {have ? <PowerBadge roles={rolesOf(id)} size={portrait ? 16 : 19} /> : <span className="power-badge power-badge-unknown">？</span>}
               {inTeam && <span className="party-card-in">なかま</span>}
             </button>
@@ -255,7 +270,7 @@ export function PartyScreen() {
             </div>
             <div className="party-detail-info">
               <p className="party-detail-rank">
-                {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? 22 : 26} label />}
+                {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? (isLegendId(selected) ? 19 : 22) : isLegendId(selected) ? 23 : 26} label />}
               </p>
               <p className="party-detail-name">
                 {sel.name} <TypeBadge type={sel.type} />

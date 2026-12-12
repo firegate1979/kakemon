@@ -1,10 +1,12 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { StampCard } from '../components/daily';
+import { ChestIcon } from '../components/icons';
 import { Backdrop, BagIcon, CrownIcon, Gem, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
+import { DUNGEON_THEME_DEFS } from '../engine/dungeon';
 import { MULTIPLIERS } from '../engine/types';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
@@ -16,7 +18,6 @@ export function ResultScreen() {
   const save = useGame((s) => s.save);
   const summary = useGame((s) => s.summary);
   const go = useGame((s) => s.go);
-  const startBattle = useGame((s) => s.startBattle);
   const [shownMedals, setShownMedals] = useState(0);
   const [gemStep, setGemStep] = useState(0); // 何こ目の ほうせきまで 新しい色を見せたか
   const { portrait, h: stageH } = useStage();
@@ -113,25 +114,29 @@ export function ResultScreen() {
   // ぬしを たおして ひらいた 次の しま
   const newIsland = summary.unlockedDan !== null && summary.unlockedDan !== undefined ? stageOf(summary.unlockedDan) : null;
   const review = summary.review;
+  // きょうの ダンジョン: はじめての クリアは たからばこ（れんしゅうは きろく だけ）
+  const dungeon = summary.dungeon;
+  const dungeonTheme = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
+  const dungeonFirst = !!dungeon && dungeon.first && !dungeon.practice;
   const stampBonus = summary.daily.medalBonus;
   // いま おした スタンプは、おす前の カードから 見せる
   const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
   // 7こ そろった おしらせ（ぬしの おしらせと かさなる時は ボタンの 小さい字に まかせる）
-  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland;
+  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland && !dungeon;
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked || newIsland ? 68 : 0) - (canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland ? 68 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked || newIsland || dungeon ? 68 : 0) - (canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland && !dungeon ? 68 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
-    <div className="screen result-screen">
-      <Backdrop variant="day" theme={stageOf(dan).theme} />
+    <div className={`screen result-screen${dungeon ? ' result-night' : ''}`}>
+      <Backdrop variant={dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
       <header className="home-head">
         <span />
         <MedalCounter value={save.medals - earned - (stamped ? 0 : stampBonus) + shownMedals} />
       </header>
 
-      <h1 className="screen-title result-title outlined">{isBoss ? 'ぬしバトル クリア！' : 'ぼうけん クリア！'}</h1>
+      <h1 className="screen-title result-title outlined">{isBoss ? 'ぬしバトル クリア！' : dungeon ? (dungeonFirst && dungeonTheme ? `${dungeonTheme.name} クリア！` : 'れんしゅう クリア！') : 'ぼうけん クリア！'}</h1>
 
       <div className="result-main">
         <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>
@@ -240,7 +245,28 @@ export function ResultScreen() {
         </p>
       )}
 
-      {summary.bossJustUnlocked && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの {MONS[bossId].name}が めを さました…！</p>}
+      {dungeon && (
+        <p className="result-notice result-notice-dungeon">
+          {dungeonFirst ? (
+            <>
+              <ChestIcon size={portrait ? 30 : 36} />
+              たからばこ <b>+{dungeon.chest}</b>
+              {dungeon.themeBonus > 0 && (
+                <>
+                  ・メダル2ばい <b>+{dungeon.themeBonus}</b>
+                </>
+              )}
+              ・ちか <b>{dungeon.floors}</b>かい{dungeon.newBest ? '（しんきろく！）' : ''}
+            </>
+          ) : (
+            <>
+              ちか <b>{dungeon.floors}</b>かい まで おりた！{dungeon.newBest ? '（しんきろく！）' : ''} たからばこは また あした
+            </>
+          )}
+        </p>
+      )}
+
+      {summary.bossJustUnlocked && !dungeon && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの {MONS[bossId].name}が めを さました…！</p>}
 
       {newIsland && (
         <p className="result-notice result-notice-island">
@@ -264,8 +290,8 @@ export function ResultScreen() {
           )
         )}
         {summary.bossJustUnlocked ? (
-          <button className="btn btn-primary btn-big" onClick={() => startBattle('boss')}>
-            ぬしに ちょうせん！
+          <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
+            ぬしの マスへ！
           </button>
         ) : newIsland ? (
           <button className="btn btn-primary btn-big" onClick={() => go('map')}>

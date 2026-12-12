@@ -16,6 +16,8 @@ import {
   isSameType,
   pointsOf,
   previewFusion,
+  sameTypeBonus,
+  SAME_TYPE_BONUS,
   spareCount,
   type FusionPreview,
   type FusionRecord,
@@ -79,6 +81,8 @@ export function FusionScreen() {
   const ready = !!baseId && fusionError(collection, baseId, materials) === null;
   const willEvolve = !!preview && preview.evolutions > 0;
   const targetId = baseId ? evolvesTo(baseId) : null;
+  // ★3 ベース → ★4 でんせつ への しんか
+  const toLegend = !!targetId && rarityOf(targetId) === 4;
   const before = baseId ? pointsOf(evoPoints, baseId) : 0;
   const shownTotal = preview ? preview.total : before;
 
@@ -162,9 +166,13 @@ export function FusionScreen() {
       : !anySpare
         ? 'おなじ子が 2ひき いると そざいに できるよ'
         : materials.length === 0
-          ? 'あわせる「あまり」の子を えらぼう（2ひきまで）'
+          ? toLegend
+            ? '★4 でんせつへ！ ★3・★2の「あまり」が たくさん ポイントに なるよ'
+            : 'あわせる「あまり」の子を えらぼう（2ひきまで）'
           : willEvolve
-            ? 'ながおしで しんか！'
+            ? toLegend
+              ? 'ながおしで でんせつに しんか！'
+              : 'ながおしで しんか！'
             : 'ながおしで ポイントを ためよう';
 
   const slotSize = portrait ? 78 : 120;
@@ -224,11 +232,17 @@ export function FusionScreen() {
             );
           })}
           <span className="fusion-sign fusion-sign-arrow">▶</span>
-          <div className={`fusion-slot fusion-slot-target${willEvolve ? ' fusion-slot-glow' : ''}${targetId ? '' : ' fusion-slot-empty'}`}>
-            <span className="fusion-slot-label">しんか</span>
+          <div className={`fusion-slot fusion-slot-target${willEvolve ? ' fusion-slot-glow' : ''}${targetId ? '' : ' fusion-slot-empty'}${toLegend ? ' fusion-slot-legend' : ''}`}>
+            <span className="fusion-slot-label">{toLegend ? 'でんせつ' : 'しんか'}</span>
             {targetId ? (
               <>
-                <Mon id={targetId} size={slotSize} silhouette={!isSeen(collection, targetId)} className={isSeen(collection, targetId) && countOf(targetId) === 0 ? 'mon-seen' : undefined} />
+                <Mon
+                  id={targetId}
+                  size={slotSize}
+                  silhouette={!isSeen(collection, targetId)}
+                  shiny={!!collection[targetId]?.shiny || (!!baseId && !!collection[baseId]?.shiny)}
+                  className={isSeen(collection, targetId) && countOf(targetId) === 0 ? 'mon-seen' : undefined}
+                />
                 <span className="fusion-slot-name">{isSeen(collection, targetId) ? MONS[targetId].name : '？？？'}</span>
                 <RarityStars rarity={rarityOf(targetId)} size={portrait ? 12 : 16} />
               </>
@@ -295,7 +309,7 @@ export function FusionScreen() {
         </section>
 
         <p className="fusion-rule">
-          どの子も <b>さいごの 1ぴき</b>は ぜったいに へらないよ　<span>◎ おなじ ぞくせいは +10pt</span>
+          どの子も <b>さいごの 1ぴき</b>は ぜったいに へらないよ　<span>◎ おなじ ぞくせいは +{baseId ? sameTypeBonus(baseId) : SAME_TYPE_BONUS}pt</span>
         </p>
 
         <footer className="fusion-buttons">
@@ -313,7 +327,7 @@ export function FusionScreen() {
             aria-label="ながおしで がったい"
           >
             <span className="fusion-go-fill" style={{ width: `${hold * 100}%` }} />
-            <span className="fusion-go-text">{hold > 0 ? 'そのまま…！' : willEvolve ? 'ながおしで しんか！' : 'ながおしで がったい！'}</span>
+            <span className="fusion-go-text">{hold > 0 ? 'そのまま…！' : willEvolve ? (toLegend ? 'ながおしで でんせつへ！' : 'ながおしで しんか！') : 'ながおしで がったい！'}</span>
           </button>
         </footer>
       </div>
@@ -331,6 +345,10 @@ export function FusionScreen() {
 function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; reduced: boolean; portrait: boolean; onClose: () => void }) {
   const { record, preview } = played;
   const evolved = record.evolutions > 0;
+  // ★4 でんせつの たんじょう: おうごんの 光と 大きな きらめき
+  const legend = evolved && rarityOf(record.targetId) === 4;
+  const baseShiny = useGame((s) => !!s.save.collection[record.baseId]?.shiny);
+  const targetShiny = useGame((s) => !!s.save.collection[record.targetId]?.shiny);
   const [done, setDone] = useState(false);
   const [shownPt, setShownPt] = useState(preview.before);
   const [revealed, setRevealed] = useState(false);
@@ -384,9 +402,10 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
         .call(
           () => {
             const [x, y] = center();
-            fx()?.ring(x, y, '#ffe066', 240);
-            fx()?.stars(x, y, reduced ? 8 : 26, 1.3);
-            if (!reduced) fx()?.confetti(80);
+            fx()?.ring(x, y, '#ffe066', legend ? 320 : 240);
+            if (legend && !reduced) fx()?.ring(x, y, '#ffffff', 200);
+            fx()?.stars(x, y, reduced ? 8 : legend ? 40 : 26, legend ? 1.6 : 1.3, legend ? ['#ffe066', '#ffffff', '#ffb347', '#fff7ae'] : undefined);
+            if (!reduced) fx()?.confetti(legend ? 140 : 80);
           },
           [],
           2.14,
@@ -415,7 +434,7 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
 
   const finalPt = evolved ? preview.after : preview.total;
   return (
-    <div className="overlay fusion-anim" onPointerDown={onTap}>
+    <div className={`overlay fusion-anim${legend ? ' fusion-anim-legend' : ''}${legend && revealed ? ' fusion-anim-legend-on' : ''}`} onPointerDown={onTap}>
       <div className="fusion-anim-flash" ref={flashRef} aria-hidden="true" />
       <div className="fusion-anim-stage">
         {record.materials.map((id, i) => (
@@ -430,10 +449,11 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
           </div>
         ))}
         <div className="fusion-anim-base" ref={baseRef}>
-          <Mon id={record.baseId} size={size} bob={!evolved} />
+          <Mon id={record.baseId} size={size} shiny={baseShiny} bob={!evolved} />
         </div>
         <div className="fusion-anim-target" ref={targetRef}>
-          {evolved && <Mon id={record.targetId} size={size} aura bob />}
+          {legend && <span className="fusion-anim-rays" aria-hidden="true" />}
+          {evolved && <Mon id={record.targetId} size={legend ? Math.round(size * 1.12) : size} shiny={targetShiny} aura bob />}
         </div>
       </div>
       <div className={`fusion-gauge fusion-anim-gauge${evolved && revealed ? ' fusion-gauge-full' : ''}`}>
@@ -447,7 +467,9 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
       <p className="fusion-anim-text" ref={textRef}>
         {evolved ? (
           <>
-            <b>{MONS[record.targetId].name}</b>に しんか！
+            {legend && <span className="fusion-anim-legend-kicker">★4 でんせつ</span>}
+            <b>{MONS[record.targetId].name}</b>
+            {legend ? 'が めざめた！' : 'に しんか！'}
             {record.evolutions > 1 && <span className="fusion-anim-tag">×{record.evolutions}</span>}
             {record.targetWasNew && <span className="fusion-anim-tag fusion-anim-new">NEW!</span>}
             <small>

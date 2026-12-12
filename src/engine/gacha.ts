@@ -158,9 +158,11 @@ export function draw(
   state: GachaState,
   pool: readonly string[],
   rng: Rng,
-  rarityOf: (id: string) => GachaRarity = () => 1,
+  rarityFn: (id: string) => GachaRarity | 4 = () => 1,
   opts: DrawOptions = {},
 ): { state: GachaState; result: GachaResult } {
+  // ★4 でんせつは ガチャに 出ない（もし プールに まざっても ★3 として あつかう）
+  const rarityOf = (id: string): GachaRarity => Math.min(3, rarityFn(id)) as GachaRarity;
   const cost = Math.max(0, opts.cost ?? GACHA_COST);
   if (!canDraw(state, cost)) throw new Error('not enough medals');
   if (pool.length === 0) throw new Error('empty gacha pool');

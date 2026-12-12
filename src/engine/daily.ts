@@ -143,7 +143,7 @@ export function drawWithTicket(
   daily: DailyState,
   pool: readonly string[],
   rng: Rng,
-  rarityOf?: (id: string) => GachaRarity,
+  rarityOf?: (id: string) => GachaRarity | 4,
 ): DailyDraw {
   const free = daily.dailyTickets > 0;
   const boosted = nextDrawShiny(daily);

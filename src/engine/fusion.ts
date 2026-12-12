@@ -6,16 +6,21 @@
  *   - ベース（しんか させたい子）は へらない。しんか後の子が 1ぴき ふえる。
  *
  * ■ ポイント（100pt で しんか）
- *   ベース★1 → ★2:  そざい ★1 = 50pt / ★2 = 100pt / ★3 = 100pt
- *   ベース★2 → ★3:  そざい ★1 = 15pt / ★2 = 50pt  / ★3 = 100pt
- *   ベースと おなじ ぞくせいの そざいは +10pt。
+ *   ベース★1 → ★2:          そざい ★1 = 50pt / ★2 = 100pt / ★3 = 100pt
+ *   ベース★2 → ★3:          そざい ★1 = 15pt / ★2 = 50pt  / ★3 = 100pt
+ *   ベース★3 → ★4 でんせつ: そざい ★1 = 5pt  / ★2 = 20pt  / ★3 = 50pt
+ *   ベースと おなじ ぞくせいの そざいは +10pt（ベース★3 の時は +5pt）。
  *   → ★1 だけを あつめても ★3 には なりにくい（★1 そざいで 7ひき・おなじ ぞくせいでも 4ひき）。
+ *   → でんせつは ★1 だけだと 20ぴき（おなじ ぞくせいでも 10ぴき）。★3 なら 2ひき、★2 なら 5ひき（おなじ ぞくせいで 4ひき）。
+ *
+ * ■ いろちがい
+ *   いろちがいを もっている子を ベースに して しんかすると、しんか後の子も いろちがいに なる。
  *
  * ■ むだに ならない
  *   100pt に とどかなくても ポイントは ベースに たまる。100pt を こえた ぶんは つぎに もちこす。
  *   しっぱいは ない。
  */
-import { evolvesTo, MONS, rarityOf, typeOf, WILD_IDS, type Rarity } from '../data/monsters';
+import { evolvesTo, MONS, rarityOf, typeOf, WILD_IDS, type WildRarity } from '../data/monsters';
 import type { Collection, CollectionEntry } from './gacha';
 
 /** しんかに ひつような ポイント。 */
@@ -24,12 +29,20 @@ export const EVO_NEED = 100;
 export const MAX_MATERIALS = 2;
 /** ベースと おなじ ぞくせいの そざいの ボーナス。 */
 export const SAME_TYPE_BONUS = 10;
+/** ベースが ★3（でんせつへの しんか）の時の おなじ ぞくせいボーナス。 */
+export const LEGEND_SAME_TYPE_BONUS = 5;
 
-/** [ベースの★][そざいの★] → ポイント。 */
-export const MATERIAL_POINTS: Record<1 | 2, Record<Rarity, number>> = {
+/** [ベースの★][そざいの★] → ポイント。ベース★3 は ★4 でんせつへの しんか。 */
+export const MATERIAL_POINTS: Record<WildRarity, Record<WildRarity, number>> = {
   1: { 1: 50, 2: 100, 3: 100 },
   2: { 1: 15, 2: 50, 3: 100 },
+  3: { 1: 5, 2: 20, 3: 50 },
 };
+
+/** その ベースに たいする おなじ ぞくせいボーナス（★1・★2 は +10 / ★3 は +5）。 */
+export function sameTypeBonus(baseId: string): number {
+  return rarityOf(baseId) >= 3 ? LEGEND_SAME_TYPE_BONUS : SAME_TYPE_BONUS;
+}
 
 /** ベースごとに たまっている しんかポイント（0〜99）。 */
 export type EvoPoints = Record<string, number>;
@@ -38,9 +51,9 @@ const EMPTY: CollectionEntry = { count: 0, kizuna: 0, shiny: false };
 const countOf = (c: Collection, id: string) => c[id]?.count ?? 0;
 const isWild = (id: string) => (WILD_IDS as readonly string[]).includes(id);
 
-/** ベースに できる子か（★1・★2 の やせいモンで、しんか先が ある）。 */
+/** ベースに できる子か（★1〜★3 の やせいモンで、しんか先が ある。★3 は ★4 でんせつに しんかする）。 */
 export function canBeBase(id: string): boolean {
-  return isWild(id) && rarityOf(id) <= 2 && evolvesTo(id) !== null;
+  return isWild(id) && rarityOf(id) <= 3 && evolvesTo(id) !== null;
 }
 
 /** いま たまっている ポイント。 */
@@ -61,8 +74,10 @@ export function isSameType(baseId: string, materialId: string): boolean {
 /** この そざい 1ぴきで ベースに 入る ポイント。 */
 export function materialPoints(baseId: string, materialId: string): number {
   const baseRarity = rarityOf(baseId);
-  if (baseRarity > 2 || !MONS[materialId]) return 0;
-  return MATERIAL_POINTS[baseRarity as 1 | 2][rarityOf(materialId)] + (isSameType(baseId, materialId) ? SAME_TYPE_BONUS : 0);
+  const materialRarity = rarityOf(materialId);
+  // ★4 でんせつは ベースにも そざいにも ならない
+  if (baseRarity > 3 || materialRarity > 3 || !MONS[materialId]) return 0;
+  return MATERIAL_POINTS[baseRarity as WildRarity][materialRarity as WildRarity] + (isSameType(baseId, materialId) ? sameTypeBonus(baseId) : 0);
 }
 
 /** えらんだ そざいの中で、その子を なんびき つかっているか。 */
@@ -127,6 +142,8 @@ export interface FusionRecord {
   evolutions: number;
   /** この がったいで はじめて なかまに なった */
   targetWasNew: boolean;
+  /** この がったいで しんか後の子が いろちがいに なった（ベースが いろちがい）。もどす時に つかう。ならなかった時は ない */
+  shinyGained?: boolean;
 }
 
 export interface FusionState {
@@ -145,7 +162,11 @@ export function fuse(state: FusionState, baseId: string, materials: readonly str
   const collection: Collection = { ...state.collection };
   for (const id of materials) collection[id] = { ...collection[id], count: collection[id].count - 1 };
   const prevTarget = collection[p.targetId] ?? EMPTY;
-  if (p.evolutions > 0) collection[p.targetId] = { ...prevTarget, count: prevTarget.count + p.evolutions, seen: true };
+  // いろちがいの ベースから しんかした子は いろちがい
+  const shinyGained = p.evolutions > 0 && !!collection[baseId]?.shiny && !prevTarget.shiny;
+  if (p.evolutions > 0) {
+    collection[p.targetId] = { ...prevTarget, count: prevTarget.count + p.evolutions, seen: true, ...(shinyGained ? { shiny: true } : {}) };
+  }
   return {
     collection,
     evoPoints: { ...state.evoPoints, [baseId]: p.after },
@@ -157,6 +178,7 @@ export function fuse(state: FusionState, baseId: string, materials: readonly str
       pointsAfter: p.after,
       evolutions: p.evolutions,
       targetWasNew: p.evolutions > 0 && prevTarget.count === 0,
+      ...(shinyGained ? { shinyGained: true } : {}),
     },
   };
 }
@@ -170,7 +192,7 @@ export function undoFusion(state: FusionState, record: FusionRecord): FusionStat
   }
   if (record.evolutions > 0) {
     const t = collection[record.targetId] ?? EMPTY;
-    collection[record.targetId] = { ...t, count: Math.max(0, t.count - record.evolutions) };
+    collection[record.targetId] = { ...t, count: Math.max(0, t.count - record.evolutions), ...(record.shinyGained ? { shiny: false } : {}) };
   }
   return { collection, evoPoints: { ...state.evoPoints, [record.baseId]: record.pointsBefore } };
 }

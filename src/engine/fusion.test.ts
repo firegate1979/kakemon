@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVOLVES_TO, evolvesTo, MONS, rarityOf, WILD_5 } from '../data/monsters';
+import { EVOLVES_TO, evolvesTo, isLegendId, LEGEND_IDS, legendOfType, MONS, PARTNERS, rarityOf, ROLE_VALUES, rolesOf, typeOf, WILD_5, WILD_IDS } from '../data/monsters';
 import {
   bestMaterials,
   canBeBase,
@@ -14,7 +14,9 @@ import {
   MAX_MATERIALS,
   pointsOf,
   previewFusion,
+  LEGEND_SAME_TYPE_BONUS,
   SAME_TYPE_BONUS,
+  sameTypeBonus,
   spareCount,
   undoFusion,
   type EvoPoints,
@@ -29,18 +31,17 @@ const state = (counts: Record<string, number>, evoPoints: EvoPoints = {}): Fusio
 const total = (c: Collection) => Object.values(c).reduce((n, e) => n + e.count, 0);
 
 describe('がったい しんか: しんかの 行き先', () => {
-  it('★1 は ★2 へ、★2 は ★3 へ。★3 と ぬしは ベースに できない', () => {
+  it('★1 は ★2 へ、★2 は ★3 へ、★3 は ★4 でんせつへ。ぬし・あいぼう・でんせつは ベースに できない', () => {
     for (const id of WILD_5) {
       const to = evolvesTo(id);
-      if (rarityOf(id) === 3) {
-        expect(to).toBeNull();
-        expect(canBeBase(id)).toBe(false);
-      } else {
-        expect(to).not.toBeNull();
-        expect(rarityOf(to!)).toBe(rarityOf(id) + 1);
-        expect(MONS[to!].kind).toBe('wild');
-        expect(canBeBase(id)).toBe(true);
-      }
+      expect(to).not.toBeNull();
+      expect(rarityOf(to!)).toBe(rarityOf(id) + 1);
+      expect(MONS[to!].kind).toBe(rarityOf(id) === 3 ? 'legend' : 'wild');
+      expect(canBeBase(id)).toBe(true);
+    }
+    for (const id of LEGEND_IDS) {
+      expect(evolvesTo(id)).toBeNull();
+      expect(canBeBase(id)).toBe(false);
     }
     expect(canBeBase('gotchi')).toBe(false);
     expect(canBeBase('homuri')).toBe(false);
@@ -58,8 +59,8 @@ describe('がったい しんか: ポイント', () => {
     expect(SAME_TYPE_BONUS).toBe(10);
   });
 
-  it('ベース★1: そざい ★1 = 50pt / ★2・★3 = 100pt。ベース★2: ★1 = 15pt / ★2 = 50pt / ★3 = 100pt', () => {
-    expect(MATERIAL_POINTS).toEqual({ 1: { 1: 50, 2: 100, 3: 100 }, 2: { 1: 15, 2: 50, 3: 100 } });
+  it('ベース★1: そざい ★1 = 50pt / ★2・★3 = 100pt。ベース★2: ★1 = 15pt / ★2 = 50pt / ★3 = 100pt。ベース★3: ★1 = 5pt / ★2 = 20pt / ★3 = 50pt', () => {
+    expect(MATERIAL_POINTS).toEqual({ 1: { 1: 50, 2: 100, 3: 100 }, 2: { 1: 15, 2: 50, 3: 100 }, 3: { 1: 5, 2: 20, 3: 50 } });
     // ヒトデン（みず★1）に: テブクロン（やみ★1）50 / ゴカクン（やみ★2）100 / ミカヅキン（やみ★3）100
     expect(materialPoints('hitoden', 'tebukuron')).toBe(50);
     expect(materialPoints('hitoden', 'gokakun')).toBe(100);
@@ -68,8 +69,13 @@ describe('がったい しんか: ポイント', () => {
     expect(materialPoints('koinobon', 'tebukuron')).toBe(15);
     expect(materialPoints('koinobon', 'gokakun')).toBe(50);
     expect(materialPoints('koinobon', 'mikazukin')).toBe(100);
-    // ★3 は ベースに ならない
-    expect(materialPoints('ryusei', 'hitoden')).toBe(0);
+    // リュウセイ（ほのお★3）に: ヒトデン（みず★1）5 / コイノボン（みず★2）20 / ニジペガ（ひかり★3）50
+    expect(materialPoints('ryusei', 'hitoden')).toBe(5);
+    expect(materialPoints('ryusei', 'koinobon')).toBe(20);
+    expect(materialPoints('ryusei', 'nijipega')).toBe(50);
+    // ★4 でんせつは ベースにも そざいにも ならない
+    expect(materialPoints('gurenoh', 'ryusei')).toBe(0);
+    expect(materialPoints('ryusei', 'gurenoh')).toBe(0);
   });
 
   it('ベースと おなじ ぞくせいの そざいは +10pt（おなじ子も おなじ ぞくせい）', () => {
@@ -158,13 +164,15 @@ describe('がったい しんか: さいごの 1ぴきは ぜったいに へら
   it('できない がったいは ことわる（ベースが いない・しんか先が ない・そざいなし・3びき以上）', () => {
     const c = own({ hitoden: 3, ryusei: 2, tebukuron: 4 });
     expect(fusionError(c, 'hanago', ['hitoden'])).toBe('no-base');
-    expect(fusionError(c, 'ryusei', ['hitoden'])).toBe('bad-base');
+    expect(fusionError(c, 'ryusei', ['hitoden'])).toBeNull();
+    expect(fusionError({ ...c, gurenoh: { count: 2, kizuna: 0, shiny: false } }, 'gurenoh', ['hitoden'])).toBe('bad-base');
+    expect(fusionError({ ...c, gurenoh: { count: 2, kizuna: 0, shiny: false } }, 'hitoden', ['gurenoh'])).toBe('not-spare');
     expect(fusionError({ ...c, gotchi: { count: 1, kizuna: 0, shiny: false } }, 'gotchi', ['hitoden'])).toBe('bad-base');
     expect(fusionError(c, 'hitoden', [])).toBe('no-material');
     expect(fusionError(c, 'hitoden', ['tebukuron', 'tebukuron', 'tebukuron'])).toBe('too-many');
     expect(fusionError(c, 'hitoden', ['gotchi'])).toBe('not-spare');
     expect(fusionError(c, 'hitoden', ['nazo'])).toBe('not-spare');
-    for (const bad of [['hanago', ['hitoden']], ['ryusei', ['hitoden']], ['hitoden', []]] as const) {
+    for (const bad of [['hanago', ['hitoden']], ['gotchi', ['hitoden']], ['hitoden', []]] as const) {
       expect(() => fuse({ collection: c, evoPoints: {} }, bad[0], bad[1])).toThrow();
     }
   });
@@ -283,8 +291,10 @@ describe('がったい画面の てつだい（そざい候補・おすすめ・
     expect(bestMaterials(own({ koinobon: 1, gokakun: 3, mikazukin: 2 }), {}, 'koinobon')).toEqual(['gokakun', 'gokakun']);
     // そざいが ない・ベースに できない
     expect(bestMaterials(own({ hitoden: 1 }), {}, 'hitoden')).toEqual([]);
-    expect(bestMaterials(own({ ryusei: 3 }), {}, 'ryusei')).toEqual([]);
+    expect(bestMaterials(own({ gurenoh: 3 }), {}, 'gurenoh')).toEqual([]);
     expect(bestMaterials(own({ tebukuron: 3 }), {}, 'hitoden')).toEqual([]);
+    // ★3 → ★4: おなじ ★3 が 3びき いれば、あまりの 2ひきで でんせつに とどく（さいごの 1ぴきは のこる）
+    expect(bestMaterials(own({ ryusei: 3 }), {}, 'ryusei')).toEqual(['ryusei', 'ryusei']);
     // おすすめは いつも できる がったい
     const c = own({ hitoden: 2, hanago: 2, koinobon: 2, ryusei: 2 });
     for (const base of WILD_5) {
@@ -302,7 +312,180 @@ describe('がったい画面の てつだい（そざい候補・おすすめ・
     const c = own({ koinobon: 1, tebukuron: 2 });
     expect(evolvableBases(c, {})).toEqual([]);
     expect(canFuseAny(c)).toBe(true);
-    expect(canFuseAny(own({ ryusei: 3 }))).toBe(false);
+    // ★3 の あまりは ★4 でんせつへの そざいに なる。でんせつは そざいに ならない
+    expect(canFuseAny(own({ ryusei: 3 }))).toBe(true);
+    expect(evolvableBases(own({ ryusei: 3 }), {})).toEqual(['ryusei']);
+    expect(canFuseAny(own({ gurenoh: 3 }))).toBe(false);
     expect(canFuseAny({})).toBe(false);
+  });
+});
+
+describe('★3 スーパーレア → ★4 でんせつ（100pt の がったい しんか）', () => {
+  const wildOf = (rarity: number, type?: string) => WILD_IDS.find((id) => rarityOf(id) === rarity && (type === undefined || typeOf(id) === type))!;
+  const otherType = (type: string) => (type === 'ほのお' ? 'みず' : 'ほのお');
+  const star3 = WILD_IDS.filter((id) => rarityOf(id) === 3);
+
+  it('どの ★3 も おなじ ぞくせいの でんせつへ（5ぞくせい ぜんぶに ★3 の 入口が ある）', () => {
+    expect(star3.length).toBeGreaterThanOrEqual(5);
+    for (const id of star3) {
+      expect(evolvesTo(id)).toBe(legendOfType(typeOf(id)));
+      expect(isLegendId(evolvesTo(id)!)).toBe(true);
+      expect(typeOf(evolvesTo(id)!)).toBe(typeOf(id));
+    }
+    expect(new Set(star3.map((id) => evolvesTo(id))).size).toBe(LEGEND_IDS.length);
+    // あいぼうは でんせつに ならない
+    for (const p of Object.values(PARTNERS)) for (const id of p.forms) expect(evolvesTo(id)).toBeNull();
+  });
+
+  it('おなじ ぞくせいボーナスは ★1・★2 ベースが +10、★3 ベースは +5', () => {
+    expect(LEGEND_SAME_TYPE_BONUS).toBe(5);
+    expect(LEGEND_SAME_TYPE_BONUS).toBeLessThan(SAME_TYPE_BONUS);
+    for (const id of WILD_IDS) expect(sameTypeBonus(id)).toBe(rarityOf(id) === 3 ? LEGEND_SAME_TYPE_BONUS : SAME_TYPE_BONUS);
+    for (const base of star3) {
+      const type = typeOf(base);
+      for (const r of [1, 2, 3] as const) {
+        // ★3 は ぞくせいごとに 1しゅるいの ことも ある → おなじ子（あまり）で たしかめる
+        expect(materialPoints(base, r === 3 ? base : wildOf(r, type))).toBe(MATERIAL_POINTS[3][r] + 5);
+        expect(materialPoints(base, wildOf(r, otherType(type)))).toBe(MATERIAL_POINTS[3][r]);
+      }
+    }
+  });
+
+  it('★1 だけでは とても とおい・★2 と ★3 の「あまり」が いきる', () => {
+    const need = (points: number) => Math.ceil(EVO_NEED / points);
+    // ぞくせいが ちがう そざい: ★1 は 20ぴき・★2 は 5ひき・★3 は 2ひき
+    expect([1, 2, 3].map((r) => need(MATERIAL_POINTS[3][r as 1 | 2 | 3]))).toEqual([20, 5, 2]);
+    // おなじ ぞくせい: ★1 は 10ぴき・★2 は 4ひき・★3 は 2ひき
+    expect([1, 2, 3].map((r) => need(MATERIAL_POINTS[3][r as 1 | 2 | 3] + LEGEND_SAME_TYPE_BONUS))).toEqual([10, 4, 2]);
+    // ★1→★2 は ★1 そざい 2ひきで しんか。でんせつは その 10ばい（★1 だけの時）
+    expect(need(MATERIAL_POINTS[1][1])).toBe(2);
+    expect(need(MATERIAL_POINTS[3][1]) / need(MATERIAL_POINTS[1][1])).toBe(10);
+    // 上の ★ほど たくさん 入る（★1 < ★2 < ★3）
+    expect(MATERIAL_POINTS[3][1]).toBeLessThan(MATERIAL_POINTS[3][2]);
+    expect(MATERIAL_POINTS[3][2]).toBeLessThan(MATERIAL_POINTS[3][3]);
+    // 1かいの がったい（そざい 2ひき）で しんかできるのは ★3 を 2ひき つかった時だけ
+    for (const a of [1, 2, 3] as const)
+      for (const b of [1, 2, 3] as const)
+        expect(MATERIAL_POINTS[3][a] + MATERIAL_POINTS[3][b] + 2 * LEGEND_SAME_TYPE_BONUS >= EVO_NEED).toBe(a === 3 && b === 3);
+  });
+
+  it('★3 を 2ひきで 100pt → でんせつが 1ぴき ふえる。ベースは へらない', () => {
+    const base = star3[0];
+    const [m1, m2] = star3.filter((id) => id !== base && typeOf(id) !== typeOf(base));
+    const legend = evolvesTo(base)!;
+    const before = state({ [base]: 1, [m1]: 2, [m2]: 2 });
+    const p = previewFusion({}, base, [m1, m2]);
+    expect(p).toMatchObject({ targetId: legend, gain: 100, evolutions: 1, after: 0 });
+    const after = fuse(before, base, [m1, m2]);
+    expect(after.collection[legend]).toMatchObject({ count: 1, seen: true });
+    expect(after.collection[base].count).toBe(1);
+    expect(after.collection[m1].count).toBe(1);
+    expect(after.collection[m2].count).toBe(1);
+    expect(after.record).toMatchObject({ targetId: legend, evolutions: 1, targetWasNew: true });
+    // もとの状態は 書きかえない
+    expect(before.collection[legend]).toBeUndefined();
+    expect(total(after.collection)).toBe(total(before.collection) - 2 + 1);
+  });
+
+  it('ポイントは ★3 に たまって もちこす（★2 を 5ひきで とどく・あまりは つぎへ）', () => {
+    const base = star3[0];
+    const mat = wildOf(2, otherType(typeOf(base)));
+    let s: FusionState = state({ [base]: 1, [mat]: 7 });
+    for (const expected of [40, 80]) {
+      s = fuse(s, base, [mat, mat]);
+      expect(pointsOf(s.evoPoints, base)).toBe(expected);
+      expect(s.collection[evolvesTo(base)!]).toBeUndefined();
+    }
+    const done = fuse(s, base, [mat, mat]);
+    expect(done.collection[evolvesTo(base)!].count).toBe(1);
+    expect(pointsOf(done.evoPoints, base)).toBe(20);
+    expect(done.collection[mat].count).toBe(1);
+  });
+
+  it('さいごの 1ぴきは ★3 でも ぜったいに へらない（ベース自身も そざいの さいごの 1ぴきも）', () => {
+    const base = star3[0];
+    const other = star3[1];
+    // 1ぴきずつしか いない: そざいに できない
+    expect(fusionError(own({ [base]: 1, [other]: 1 }), base, [other])).toBe('not-spare');
+    expect(fusionError(own({ [base]: 1 }), base, [base])).toBe('not-spare');
+    expect(() => fuse(state({ [base]: 1, [other]: 1 }), base, [other])).toThrow();
+    expect(canFuseAny(own({ [base]: 1, [other]: 1 }))).toBe(false);
+    // ベースと おなじ子を そざいに: 3びきなら 2ひきまで つかえて 1ぴき のこる
+    expect(spareCount(own({ [base]: 3 }), base)).toBe(2);
+    const after = fuse(state({ [base]: 3 }), base, [base, base]);
+    expect(after.collection[base].count).toBe(1);
+    expect(after.collection[evolvesTo(base)!].count).toBe(1);
+    // らんすうで なんど がったいしても、もっている しゅるいは 1ぴきも いなくならない
+    const rng = seededRng(404);
+    let s: FusionState = state(Object.fromEntries(star3.map((id) => [id, 3])));
+    for (let i = 0; i < 60; i++) {
+      const b = star3[Math.floor(rng() * star3.length)];
+      const mats = bestMaterials(s.collection, s.evoPoints, b);
+      if (mats.length === 0) continue;
+      s = fuse(s, b, mats);
+      for (const id of star3) expect(s.collection[id].count).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('でんせつは ベースにも そざいにも ならない（ふえても へらない・ポイント 0）', () => {
+    const base = star3[0];
+    for (const id of LEGEND_IDS) {
+      expect(canBeBase(id)).toBe(false);
+      expect(evolvesTo(id)).toBeNull();
+      expect(materialPoints(base, id)).toBe(0);
+      expect(fusionError(own({ [id]: 3, [base]: 3 }), id, [base])).toBe('bad-base');
+      expect(materialChoices(own({ [id]: 3, [base]: 1 }), base).some((c) => c.id === id)).toBe(false);
+      expect(evolvableBases(own({ [id]: 5 }), {})).toEqual([]);
+    }
+  });
+
+  it('でんせつは ★3 より つよい（おなじ ロールの値が 上）。でも こたえ＝ダメージは かわらない', () => {
+    for (const role of ['atk', 'hp', 'def', 'sp'] as const) {
+      const v = ROLE_VALUES[role];
+      expect(v).toHaveLength(4);
+      expect(v[3]).toBeGreaterThan(v[2]);
+    }
+    for (const id of LEGEND_IDS) {
+      const [main, sub] = rolesOf(id);
+      expect(main.level).toBe(4);
+      expect(sub.level).toBe(3);
+      expect(ROLE_VALUES[main.kind][main.level - 1]).toBeGreaterThan(ROLE_VALUES[main.kind][2]);
+    }
+  });
+
+  it('いろちがいの ★3 から しんかした でんせつは いろちがい。もどすと もとどおり', () => {
+    const base = star3[0];
+    const [m1, m2] = star3.filter((id) => id !== base);
+    const legend = evolvesTo(base)!;
+    const start = state({ [base]: 1, [m1]: 2, [m2]: 2 });
+    start.collection[base] = { ...start.collection[base], shiny: true };
+    const after = fuse(start, base, [m1, m2]);
+    expect(after.collection[legend]).toMatchObject({ count: 1, shiny: true });
+    expect(after.record.shinyGained).toBe(true);
+    // ベースの いろちがいは そのまま
+    expect(after.collection[base].shiny).toBe(true);
+    const back = undoFusion(after, after.record);
+    expect(back.collection[legend]).toMatchObject({ count: 0, shiny: false });
+    expect(back.collection[m1].count).toBe(2);
+    expect(back.collection[m2].count).toBe(2);
+    expect(pointsOf(back.evoPoints, base)).toBe(0);
+  });
+
+  it('ふつうの ★3 からは ふつうの でんせつ。もう いろちがいの でんせつは もどしても いろちがいの まま', () => {
+    const base = star3[0];
+    const [m1, m2] = star3.filter((id) => id !== base);
+    const legend = evolvesTo(base)!;
+    const plain = fuse(state({ [base]: 1, [m1]: 2, [m2]: 2 }), base, [m1, m2]);
+    expect(plain.collection[legend].shiny).toBe(false);
+    expect(plain.record.shinyGained).toBeUndefined();
+    // すでに いろちがいの でんせつを もっている: しるしは つかない → もどしても きえない
+    const start = state({ [base]: 1, [m1]: 2, [m2]: 2, [legend]: 1 });
+    start.collection[base] = { ...start.collection[base], shiny: true };
+    start.collection[legend] = { ...start.collection[legend], shiny: true };
+    const again = fuse(start, base, [m1, m2]);
+    expect(again.collection[legend]).toMatchObject({ count: 2, shiny: true });
+    expect(again.record).toMatchObject({ targetWasNew: false });
+    expect(again.record.shinyGained).toBeUndefined();
+    expect(undoFusion(again, again.record).collection[legend]).toMatchObject({ count: 1, shiny: true });
   });
 });

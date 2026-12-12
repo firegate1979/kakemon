@@ -29,6 +29,11 @@ export interface EnemyState {
   type?: MonType;
   rarity?: 1 | 2 | 3;
   dropRoll?: number;
+  /** はらした時の メダル（マスの つよさで ふえる）。ない時は いつもの数（ぼうけん +1・ぬし +5） */
+  defeatBonus?: number;
+  /** つよさの レベル（マス 1〜6・ダンジョンの ちか○かい）と、おおモヤか */
+  level?: number;
+  big?: boolean;
 }
 
 export interface BattleState {
@@ -74,6 +79,10 @@ export interface BattleState {
   genkiBonus: number;
   /** この ぼうけんで なかまに なった子（バッグの中・3びきまで）。リザルトで まとめて あける */
   drops: string[];
+  /** ドロップの 確率の ばいりつ（ダンジョンの なかまデー）。ない時は 1 */
+  dropMul?: number;
+  /** いっぱつ せいかいで たまる ひっさつゲージ（ダンジョンの ひっさつデーは 2）。ない時は 1 */
+  gaugeGain?: number;
 }
 
 export type Onomatopoeia = 'ドン！' | 'ドドン！' | 'キラーン！' | 'ドッカーン！';
@@ -171,7 +180,18 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     mode,
     questions: plan.questions,
     questionIndex: 0,
-    enemies: plan.enemies.map((e) => ({ maxHp: e.hp, hp: e.hp, attack: e.attack, id: e.id, type: e.type, rarity: e.rarity, dropRoll: e.dropRoll })),
+    enemies: plan.enemies.map((e) => ({
+      maxHp: e.hp,
+      hp: e.hp,
+      attack: e.attack,
+      id: e.id,
+      type: e.type,
+      rarity: e.rarity,
+      dropRoll: e.dropRoll,
+      ...(e.defeatBonus !== undefined ? { defeatBonus: e.defeatBonus } : {}),
+      ...(e.level !== undefined ? { level: e.level } : {}),
+      ...(e.big ? { big: true } : {}),
+    })),
     enemyIndex: 0,
     attackEvery: Math.max(1, plan.attackEvery),
     misses: 0,
@@ -185,7 +205,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     team: { ...team, pursuits: team.pursuits.slice(), allyTypes: team.allyTypes?.slice() },
     partyHp: team.maxHp,
     downs: 0,
-    gauge: 0,
+    gauge: Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0))),
     armed: false,
     specials: 0,
     cleared: 0,
@@ -193,6 +213,8 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     pursuitDamage: 0,
     genkiBonus: 0,
     drops: [],
+    ...(plan.dropMul !== undefined && plan.dropMul !== 1 ? { dropMul: plan.dropMul } : {}),
+    ...(plan.gaugeGain !== undefined && plan.gaugeGain !== 1 ? { gaugeGain: plan.gaugeGain } : {}),
   };
 }
 
@@ -329,7 +351,9 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     medals = 1 + (combo >= COMBO_BONUS_FROM ? 1 : 0);
     if (fever) medals *= 2;
   }
-  if (enemyDefeated) medals += DEFEAT_BONUS[s.mode];
+  // はらした ごほうび: マスの つよさで ふえる（わたしていない時は いつもの数）。
+  // やり直しの 正解で はらした時は、おくの マスでも いままでと 同じ数（やり直しで メダルが ふえない）
+  if (enemyDefeated) medals += retry ? DEFEAT_BONUS[s.mode] : (enemy.defeatBonus ?? DEFEAT_BONUS[s.mode]);
 
   let feverLeft = fever ? s.feverLeft - 1 : 0;
   let feverStarted = false;
@@ -340,7 +364,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
 
   // ひっさつゲージ: 出したら 0 から。そうでなければ いっぱつ せいかいで ★1つ
   const firedSpecial = special?.kind === 'special';
-  const gauge = firedSpecial ? 0 : retry ? s.gauge : Math.min(SPECIAL_GAUGE_MAX, s.gauge + 1);
+  const gauge = firedSpecial ? 0 : retry ? s.gauge : Math.min(SPECIAL_GAUGE_MAX, s.gauge + Math.max(1, s.gaugeGain ?? 1));
   const gaugeFilled = gauge === SPECIAL_GAUGE_MAX && s.gauge < SPECIAL_GAUGE_MAX;
 
   // てきの こうげき: attackEvery 問ごと。モヤを はらした・ふらふらにした・おわった時は とんでこない
@@ -376,7 +400,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   // 12問 やりきって まだ 0ひきなら、さいごに はらした子が かならず なかまに なる。
   let drop: string | null = null;
   if (enemyDefeated && !isBoss && enemy.id !== undefined) {
-    const lucky = rollsDrop(enemy.dropRoll ?? 1, enemy.rarity ?? 1, fever, s.drops.length);
+    const lucky = rollsDrop(enemy.dropRoll ?? 1, enemy.rarity ?? 1, fever, s.drops.length, s.dropMul ?? 1);
     if (lucky || (finished && s.drops.length === 0)) drop = enemy.id;
   }
   const drops = drop ? [...s.drops, drop] : s.drops;
