@@ -265,13 +265,14 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
 
   it('こわれた 値は きれいにする（しま・だん・ポイント・であった しるし）', () => {
     const fix = (over: Record<string, unknown>) => mergeSave({ ...freshSave(), ...(over as SavedData) });
-    // ひらいていない しま・あそべない しま・知らない だんに いたら さいしょの しま（1のしま）へ
+    // ひらいていない しま・知らない だんに いたら さいしょの しま（1のしま）へ
     expect(fix({ currentDan: 2 }).currentDan).toBe(1);
     expect(fix({ currentDan: 4 }).currentDan).toBe(1);
     expect(fix({ currentDan: 11 }).currentDan).toBe(1);
     expect(fix({ currentDan: '5' }).currentDan).toBe(1);
     // ひらいた しまには いられる
     expect(fix({ currentDan: 2, stages: { 2: { unlocked: true } } }).currentDan).toBe(2);
+    expect(fix({ currentDan: 4, stages: { 4: { unlocked: true } } }).currentDan).toBe(4);
     // さいしょの しま（1のしま）は かならず ひらいている
     expect(fix({ stages: { 1: { unlocked: false } } }).stages[1].unlocked).toBe(true);
     // とびいしの 記録は 知っている しまだけ
@@ -650,6 +651,15 @@ describe('すごろくマップの セーブ（v5）: 後方互換と こわれ�
     expect(sugorokuNodeOf(migrated.stages[2])).toBe('n5');
     // 冪等性
     expect(mergeSave(migrated)).toEqual(migrated);
+  });
+
+  it('3のしま ぬし撃破済みの 旧セーブを 読みこむと、4のしまが 自動で ひらく', () => {
+    const prev = freshSave();
+    prev.partner = 'fire';
+    prev.stages[3] = { unlocked: true, bossUnlocked: true, bossDefeated: true };
+    const loaded = mergeSave(prev);
+    expect(loaded.stages[4].unlocked).toBe(true);
+    expect(openDans(loaded)).toContain(4);
   });
 
   it('v5 の サイコロ・パワーアップ・わかれみち・受取済みマスの 保存と サニタイズ', () => {

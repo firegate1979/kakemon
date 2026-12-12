@@ -12,11 +12,11 @@
 export type BodyKind = 'maru' | 'futa' | 'shizuku' | 'tamago' | 'yoko' | 'obake' | 'kinoko' | 'tori';
 export const BODY_KINDS: readonly BodyKind[] = ['maru', 'futa', 'shizuku', 'tamago', 'yoko', 'obake', 'kinoko', 'tori'];
 
-export type CrestKind = 'tsuno' | 'happa' | 'honoo' | 'toge' | 'hane' | 'tama' | 'hoshi' | 'sugi';
-export type TailKind = 'maru' | 'happa' | 'honoo' | 'hire' | 'naga' | 'fusa' | 'ribbon';
-export type MarkKind = 'ten' | 'hoshi';
-export type OrbitKind = 'awa' | 'hoshi' | 'hinoko';
-export type ManeKind = 'hanabira' | 'honoo' | 'clover';
+export type CrestKind = 'tsuno' | 'happa' | 'honoo' | 'toge' | 'hane' | 'tama' | 'hoshi' | 'sugi' | 'shikaku' | 'rokkaku' | 'hana' | 'shizuku';
+export type TailKind = 'maru' | 'happa' | 'honoo' | 'hire' | 'naga' | 'fusa' | 'ribbon' | 'ashi' | 'kitsune';
+export type MarkKind = 'ten' | 'hoshi' | 'shikaku' | 'rokkaku' | 'hana' | 'awa';
+export type OrbitKind = 'awa' | 'hoshi' | 'hinoko' | 'shikaku' | 'rokkaku' | 'hanabira' | 'magatama';
+export type ManeKind = 'hanabira' | 'honoo' | 'clover' | 'hachinosu';
 export type EarKind = 'neko' | 'maru' | 'usagi' | 'hire' | 'happa';
 export type ArmKind = 'maru' | 'hasami' | 'hane' | 'none';
 export type FaceKind = 'niko' | 'neko' | 'pakkun' | 'kiri' | 'utouto' | 'kuchibashi';
@@ -49,9 +49,9 @@ export interface MonSpec {
 /** ぬしの 設計図（からだは 共通の 大きな土台。かんむり・つの・しっぽ が しまごとに ちがう）。 */
 export interface BossSpec {
   /** かんむりの かざり（その しまの だんの 数だけ ならぶ） */
-  crown: { kind: 'sugi' | 'shizuku' | 'honoo' | 'happa'; count: number };
-  horns: 'none' | 'tsuno' | 'hire' | 'iwa' | 'eda';
-  tail: 'happa' | 'hire' | 'honoo' | 'mitsuba';
+  crown: { kind: 'sugi' | 'shizuku' | 'honoo' | 'happa' | 'yotsuba' | 'rokkaku' | 'hana' | 'awa' | 'kitsune'; count: number };
+  horns: 'none' | 'tsuno' | 'hire' | 'iwa' | 'eda' | 'crystal' | 'hanabira' | 'sango' | 'kitsune';
+  tail: 'happa' | 'hire' | 'honoo' | 'mitsuba' | 'yotsuba' | 'rokkaku' | 'hana' | 'ashi' | 'kyubi';
 }
 
 export interface Ellipse {
@@ -299,7 +299,10 @@ export interface CrestItem extends Placed {
   wid: number;
 }
 
-const CREST_LEN: Record<CrestKind, number> = { tsuno: 1, happa: 1, honoo: 1, toge: 0.8, hane: 1.05, tama: 0.95, hoshi: 1.05, sugi: 1.15 };
+const CREST_LEN: Record<CrestKind, number> = {
+  tsuno: 1, happa: 1, honoo: 1, toge: 0.8, hane: 1.05, tama: 0.95, hoshi: 1.05, sugi: 1.15,
+  shikaku: 0.9, rokkaku: 0.95, hana: 1, shizuku: 0.95,
+};
 
 /** あたまの 上に count こ、おうぎ形に ならべる。 */
 export function crestLayout(body: BodyKind, kind: CrestKind, count: number): CrestItem[] {
@@ -373,6 +376,29 @@ export function tailLayout(body: BodyKind, kind: TailKind, count: number): TailI
       const row = Math.floor(i / 2);
       const [x, y] = right ? a.arms[1] : a.arms[0];
       return { x: x + (right ? -6 : 6), y: y + 22 + row * 12, rot: 0, scale: count <= 2 ? 1 : 0.8, flip: !right };
+    });
+  }
+  if (kind === 'ashi') {
+    const half = Math.ceil(count / 2);
+    const scale = count <= 4 ? 0.95 : 0.78;
+    return Array.from({ length: count }, (_, i) => {
+      const right = i >= half;
+      const k = right ? i - half : half - 1 - i;
+      const spread = half <= 1 ? 0 : k / (half - 1);
+      const x = a.head.cx + (right ? 1 : -1) * (12 + spread * 34);
+      const y = 168 + (1 - spread) * 8;
+      const rot = (right ? -1 : 1) * (10 + spread * 45);
+      return { x, y, rot, scale, flip: !right };
+    });
+  }
+  if (kind === 'kitsune' && count > 1) {
+    const span = Math.min(200, 26 * (count - 1));
+    const cx = a.head.cx;
+    const cy = Math.min(126, a.head.cy + 10);
+    const scale = count <= 3 ? 0.95 : count <= 6 ? 0.82 : 0.74;
+    return Array.from({ length: count }, (_, i) => {
+      const rot = -span / 2 + (span * i) / (count - 1);
+      return { x: cx, y: cy, rot, scale, flip: rot < 0 };
     });
   }
   const step = count <= 1 ? 0 : Math.min(38, 112 / (count - 1));

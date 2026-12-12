@@ -10,8 +10,8 @@ describe('しま（ステージ）の定義', () => {
     expect(STAGES.map((s) => s.name)).toEqual(['1のしま', '5のしま', '2のしま', '10のしま', '3のしま', '4のしま', '6のしま', '7のしま', '8のしま', '9のしま']);
   });
 
-  it('いま あそべるのは 1・5・2・10・3 の 5しま（1のしまから はじまる。のこりは まだ モヤの 中）', () => {
-    expect(PLAYABLE_DANS).toEqual([1, 5, 2, 10, 3]);
+  it('全10しま すべて あそべる（1のしまから はじまる）', () => {
+    expect(PLAYABLE_DANS).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
     expect(START_DAN).toBe(1);
     expect(LEGACY_DAN).toBe(5);
     expect(stageOf(5)).toMatchObject({ dan: 5, name: '5のしま', playable: true, bossId: BOSS_ID, type: 'ひかり', theme: 'hoshi' });
@@ -20,16 +20,20 @@ describe('しま（ステージ）の定義', () => {
     expect(stageOf(2)).toMatchObject({ place: 'ふたごの はま', type: 'みず', theme: 'hama', bossId: 'nicchi' });
     expect(stageOf(10)).toMatchObject({ place: 'じゅうじゅう かざん', type: 'ほのお', theme: 'kazan', bossId: 'jucchi' });
     expect(stageOf(3)).toMatchObject({ place: 'みつばの もり', type: 'くさ', theme: 'mori', bossId: 'sacchi' });
-    for (const s of STAGES.filter((x) => ![1, 5, 2, 10, 3].includes(x.dan))) {
-      expect(s.playable).toBe(false);
-      expect(s.bossId).toBeNull();
-      expect(s.wildIds).toEqual([]);
-      expect(s.theme).toBe('moya');
+    expect(stageOf(4)).toMatchObject({ place: 'しずかな みずうみ', type: 'みず', theme: 'mizuumi', bossId: 'yocchi' });
+    expect(stageOf(6)).toMatchObject({ place: 'ろっかく どうくつ', type: 'ほのお', theme: 'doukutsu', bossId: 'rocchi' });
+    expect(stageOf(7)).toMatchObject({ place: 'なないろ はなぞの', type: 'くさ', theme: 'hanazono', bossId: 'nanacchi' });
+    expect(stageOf(8)).toMatchObject({ place: 'はっぽんあしの うみ', type: 'みず', theme: 'umi', bossId: 'hacchi' });
+    expect(stageOf(9)).toMatchObject({ place: 'きゅうびの とうげ', type: 'ほのお', theme: 'touge', bossId: 'kyucchi' });
+    for (const s of STAGES) {
+      expect(s.playable).toBe(true);
+      expect(s.bossId).not.toBeNull();
+      expect(s.theme).not.toBe('moya');
     }
   });
 
-  it('あたらしい 4しまは やせい 7ひき ＋ ぬし 1ぴき。どの子も 1つの しまに だけ いる', () => {
-    for (const dan of [1, 2, 10, 3]) {
+  it('ビルダーの 9しまは やせい 7ひき ＋ ぬし 1ぴき。どの子も 1つの しまに だけ いる', () => {
+    for (const dan of [1, 2, 10, 3, 4, 6, 7, 8, 9]) {
       expect(stageOf(dan).wildIds, `${dan}のしま`).toHaveLength(7);
       expect(stageOf(dan).bossId).not.toBeNull();
     }
@@ -40,6 +44,8 @@ describe('しま（ステージ）の定義', () => {
     expect(homeDanOf('hitoden')).toBe(5);
     expect(homeDanOf('suginoo')).toBe(1);
     expect(homeDanOf('nicchi')).toBe(2);
+    expect(homeDanOf('yocchi')).toBe(4);
+    expect(homeDanOf('kyucchi')).toBe(9);
     expect(homeDanOf('hibaby')).toBeNull();
   });
 
@@ -48,6 +54,10 @@ describe('しま（ステージ）の定義', () => {
     expect(nextDan(5)).toBe(2);
     expect(nextDan(2)).toBe(10);
     expect(nextDan(10)).toBe(3);
+    expect(nextDan(3)).toBe(4);
+    expect(nextDan(4)).toBe(6);
+    expect(nextDan(6)).toBe(7);
+    expect(nextDan(7)).toBe(8);
     expect(nextDan(8)).toBe(9);
     expect(nextDan(9)).toBeNull();
     // おさらいは 前の しまから（さいしょの しまには ない）
@@ -56,12 +66,22 @@ describe('しま（ステージ）の定義', () => {
     expect(prevDan(2)).toBe(5);
     expect(prevDan(10)).toBe(2);
     expect(prevDan(3)).toBe(10);
-    // ぬしを たおすと ひらく 次の「あそべる」しま（3のしまの 先は まだ ない）
+    expect(prevDan(4)).toBe(3);
+    expect(prevDan(6)).toBe(4);
+    expect(prevDan(7)).toBe(6);
+    expect(prevDan(8)).toBe(7);
+    expect(prevDan(9)).toBe(8);
+    // ぬしを たおすと ひらく 次の「あそべる」しま（9のしまの 先は ない）
     expect(nextPlayableDan(1)).toBe(5);
     expect(nextPlayableDan(5)).toBe(2);
     expect(nextPlayableDan(2)).toBe(10);
     expect(nextPlayableDan(10)).toBe(3);
-    expect(nextPlayableDan(3)).toBeNull();
+    expect(nextPlayableDan(3)).toBe(4);
+    expect(nextPlayableDan(4)).toBe(6);
+    expect(nextPlayableDan(6)).toBe(7);
+    expect(nextPlayableDan(7)).toBe(8);
+    expect(nextPlayableDan(8)).toBe(9);
+    expect(nextPlayableDan(9)).toBeNull();
   });
 
   it('知らない だんは しまでは ない', () => {

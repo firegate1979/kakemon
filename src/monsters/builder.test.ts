@@ -8,25 +8,25 @@ import { bellyLayout, BODIES, BODY_KINDS, crestLayout, maneLayout, orbitLayout, 
 import { BOSS_SPECS, hasArt, HAND_DRAWN_IDS, MON_SPECS, viewOf } from './specs';
 
 /** モンビルダーで つくる しま（5のしまは 手がき）。 */
-const BUILT_DANS = [1, 2, 10, 3];
+const BUILT_DANS = [1, 2, 10, 3, 4, 6, 7, 8, 9];
 const render = (id: string, shiny = false) => renderToStaticMarkup(createElement(Mon, { id, size: 120, shiny, gems: 9 }));
 
 describe('モンビルダー: 全員に 絵が ある（2A）', () => {
-  it('ずかんの 51ぴき ぜんいんに 絵が ある（手がき か ビルダー）', () => {
+  it('ずかんの 91ぴき ぜんいんに 絵が ある（手がき か ビルダー）', () => {
     const all = Object.keys(MONS);
     for (const id of all) expect(hasArt(id), id).toBe(true);
     // 設計図は かならず 図鑑の だれかの もの（あまりが ない）
     for (const id of [...Object.keys(MON_SPECS), ...Object.keys(BOSS_SPECS), ...HAND_DRAWN_IDS]) expect(MONS[id], id).toBeDefined();
     expect(WILD_IDS.length + BOSS_IDS.length + LEGEND_IDS.length + 1).toBe(ZUKAN_TOTAL);
-    expect(ZUKAN_TOTAL).toBe(51);
+    expect(ZUKAN_TOTAL).toBe(91);
     // ★4 でんせつは 5ひきとも 専用の 手がき（240×240・ぬしと 同じ 大きさ）
     for (const id of LEGEND_IDS) {
       expect(HAND_DRAWN_IDS, id).toContain(id);
       expect(viewOf(id), id).toBe(240);
     }
-    // あたらしい 32ぴきは ぜんぶ ビルダー
-    expect(Object.keys(MON_SPECS)).toHaveLength(28);
-    expect(Object.keys(BOSS_SPECS)).toHaveLength(4);
+    // ビルダーの 9しま 72ぴき（やせい 63 ＋ ぬし 9）
+    expect(Object.keys(MON_SPECS)).toHaveLength(63);
+    expect(Object.keys(BOSS_SPECS)).toHaveLength(9);
     for (const dan of BUILT_DANS) {
       for (const id of ISLAND_MONS[dan].wildIds) expect(MON_SPECS[id], id).toBeDefined();
       expect(BOSS_SPECS[ISLAND_MONS[dan].bossId]).toBeDefined();
@@ -86,7 +86,7 @@ describe('モンビルダー: なまえ・かぶり チェック（2A）', () =>
     expect(specProblems({ body: 'maru', motif: { on: 'mane', kind: 'hanabira', count: 5 }, ears: 'neko' })).toContain('slot-clash:ears');
   });
 
-  it('見た目の 骨組み（土台 × モチーフ）は 28ぴき ぜんぶ ちがう。同じ しまの 中では 土台も かぶらない', () => {
+  it('見た目の 骨組み（土台 × モチーフ）は 63ぴき ぜんぶ ちがう。同じ しまの 中では 土台も かぶらない', () => {
     const keys = Object.values(MON_SPECS).map(silhouetteKey);
     expect(new Set(keys).size).toBe(keys.length);
     for (const dan of BUILT_DANS) {
@@ -144,7 +144,7 @@ describe('モンビルダー: なまえ・かぶり チェック（2A）', () =>
   });
 });
 
-describe('あたらしい 4しまの かけモン（2C）', () => {
+describe('ビルダー 9しまの かけモン（2C / Phase 3）', () => {
   it('どの しまも やせい 7ひき（★1 3・★2 2・★3 2）＋ ぬし 1ぴき', () => {
     for (const dan of BUILT_DANS) {
       const wild = ISLAND_MONS[dan].wildIds;
@@ -155,7 +155,7 @@ describe('あたらしい 4しまの かけモン（2C）', () => {
       for (const id of wild) expect(MONS[id].kind).toBe('wild');
       expect(MONS[ISLAND_MONS[dan].bossId].kind).toBe('boss');
     }
-    expect(BUILT_DANS.reduce((n, dan) => n + ISLAND_MONS[dan].wildIds.length + 1, 0)).toBe(32);
+    expect(BUILT_DANS.reduce((n, dan) => n + ISLAND_MONS[dan].wildIds.length + 1, 0)).toBe(72);
   });
 
   it('どの しまにも 4つの ロール（⚔❤🛡✨）が そろう', () => {

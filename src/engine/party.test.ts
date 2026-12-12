@@ -35,16 +35,16 @@ const byRarity = (r: Rarity) => WILD_5.filter((id) => rarityOf(id) === r);
 const mainRole = (id: string) => rolesOf(id)[0];
 
 describe('レア度と ロール（★が高いほど 強い）', () => {
-  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 51（やせい40＋ぬし5＋でんせつ5＋あいぼう）', () => {
+  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 91（やせい75＋ぬし10＋でんせつ5＋あいぼう）', () => {
     expect(WILD_5).toHaveLength(12);
     expect(new Set(WILD_5).size).toBe(12);
     expect(byRarity(1)).toHaveLength(5);
     expect(byRarity(2)).toHaveLength(4);
     expect(byRarity(3)).toHaveLength(3);
-    expect(WILD_IDS).toHaveLength(40);
-    expect(BOSS_IDS).toHaveLength(5);
+    expect(WILD_IDS).toHaveLength(75);
+    expect(BOSS_IDS).toHaveLength(10);
     expect(LEGEND_IDS).toHaveLength(5);
-    expect(ZUKAN_TOTAL).toBe(51);
+    expect(ZUKAN_TOTAL).toBe(91);
     expect(RARITY_LABEL).toEqual({ 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア', 4: 'でんせつ' });
   });
 
@@ -218,7 +218,7 @@ describe('ぬし ゴッチを なかまに（たおした あとだけ）', () =
   it('なかまに できるのは やせいモン ぜんぶ ＋ しまの ぬし ＋ ★4 でんせつ', () => {
     expect(PARTY_POOL).toEqual([...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS]);
     expect(PARTY_POOL.slice(0, 12)).toEqual(WILD_5);
-    expect(new Set(PARTY_POOL).size).toBe(50);
+    expect(new Set(PARTY_POOL).size).toBe(90);
   });
 
   it('たおした ぬしだけ なかまに できる（しまごと）', () => {

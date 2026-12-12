@@ -141,6 +141,159 @@
   stroke-width: 3;
 }
 
+/* 4のしま: しずかな みずうみ（よつば と みずうみ） */
+.bd-theme-mizuumi {
+  background: linear-gradient(#6ecbff 0%, #b4eeff 46%, #ebfffa 74%);
+}
+.bd-theme-mizuumi .bd-hill-far {
+  fill: #73d1b0;
+}
+.bd-theme-mizuumi .bd-lake {
+  fill: #46b3e8;
+}
+.bd-theme-mizuumi .bd-lake-shine {
+  fill: none;
+  stroke: #b8f2ff;
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+.bd-theme-mizuumi .bd-lily {
+  fill: #64d184;
+  stroke: #2a8c58;
+  stroke-width: 3;
+}
+.bd-theme-mizuumi .bd-hill-near {
+  fill: #58b996;
+}
+.bd-theme-mizuumi .bd-ground {
+  fill: #9ce2bc;
+}
+.bd-theme-mizuumi .bd-clover {
+  fill: #c6f7a8;
+  stroke: #2d995c;
+  stroke-width: 3;
+}
+
+/* 6のしま: ろっかく どうくつ（ひかる ろっかくすいしょう） */
+.bd-theme-doukutsu {
+  background: linear-gradient(#8e63a8 0%, #c9888c 42%, #f4c694 74%);
+}
+.bd-theme-doukutsu .bd-clouds {
+  opacity: 0.2;
+}
+.bd-theme-doukutsu .bd-cave-arch {
+  fill: #573b6e;
+}
+.bd-theme-doukutsu .bd-crystal {
+  fill: #ff8a54;
+  stroke: #572140;
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.bd-theme-doukutsu .bd-crystal-shine {
+  fill: #fff2a8;
+  opacity: 0.65;
+}
+.bd-theme-doukutsu .bd-hill-far {
+  fill: #9c6478;
+}
+.bd-theme-doukutsu .bd-hill-near {
+  fill: #b87b74;
+}
+.bd-theme-doukutsu .bd-ground {
+  fill: #dba182;
+}
+
+/* 7のしま: なないろ はなぞの（7しょくの にじ と 7つの はな） */
+.bd-theme-hanazono {
+  background: linear-gradient(#6cd4ff 0%, #c8f3ff 48%, #fffbe6 74%);
+}
+.bd-theme-hanazono .bd-rainbow {
+  opacity: 0.42;
+}
+.bd-theme-hanazono .bd-hill-far {
+  fill: #9ae086;
+}
+.bd-theme-hanazono .bd-hill-near {
+  fill: #72c96c;
+}
+.bd-theme-hanazono .bd-ground {
+  fill: #b6ed96;
+}
+
+/* 8のしま: はっぽんあしの うみ（さんご と 8つの あわ） */
+.bd-theme-umi {
+  background: linear-gradient(#2fa7eb 0%, #86dfff 44%, #d6f7ff 60%);
+}
+.bd-theme-umi .bd-hill-far {
+  display: none;
+}
+.bd-theme-umi .bd-sea {
+  fill: #2089cf;
+}
+.bd-theme-umi .bd-sea-light {
+  fill: #55c4f0;
+}
+.bd-theme-umi .bd-rock {
+  fill: #6d7da8;
+}
+.bd-theme-umi .bd-rock-light {
+  fill: #99a9d4;
+}
+.bd-theme-umi .bd-bubble {
+  fill: rgba(255, 255, 255, 0.72);
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+.bd-theme-umi .bd-foam {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+.bd-theme-umi .bd-hill-near {
+  fill: #f0d490;
+}
+.bd-theme-umi .bd-ground {
+  fill: #ffe8b2;
+}
+
+/* 9のしま: きゅうびの とうげ（とりい と 9つの きつねび） */
+.bd-theme-touge {
+  background: linear-gradient(#7c5bb8 0%, #d47892 44%, #ffc88a 74%);
+}
+.bd-theme-touge .bd-clouds {
+  opacity: 0.3;
+}
+.bd-theme-touge .bd-ember {
+  fill: #fff08a;
+  stroke: #ff7a38;
+  stroke-width: 3;
+  animation: ember-glow 2.4s ease-in-out infinite alternate;
+}
+.bd-theme-touge .bd-torii {
+  fill: #e04a38;
+  stroke: #362048;
+  stroke-width: 3;
+}
+.bd-theme-touge .bd-torii-top {
+  fill: #362048;
+}
+.bd-theme-touge .bd-hill-far {
+  fill: #966494;
+}
+.bd-theme-touge .bd-hill-near {
+  fill: #b47a8e;
+}
+.bd-theme-touge .bd-ground {
+  fill: #d89f8e;
+}
+.bd-theme-touge .bd-susuki {
+  stroke: #fff2a8;
+}
+
 /* ぬしバトル: その しまの けしきの まま、むらさきの ゆうやみが かかる */
 .bd-theme.backdrop-boss::after {
   content: '';
@@ -392,6 +545,21 @@
 }
 .map-theme-mori {
   background: linear-gradient(#d8f6de, #8ad6a2);
+}
+.map-theme-mizuumi {
+  background: linear-gradient(#dff6ff, #8cd6f5);
+}
+.map-theme-doukutsu {
+  background: linear-gradient(#ffe6d6, #ffaa7c);
+}
+.map-theme-hanazono {
+  background: linear-gradient(#ecfad4, #a5e691);
+}
+.map-theme-umi {
+  background: linear-gradient(#d9f4ff, #7ccdf5);
+}
+.map-theme-touge {
+  background: linear-gradient(#ffe5e2, #ffa78a);
 }
 
 .map-card-fog,

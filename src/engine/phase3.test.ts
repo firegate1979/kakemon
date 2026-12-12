@@ -147,7 +147,7 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
   });
 
   it('どの しまでも きれいな 数字（しまの たんいに なおす）。ぬしの つよさは かえない', () => {
-    for (const dan of [1, 2, 3, 5, 10]) {
+    for (const dan of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       for (let tile = 1; tile <= QUEST_STEPS; tile++) {
         const p = buildAdventure(masteryAt(1), seededRng(2), { dan, tier: tileTier(tile), rarities: Array(12).fill(2) });
         const want = scaleForDan(applyTier(ENEMY_STATS[2], tileTier(tile)), dan);
@@ -359,7 +359,7 @@ describe('おさらいデー: ひらいた しまから ミックス出題', () 
 
   it('12問・同じ 問題は 2回 出ない・ひらいた しまの だんだけ。どの だんからも 2問いじょう', () => {
     for (let seed = 1; seed <= 60; seed++) {
-      for (const dans of [[1, 5], [1, 5, 2], [1, 5, 2, 10], [1, 5, 2, 10, 3]]) {
+      for (const dans of [[1, 5], [1, 5, 2], [1, 5, 2, 10], [1, 5, 2, 10, 3], [1, 5, 2, 10, 3, 4, 6, 7, 8, 9]]) {
         const slots = buildMixOrder(dans.map((d) => src(d)), seededRng(seed));
         expect(slots).toHaveLength(SESSION_LENGTH);
         expect(new Set(slots.map((s) => `${s.dan}x${s.b}`)).size).toBe(SESSION_LENGTH);
@@ -367,7 +367,8 @@ describe('おさらいデー: ひらいた しまから ミックス出題', () 
           expect(dans).toContain(s.dan);
           expect(MULTIPLIERS).toContain(s.b);
         }
-        for (const d of dans) expect(slots.filter((s) => s.dan === d).length, `${d}のだん`).toBeGreaterThanOrEqual(MIX_MIN_PER_DAN);
+        const expectedMin = Math.min(MIX_MIN_PER_DAN, Math.floor(SESSION_LENGTH / dans.length));
+        for (const d of dans) expect(slots.filter((s) => s.dan === d).length, `${d}のだん`).toBeGreaterThanOrEqual(expectedMin);
       }
     }
   });

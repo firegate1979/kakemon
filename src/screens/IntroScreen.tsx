@@ -128,7 +128,7 @@ export function IntroScreen() {
 
   return (
     <div className="screen intro-screen">
-      <Backdrop variant="pond" theme={stageOf(DAN).theme === 'hama' ? undefined : stageOf(DAN).theme} />
+      <Backdrop variant="pond" theme={stageOf(DAN).theme === 'hama' || stageOf(DAN).theme === 'umi' ? undefined : stageOf(DAN).theme} />
       <div className="intro-pond" style={pond} aria-hidden="true" />
 
       <div className="speech intro-speech">

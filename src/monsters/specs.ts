@@ -41,6 +41,51 @@ export const MON_SPECS: Readonly<Record<string, MonSpec>> = {
   sanbiko: { body: 'yoko', motif: { on: 'tail', kind: 'fusa', count: 3 }, ears: 'neko', face: 'neko' },
   kuroban: { body: 'futa', motif: { on: 'mane', kind: 'clover', count: 3 }, tail: 'happa', face: 'neko', extras: ['wa', 'kirakira'] },
   mitsuhane: { body: 'tori', motif: { on: 'crest', kind: 'hane', count: 3 }, tail: 'hire', face: 'kuchibashi', extras: ['kirakira'] },
+
+  /* ───── 4のしま（4）───── */
+  shikakun: { body: 'maru', motif: { on: 'belly', kind: 'shikaku', count: 4 }, ears: 'hire', tail: 'maru', face: 'niko' },
+  yotsuhire: { body: 'yoko', motif: { on: 'crest', kind: 'shizuku', count: 4 }, ears: 'hire', tail: 'hire', face: 'kiri' },
+  yotsuba: { body: 'kinoko', motif: { on: 'crest', kind: 'happa', count: 4 }, face: 'neko' },
+  shizuyon: { body: 'shizuku', motif: { on: 'orbit', kind: 'shikaku', count: 4 }, arms: 'maru', face: 'utouto' },
+  yotsuboshi: { body: 'tamago', motif: { on: 'crest', kind: 'shikaku', count: 4 }, ears: 'usagi', tail: 'maru', face: 'niko' },
+  suishou: { body: 'futa', motif: { on: 'orbit', kind: 'awa', count: 4 }, ears: 'hire', tail: 'naga', face: 'kiri', extras: ['tsubasa', 'kirakira'] },
+  yotsuhime: { body: 'tori', motif: { on: 'mane', kind: 'clover', count: 4 }, tail: 'happa', face: 'neko', arms: 'hane', extras: ['wa', 'kirakira'] },
+
+  /* ───── 6のしま（6）───── */
+  rokkun: { body: 'maru', motif: { on: 'belly', kind: 'rokkaku', count: 6 }, ears: 'neko', tail: 'maru', face: 'kiri' },
+  hachino: { body: 'tori', motif: { on: 'crest', kind: 'rokkaku', count: 6 }, tail: 'honoo', face: 'pakkun' },
+  rokumushi: { body: 'kinoko', motif: { on: 'belly', kind: 'rokkaku', count: 6 }, face: 'utouto' },
+  hachibon: { body: 'futa', motif: { on: 'mane', kind: 'hachinosu', count: 6 }, tail: 'honoo', face: 'kiri' },
+  rokkou: { body: 'obake', motif: { on: 'orbit', kind: 'rokkaku', count: 6 }, face: 'niko' },
+  heksagon: { body: 'yoko', motif: { on: 'crest', kind: 'rokkaku', count: 6 }, tail: 'honoo', face: 'kiri', extras: ['kirakira'] },
+  yamiroku: { body: 'tamago', motif: { on: 'orbit', kind: 'hinoko', count: 6 }, ears: 'usagi', tail: 'naga', face: 'kiri', extras: ['tsubasa', 'kirakira'] },
+
+  /* ───── 7のしま（7）───── */
+  nanatama: { body: 'maru', motif: { on: 'belly', kind: 'hana', count: 7 }, ears: 'happa', tail: 'happa', face: 'niko' },
+  nanaten: { body: 'kinoko', motif: { on: 'belly', kind: 'hoshi', count: 7 }, face: 'pakkun' },
+  nanahane: { body: 'yoko', motif: { on: 'crest', kind: 'hana', count: 7 }, tail: 'happa', face: 'neko' },
+  nanairo: { body: 'tamago', motif: { on: 'mane', kind: 'hanabira', count: 7 }, tail: 'happa', face: 'niko' },
+  nanahoshi: { body: 'futa', motif: { on: 'crest', kind: 'hoshi', count: 7 }, ears: 'usagi', tail: 'maru', face: 'utouto' },
+  nijihanako: { body: 'shizuku', motif: { on: 'orbit', kind: 'hanabira', count: 7 }, ears: 'happa', arms: 'maru', face: 'neko', extras: ['wa', 'kirakira'] },
+  hokuto: { body: 'tori', motif: { on: 'crest', kind: 'hana', count: 7 }, tail: 'hire', face: 'kuchibashi', arms: 'none', extras: ['tsubasa', 'kirakira'] },
+
+  /* ───── 8のしま（8）───── */
+  takohachi: { body: 'maru', motif: { on: 'tail', kind: 'ashi', count: 8 }, arms: 'none', face: 'pakkun' },
+  ikahachi: { body: 'shizuku', motif: { on: 'tail', kind: 'ashi', count: 8 }, ears: 'hire', arms: 'none', face: 'kiri' },
+  awaya: { body: 'tamago', motif: { on: 'belly', kind: 'awa', count: 8 }, ears: 'hire', tail: 'hire', face: 'niko' },
+  kurahachi: { body: 'obake', motif: { on: 'tail', kind: 'ashi', count: 8 }, arms: 'none', face: 'utouto' },
+  hatsuboshi: { body: 'futa', motif: { on: 'orbit', kind: 'hoshi', count: 8 }, ears: 'hire', tail: 'hire', face: 'niko' },
+  okutoh: { body: 'tori', motif: { on: 'tail', kind: 'ashi', count: 8 }, arms: 'none', face: 'kiri', extras: ['kanmuri', 'kirakira'] },
+  shinkai: { body: 'yoko', motif: { on: 'crest', kind: 'tama', count: 8 }, tail: 'naga', face: 'kiri', extras: ['hige', 'kirakira'] },
+
+  /* ═════ 9のしま（9）═════ */
+  konkyu: { body: 'futa', motif: { on: 'tail', kind: 'kitsune', count: 9 }, ears: 'neko', face: 'neko' },
+  kudama: { body: 'maru', motif: { on: 'orbit', kind: 'magatama', count: 9 }, ears: 'neko', tail: 'honoo', face: 'niko' },
+  kokonoe: { body: 'obake', motif: { on: 'belly', kind: 'hoshi', count: 9 }, face: 'utouto' },
+  kyubiko: { body: 'yoko', motif: { on: 'tail', kind: 'kitsune', count: 9 }, ears: 'neko', face: 'kiri' },
+  onibiku: { body: 'shizuku', motif: { on: 'orbit', kind: 'magatama', count: 9 }, ears: 'usagi', arms: 'maru', face: 'kiri' },
+  kyubioh: { body: 'tamago', motif: { on: 'tail', kind: 'kitsune', count: 9 }, ears: 'neko', face: 'kiri', extras: ['kanmuri', 'kirakira'] },
+  amateru: { body: 'tori', motif: { on: 'orbit', kind: 'magatama', count: 9 }, tail: 'honoo', face: 'kuchibashi', arms: 'none', extras: ['tsubasa', 'wa', 'kirakira'] },
 };
 
 export const BOSS_SPECS: Readonly<Record<string, BossSpec>> = {
@@ -48,6 +93,11 @@ export const BOSS_SPECS: Readonly<Record<string, BossSpec>> = {
   nicchi: { crown: { kind: 'shizuku', count: 2 }, horns: 'hire', tail: 'hire' },
   jucchi: { crown: { kind: 'honoo', count: 10 }, horns: 'iwa', tail: 'honoo' },
   sacchi: { crown: { kind: 'happa', count: 3 }, horns: 'eda', tail: 'mitsuba' },
+  yocchi: { crown: { kind: 'yotsuba', count: 4 }, horns: 'tsuno', tail: 'yotsuba' },
+  rocchi: { crown: { kind: 'rokkaku', count: 6 }, horns: 'crystal', tail: 'rokkaku' },
+  nanacchi: { crown: { kind: 'hana', count: 7 }, horns: 'hanabira', tail: 'hana' },
+  hacchi: { crown: { kind: 'awa', count: 8 }, horns: 'sango', tail: 'ashi' },
+  kyucchi: { crown: { kind: 'kitsune', count: 9 }, horns: 'kitsune', tail: 'kyubi' },
 };
 
 /** 手がきの 専用SVG（art.tsx）が ある かけモン。 */

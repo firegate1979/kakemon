@@ -267,6 +267,54 @@ function CrestPart({ kind, len: L, wid: W }: { kind: CrestKind; len: number; wid
         </>
       );
     }
+    case 'shikaku': {
+      const s = Math.max(10, W * 0.78);
+      const half = s / 2;
+      return (
+        <>
+          <path d={`M0 6 L0 ${-L + half}`} fill="none" />
+          <rect x={-half} y={-L - half} width={s} height={s} rx={s * 0.22} fill={C} />
+          <rect x={-half * 0.46} y={-L - half * 0.46} width={s * 0.46} height={s * 0.46} rx={s * 0.1} fill={D} {...flat} />
+          <circle cx={-half * 0.36} cy={-L - half * 0.36} r={s * 0.12} fill="#fff" opacity={0.7} {...flat} />
+        </>
+      );
+    }
+    case 'rokkaku': {
+      const r = Math.max(7, W * 0.56);
+      const cy = -L * 0.72;
+      const pts = Array.from({ length: 6 }, (_, i) => {
+        const a = (i * Math.PI) / 3 - Math.PI / 2;
+        return `${(Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r * 1.25).toFixed(1)}`;
+      }).join(' ');
+      return (
+        <>
+          <path d={`M0 6 L0 ${cy + r}`} fill="none" />
+          <polygon points={pts} fill={C} />
+          <polygon points={`0,${(cy - r * 0.85).toFixed(1)} ${(r * 0.55).toFixed(1)},${(cy - r * 0.2).toFixed(1)} 0,${(cy + r * 0.3).toFixed(1)} ${(-r * 0.55).toFixed(1)},${(cy - r * 0.2).toFixed(1)}`} fill="#fff" opacity={0.45} {...flat} />
+        </>
+      );
+    }
+    case 'hana': {
+      const pr = Math.max(5.5, W * 0.36);
+      const cy = -L * 0.84;
+      return (
+        <>
+          <path d={`M0 6 L0 ${cy}`} fill="none" />
+          {Array.from({ length: 5 }, (_, i) => {
+            const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+            return <circle key={i} cx={Math.cos(a) * pr * 1.05} cy={cy + Math.sin(a) * pr * 1.05} r={pr * 0.78} fill={C} />;
+          })}
+          <circle cx={0} cy={cy} r={pr * 0.62} fill={D} />
+        </>
+      );
+    }
+    case 'shizuku':
+      return (
+        <>
+          <path d={`M0 ${-L} C${-h * 0.35} ${-L * 0.62} ${-h * 1.05} ${-L * 0.34} ${-h * 1.05} ${-L * 0.14} C${-h * 1.05} ${L * 0.08} ${-h * 0.55} 6 0 6 C${h * 0.55} 6 ${h * 1.05} ${L * 0.08} ${h * 1.05} ${-L * 0.14} C${h * 1.05} ${-L * 0.34} ${h * 0.35} ${-L * 0.62} 0 ${-L} Z`} fill={C} />
+          <ellipse cx={-h * 0.35} cy={-L * 0.24} rx={h * 0.2} ry={L * 0.14} transform={`rotate(18 ${-h * 0.35} ${-L * 0.24})`} fill="#fff" opacity={0.65} {...flat} />
+        </>
+      );
   }
 }
 
@@ -323,6 +371,22 @@ function TailPart({ kind }: { kind: TailKind }) {
     case 'ribbon':
       // 体の わきから さがる リボン（くらげの うで）
       return <path d="M-6 -8 C14 -10 30 0 26 16 C24 26 34 30 38 24 L44 34 C34 46 12 38 14 22 C16 10 4 8 -6 8 Z" fill={D} />;
+    case 'ashi':
+      return (
+        <>
+          <path d="M-4 -4 C8 6 12 20 8 30 C4 38 14 44 20 38 C24 33 19 26 22 18 C24 10 18 0 6 -8 Z" fill={C} />
+          <circle cx={11} cy={22} r={2.8} fill={B} {...flat} />
+          <circle cx={13} cy={31} r={2.4} fill={B} {...flat} />
+        </>
+      );
+    case 'kitsune':
+      return (
+        <>
+          <path d="M0 8 C-15 -22 -22 -76 -11 -114 C-5 -130 0 -136 0 -138 C0 -136 5 -130 11 -114 C22 -76 15 -22 0 8 Z" fill={A} />
+          <path d="M-12 -100 C-8 -120 -3 -134 0 -138 C3 -134 8 -120 12 -100 C4 -104 -4 -104 -12 -100 Z" fill={C} />
+          <path d="M-4 -114 C-2 -124 0 -132 0 -134 C0 -132 2 -124 4 -114 Z" fill={B} {...flat} />
+        </>
+      );
   }
 }
 
@@ -402,6 +466,47 @@ function ArmPart({ kind }: { kind: ArmKind }) {
 
 function MarkPart({ kind, r }: { kind: MarkKind; r: number }) {
   if (kind === 'hoshi') return <polygon points={starPoints(0, 0, r * 1.25)} fill={C} strokeWidth={Math.min(3, r * 0.5)} />;
+  if (kind === 'shikaku') {
+    return (
+      <>
+        <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r * 0.28} fill={C} strokeWidth={Math.min(3.5, r * 0.5)} />
+        <circle cx={-r * 0.32} cy={-r * 0.32} r={r * 0.26} fill="#fff" opacity={0.65} {...flat} />
+      </>
+    );
+  }
+  if (kind === 'rokkaku') {
+    const hr = r * 1.15;
+    const pts = Array.from({ length: 6 }, (_, i) => {
+      const a = (i * Math.PI) / 3 - Math.PI / 6;
+      return `${(Math.cos(a) * hr).toFixed(1)},${(Math.sin(a) * hr).toFixed(1)}`;
+    }).join(' ');
+    return (
+      <>
+        <polygon points={pts} fill={C} strokeWidth={Math.min(3.2, r * 0.48)} />
+        <circle cx={-r * 0.25} cy={-r * 0.25} r={r * 0.25} fill="#fff" opacity={0.55} {...flat} />
+      </>
+    );
+  }
+  if (kind === 'hana') {
+    const pr = r * 0.62;
+    return (
+      <>
+        {Array.from({ length: 5 }, (_, i) => {
+          const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+          return <circle key={i} cx={Math.cos(a) * pr * 1.1} cy={Math.sin(a) * pr * 1.1} r={pr * 0.72} fill={C} strokeWidth={Math.min(2.5, r * 0.38)} />;
+        })}
+        <circle cx={0} cy={0} r={pr * 0.55} fill={D} strokeWidth={Math.min(2, r * 0.3)} />
+      </>
+    );
+  }
+  if (kind === 'awa') {
+    return (
+      <>
+        <circle cx={0} cy={0} r={r} fill="#fff" fillOpacity={0.75} stroke={C} strokeWidth={Math.min(3.2, r * 0.45)} />
+        <circle cx={-r * 0.3} cy={-r * 0.3} r={r * 0.28} fill="#fff" {...flat} />
+      </>
+    );
+  }
   return (
     <>
       <circle cx={0} cy={0} r={r} fill={C} strokeWidth={Math.min(3.5, r * 0.5)} />
@@ -426,6 +531,40 @@ function OrbitPart({ kind, r }: { kind: OrbitKind; r: number }) {
         <>
           <path className="mon-flame" d={`M0 ${r} C${-r * 1.1} ${r * 0.8} ${-r} ${-r * 0.3} ${-r * 0.1} ${-r * 1.5} C${r * 0.1} ${-r * 0.7} ${r * 1.1} ${-r * 0.5} ${r * 0.9} ${r * 0.3} C${r * 0.8} ${r * 0.8} ${r * 0.4} ${r} 0 ${r} Z`} fill={C} strokeWidth={3} />
           <circle cx={0} cy={r * 0.2} r={r * 0.32} fill="#fff" opacity={0.75} {...flat} />
+        </>
+      );
+    case 'shikaku':
+      return (
+        <>
+          <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r * 0.3} fill={C} strokeWidth={3} />
+          <circle cx={-r * 0.3} cy={-r * 0.3} r={r * 0.26} fill="#fff" opacity={0.7} {...flat} />
+        </>
+      );
+    case 'rokkaku': {
+      const hr = r * 1.2;
+      const pts = Array.from({ length: 6 }, (_, i) => {
+        const a = (i * Math.PI) / 3 - Math.PI / 2;
+        return `${(Math.cos(a) * hr).toFixed(1)},${(Math.sin(a) * hr).toFixed(1)}`;
+      }).join(' ');
+      return (
+        <>
+          <polygon points={pts} fill={C} strokeWidth={3} />
+          <circle cx={-r * 0.25} cy={-r * 0.25} r={r * 0.25} fill="#fff" opacity={0.65} {...flat} />
+        </>
+      );
+    }
+    case 'hanabira':
+      return (
+        <>
+          <path d={`M0 ${-r * 1.25} C${r * 0.95} ${-r * 0.5} ${r * 0.85} ${r * 0.9} 0 ${r * 1.15} C${-r * 0.85} ${r * 0.9} ${-r * 0.95} ${-r * 0.5} 0 ${-r * 1.25} Z`} fill={C} strokeWidth={3} />
+          <ellipse cx={0} cy={r * 0.15} rx={r * 0.34} ry={r * 0.48} fill={D} opacity={0.75} {...flat} />
+        </>
+      );
+    case 'magatama':
+      return (
+        <>
+          <path className="mon-flame" d={`M0 ${-r * 1.3} C${r * 1.05} ${-r * 1.1} ${r * 1.15} ${r * 0.4} ${r * 0.15} ${r * 1.2} C${-r * 0.35} ${r * 1.4} ${-r * 0.75} ${r * 0.95} ${-r * 0.35} ${r * 0.5} C${r * 0.05} ${r * 0.15} ${-r * 0.95} ${-r * 0.1} ${-r * 0.85} ${-r * 0.7} C${-r * 0.75} ${-r * 1.15} ${-r * 0.35} ${-r * 1.3} 0 ${-r * 1.3} Z`} fill={C} strokeWidth={3} />
+          <circle cx={r * 0.18} cy={-r * 0.38} r={r * 0.28} fill="#fff" opacity={0.75} {...flat} />
         </>
       );
   }
@@ -456,6 +595,21 @@ function ManePart({ kind, rx, ry }: { kind: ManeKind; rx: number; ry: number }) 
           <path d={`M0 0 L0 ${-ry * 0.95}`} fill="none" stroke="#fff" strokeWidth={2.5} opacity={0.5} />
         </>
       );
+    case 'hachinosu': {
+      const hr = Math.max(10, rx * 1.15);
+      const cy = -ry * 0.72;
+      const pts = (scale: number) =>
+        Array.from({ length: 6 }, (_, i) => {
+          const a = (i * Math.PI) / 3 - Math.PI / 6;
+          return `${(Math.cos(a) * hr * scale).toFixed(1)},${(cy + Math.sin(a) * hr * scale).toFixed(1)}`;
+        }).join(' ');
+      return (
+        <>
+          <polygon points={pts(1)} fill={C} />
+          <polygon points={pts(0.55)} fill={D} {...flat} />
+        </>
+      );
+    }
   }
 }
 
@@ -673,6 +827,50 @@ function BossCrown({ crown }: { crown: BossSpec['crown'] }) {
             <path d="M0 2 L0 -24" fill="none" stroke="#fff" strokeWidth={2.5} opacity={0.5} />
           </>
         );
+      case 'yotsuba':
+        return (
+          <>
+            <path d="M0 6 L0 -12" fill="none" />
+            <circle cx={-9} cy={-26} r={9} fill={C} />
+            <circle cx={9} cy={-26} r={9} fill={C} />
+            <circle cx={-9} cy={-12} r={9} fill={C} />
+            <circle cx={9} cy={-12} r={9} fill={C} />
+            <circle cx={0} cy={-19} r={5.5} fill={D} {...flat} />
+          </>
+        );
+      case 'rokkaku':
+        return (
+          <>
+            <polygon points="0,-46 14,-30 14,-4 0,6 -14,-4 -14,-30" fill={C} />
+            <polygon points="0,-40 8,-28 0,-8 -8,-28" fill="#fff" opacity={0.45} {...flat} />
+          </>
+        );
+      case 'hana':
+        return (
+          <>
+            <path d="M0 6 L0 -20" fill="none" />
+            {Array.from({ length: 5 }, (_, i) => {
+              const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+              return <circle key={i} cx={Math.cos(a) * 12} cy={-24 + Math.sin(a) * 12} r={8.5} fill={C} />;
+            })}
+            <circle cx={0} cy={-24} r={6.5} fill={D} />
+          </>
+        );
+      case 'awa':
+        return (
+          <>
+            <circle cx={0} cy={-18} r={16} fill="#fff" fillOpacity={0.85} stroke={C} />
+            <circle cx={-5} cy={-23} r={5} fill="#fff" {...flat} />
+            <circle cx={4} cy={-13} r={4} fill={D} opacity={0.7} {...flat} />
+          </>
+        );
+      case 'kitsune':
+        return (
+          <>
+            <path className="mon-flame" d="M0 6 C-16 0 -18 -24 0 -46 C18 -24 16 0 0 6 Z" fill={C} />
+            <path d="M0 -4 C-6 -10 -6 -24 0 -32 C6 -24 6 -10 0 -4 Z" fill="#fff" opacity={0.7} {...flat} />
+          </>
+        );
     }
   };
   return (
@@ -718,6 +916,40 @@ function BossHorns({ kind }: { kind: BossSpec['horns'] }) {
           <path d="M76 84 C64 70 60 56 62 40 M66 62 L48 54" stroke="#b9793f" strokeWidth={5} />
           <path d="M164 84 C176 70 180 56 178 40 M174 62 L192 54" stroke="#b9793f" strokeWidth={5} />
         </g>
+      );
+    case 'crystal':
+      return (
+        <>
+          <polygon points="74,84 44,54 52,32 78,44 92,72" fill={C} />
+          <polygon points="166,84 196,54 188,32 162,44 148,72" fill={C} />
+          <polygon points="56,42 72,50 82,70 64,62" fill={D} {...flat} />
+          <polygon points="184,42 168,50 158,70 176,62" fill={D} {...flat} />
+        </>
+      );
+    case 'hanabira':
+      return (
+        <>
+          <ellipse cx={58} cy={80} rx={24} ry={16} transform="rotate(-24 58 80)" fill={C} />
+          <ellipse cx={182} cy={80} rx={24} ry={16} transform="rotate(24 182 80)" fill={C} />
+          <circle cx={58} cy={80} r={8} fill={D} />
+          <circle cx={182} cy={80} r={8} fill={D} />
+        </>
+      );
+    case 'sango':
+      return (
+        <>
+          <path d="M68 90 C44 82 32 58 40 34 C48 48 56 54 62 54 C60 40 66 28 74 24 C76 42 82 60 92 74 Z" fill={C} />
+          <path d="M172 90 C196 82 208 58 200 34 C192 48 184 54 178 54 C180 40 174 28 166 24 C164 42 158 60 148 74 Z" fill={C} />
+        </>
+      );
+    case 'kitsune':
+      return (
+        <>
+          <path d="M58 92 L40 24 L94 64 Z" fill={A} />
+          <path d="M182 92 L200 24 L146 64 Z" fill={A} />
+          <path d="M62 80 L51 40 L82 62 Z" fill={D} {...flat} />
+          <path d="M178 80 L189 40 L158 62 Z" fill={D} {...flat} />
+        </>
       );
     case 'none':
       return (
@@ -765,6 +997,58 @@ function BossTail({ kind }: { kind: BossSpec['tail'] }) {
             <circle cx={232} cy={158} r={11} />
             <circle cx={226} cy={138} r={11} />
           </g>
+        </>
+      );
+    case 'yotsuba':
+      return (
+        <>
+          <path d="M186 190 C206 196 222 186 222 168 C214 176 206 176 198 170 Z" fill={A} />
+          <g fill={C} strokeWidth={3.5}>
+            <circle cx={216} cy={146} r={9} />
+            <circle cx={232} cy={146} r={9} />
+            <circle cx={216} cy={162} r={9} />
+            <circle cx={232} cy={162} r={9} />
+          </g>
+          <circle cx={224} cy={154} r={5} fill={D} {...flat} />
+        </>
+      );
+    case 'rokkaku':
+      return (
+        <>
+          <path d="M186 190 C206 196 222 184 224 166 C214 174 206 174 198 168 Z" fill={A} />
+          <polygon points="224,132 238,144 238,162 224,174 210,162 210,144" fill={C} />
+          <polygon points="224,142 231,148 231,158 224,164 217,158 217,148" fill={D} {...flat} />
+        </>
+      );
+    case 'hana':
+      return (
+        <>
+          <path d="M186 190 C206 196 222 186 222 168 C214 176 206 176 198 170 Z" fill={A} />
+          {Array.from({ length: 5 }, (_, i) => {
+            const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+            return <circle key={i} cx={224 + Math.cos(a) * 14} cy={150 + Math.sin(a) * 14} r={9} fill={C} strokeWidth={3.5} />;
+          })}
+          <circle cx={224} cy={150} r={7} fill={D} strokeWidth={3} />
+        </>
+      );
+    case 'ashi':
+      return (
+        <>
+          <path d="M184 188 C212 198 238 184 238 158 C238 142 224 136 218 144 C224 150 222 164 210 168 C202 170 194 168 188 166 Z" fill={A} />
+          <path d="M188 202 C214 212 234 206 236 190 C226 194 214 192 200 186 Z" fill={C} />
+          <circle cx={216} cy={176} r={3.5} fill={B} {...flat} />
+          <circle cx={228} cy={168} r={3} fill={B} {...flat} />
+        </>
+      );
+    case 'kyubi':
+      return (
+        <>
+          {[-42, -16, 10, 36].map((deg, i) => (
+            <g key={i} transform={`translate(188 178) rotate(${deg})`}>
+              <path d="M0 6 C-12 -14 -14 -48 0 -72 C14 -48 12 -14 0 6 Z" fill={A} />
+              <path d="M-8 -52 C-5 -62 0 -70 0 -72 C0 -70 5 -62 8 -52 Z" fill={C} />
+            </g>
+          ))}
         </>
       );
   }

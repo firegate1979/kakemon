@@ -34,7 +34,7 @@ describe('だん × ○ の つよさ（しまの たんい）', () => {
   it('たんいは だん（1のしまだけ 2: 小さすぎる 数字に しない）', () => {
     expect(BASE_UNIT).toBe(5);
     expect(MIN_UNIT).toBe(2);
-    expect([1, 2, 3, 5, 10].map(unitOf)).toEqual([2, 2, 3, 5, 10]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(unitOf)).toEqual([2, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(scaled(100)).toBe(100);
     expect(scaled(100, 2)).toBe(40);
     expect(scaled(5, 3)).toBe(3);
@@ -88,7 +88,7 @@ describe('だん × ○ の つよさ（しまの たんい）', () => {
   });
 
   it('てきの モヤは だん（1のしまは 1.4）・モヤモヤだまは たんい に 合わせる', () => {
-    expect([1, 2, 3, 5, 10].map(hpUnitOf)).toEqual([1.4, 2, 3, 5, 10]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(hpUnitOf)).toEqual([1.4, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     const hp = (dan: number) => ([1, 2, 3] as const).map((r) => scaleForDan(ENEMY_STATS[r], dan).hp);
     const atk = (dan: number) => ([1, 2, 3] as const).map((r) => scaleForDan(ENEMY_STATS[r], dan).attack);
     expect(hp(1)).toEqual([22, 28, 34]);
@@ -220,6 +220,11 @@ describe('おさらい 3問（2B）: 2つめの しまからは 12問 ＝ その
       [2, 5],
       [10, 2],
       [3, 10],
+      [4, 3],
+      [6, 4],
+      [7, 6],
+      [8, 7],
+      [9, 8],
     ]) {
       for (let seed = 1; seed <= 30; seed++) {
         const plan = buildAdventure(masteryAt(1), seededRng(seed), { dan, review: review(before) });

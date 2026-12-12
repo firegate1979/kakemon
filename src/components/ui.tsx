@@ -288,6 +288,30 @@ function Clover({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
   );
 }
 
+/** よつば（4まいの はっぱ）。 */
+function Yotsuba({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} className="bd-clover">
+      <path d="M0 4 V24" fill="none" strokeWidth={4} strokeLinecap="round" />
+      <circle cx={-9} cy={-9} r={9} />
+      <circle cx={9} cy={-9} r={9} />
+      <circle cx={-9} cy={7} r={9} />
+      <circle cx={9} cy={7} r={9} />
+    </g>
+  );
+}
+
+/** ろっかく すいしょう（ろっかく どうくつ）。 */
+function Crystal({ x, y, w = 26, h = 76 }: { x: number; y: number; w?: number; h?: number }) {
+  const hw = w / 2;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <polygon points={`0,${-h} ${hw},${-h * 0.72} ${hw},${-h * 0.14} 0,0 ${-hw},${-h * 0.14} ${-hw},${-h * 0.72}`} className="bd-crystal" />
+      <polygon points={`0,${-h} ${hw * 0.6},${-h * 0.68} 0,${-h * 0.16} ${-hw * 0.4},${-h * 0.68}`} className="bd-crystal-shine" />
+    </g>
+  );
+}
+
 /** しまごとの けしき（とおくの 山の うしろ）。 */
 function SceneBack({ theme }: { theme: IslandTheme }) {
   if (theme === 'mori') {
@@ -366,6 +390,105 @@ function SceneBack({ theme }: { theme: IslandTheme }) {
     );
   }
   if (theme === 'oka') return <circle cx={180} cy={150} r={50} className="bd-sun" />;
+  if (theme === 'mizuumi') return <circle cx={200} cy={144} r={46} className="bd-sun" />;
+  if (theme === 'doukutsu') {
+    const crystals: [number, number, number, number][] = [
+      [150, 496, 30, 92],
+      [304, 488, 24, 72],
+      [432, 476, 32, 102],
+      [592, 472, 34, 110],
+      [726, 490, 24, 74],
+      [874, 494, 30, 88],
+    ];
+    return (
+      <g className="bd-scene">
+        {/* どうくつの アーチ（左右の 岩かべ と 上の つらら） */}
+        <path className="bd-cave-arch" d="M0 0 H1024 V112 Q840 58 680 96 Q512 48 344 96 Q180 58 0 118 Z" />
+        <path className="bd-cave-arch" d="M0 90 Q110 210 72 520 H0 Z" />
+        <path className="bd-cave-arch" d="M1024 90 Q914 210 952 520 H1024 Z" />
+        {/* 6つの ろっかく すいしょう */}
+        {crystals.map(([x, y, w, h], i) => (
+          <Crystal key={i} x={x} y={y} w={w} h={h} />
+        ))}
+      </g>
+    );
+  }
+  if (theme === 'hanazono') {
+    // 7しょくの なないろ にじ
+    const bands = ['#ff7a9e', '#ffa95c', '#ffe066', '#7bd86a', '#5ed0f5', '#6f8bff', '#b97aff'];
+    return (
+      <g className="bd-scene">
+        <circle cx={176} cy={142} r={46} className="bd-sun" />
+        <g className="bd-rainbow" fill="none" strokeLinecap="round">
+          {bands.map((col, i) => {
+            const rx = 440 - i * 16;
+            const ry = 320 - i * 14;
+            return <path key={col} d={`M${512 - rx} 500 A${rx} ${ry} 0 0 1 ${512 + rx} 500`} stroke={col} strokeWidth={15} />;
+          })}
+        </g>
+      </g>
+    );
+  }
+  if (theme === 'umi') {
+    const bubbles: [number, number, number][] = [
+      [350, 392, 11],
+      [386, 344, 8],
+      [440, 370, 13],
+      [496, 326, 9],
+      [554, 360, 12],
+      [602, 336, 7],
+      [642, 386, 10],
+      [684, 352, 8],
+    ];
+    return (
+      <g className="bd-scene">
+        <circle cx={190} cy={142} r={48} className="bd-sun" />
+        <path className="bd-sea" d="M0 452 H1024 V768 H0 Z" />
+        <path className="bd-sea-light" d="M0 452 H1024 V480 H0 Z" />
+        {/* うみの いわ と さんご */}
+        <path className="bd-rock" d="M320 524 Q334 404 378 394 Q422 390 434 524 Z" />
+        <path className="bd-rock-light" d="M348 476 Q356 420 378 408 Q382 436 372 476 Z" />
+        <path className="bd-rock" d="M590 524 Q602 414 646 404 Q688 402 702 524 Z" />
+        <path className="bd-rock-light" d="M618 478 Q624 426 646 416 Q650 442 640 478 Z" />
+        {/* 8つの あわ */}
+        <g className="bd-bubble">
+          {bubbles.map(([x, y, r], i) => (
+            <circle key={i} cx={x} cy={y} r={r} />
+          ))}
+        </g>
+        <g className="bd-foam">
+          <path d="M90 504 q22 -12 44 0 q22 12 44 0" />
+          <path d="M472 524 q20 -10 40 0 q20 10 40 0" />
+          <path d="M780 512 q22 -12 44 0 q22 12 44 0" />
+          <path d="M230 554 q22 -12 44 0 q22 12 44 0" />
+        </g>
+      </g>
+    );
+  }
+  if (theme === 'touge') {
+    // きゅうびの とうげ: 大きな ゆうひ ＋ 9つの おにび（きつねび）
+    const wisps: [number, number][] = [
+      [256, 376],
+      [338, 304],
+      [394, 240],
+      [452, 182],
+      [512, 146],
+      [572, 182],
+      [630, 240],
+      [686, 304],
+      [768, 376],
+    ];
+    return (
+      <g className="bd-scene">
+        <circle cx={512} cy={272} r={76} className="bd-sun" />
+        <g className="bd-ember">
+          {wisps.map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r={i === 4 ? 7.5 : 5.5} />
+          ))}
+        </g>
+      </g>
+    );
+  }
   return null;
 }
 
@@ -380,6 +503,29 @@ function SceneMid({ theme }: { theme: IslandTheme }) {
         <path className="bd-leaf-a" d="M572 244 L640 352 H504 Z" />
         <path className="bd-leaf-b" d="M572 196 L626 290 H518 Z" />
         <path className="bd-leaf-a" d="M572 196 L596 238 H548 Z" opacity={0.6} />
+      </g>
+    );
+  }
+  if (theme === 'mizuumi') {
+    // しずかな みずうみ ＋ 4まいの はすの は
+    return (
+      <g className="bd-scene">
+        <path className="bd-lake" d="M0 494 Q256 482 512 496 Q768 510 1024 494 V620 H0 Z" />
+        <path className="bd-lake-shine" d="M120 518 H340 M430 510 H620 M700 524 H910 M240 544 H410 M580 546 H770" />
+        {[350, 448, 578, 676].map((x, i) => (
+          <path key={x} className="bd-lily" d={`M${x} ${522 + (i % 2) * 14} m-18,0 a18,8 0 1,0 36,0 a18,8 0 1,0 -12,-6 l-6,6 z`} />
+        ))}
+      </g>
+    );
+  }
+  if (theme === 'touge') {
+    // とうげの てっぺんの とりい
+    return (
+      <g className="bd-scene" transform="translate(512 440)">
+        <rect x={-38} y={-88} width={11} height={92} rx={3} className="bd-torii" />
+        <rect x={27} y={-88} width={11} height={92} rx={3} className="bd-torii" />
+        <rect x={-48} y={-68} width={96} height={10} rx={4} className="bd-torii" />
+        <path className="bd-torii-top" d="M-64 -98 Q0 -88 64 -98 L58 -84 Q0 -76 -58 -84 Z" />
       </g>
     );
   }
@@ -403,6 +549,65 @@ function SceneFront({ theme }: { theme: IslandTheme }) {
       <g className="bd-scene bd-flower">
         {[60, 250, 420, 760, 930].map((x, i) => (
           <circle key={x} cx={x} cy={628 + (i % 2) * 14} r={7} />
+        ))}
+      </g>
+    );
+  }
+  if (theme === 'mizuumi') {
+    return (
+      <g className="bd-scene">
+        <Yotsuba x={110} y={638} s={1.1} />
+        <Yotsuba x={372} y={628} s={0.95} />
+        <Yotsuba x={658} y={632} s={1} />
+        <Yotsuba x={912} y={636} s={1.15} />
+      </g>
+    );
+  }
+  if (theme === 'doukutsu') {
+    return (
+      <g className="bd-scene">
+        <Crystal x={108} y={654} w={16} h={34} />
+        <Crystal x={368} y={644} w={14} h={28} />
+        <Crystal x={662} y={646} w={14} h={30} />
+        <Crystal x={916} y={652} w={16} h={34} />
+      </g>
+    );
+  }
+  if (theme === 'hanazono') {
+    // 7しょくの 7つの はな
+    const cols = ['#ff7a9e', '#ffa95c', '#ffe066', '#7bd86a', '#5ed0f5', '#7b96ff', '#c98aff'];
+    const xs = [92, 232, 366, 512, 654, 796, 932];
+    return (
+      <g className="bd-scene">
+        {xs.map((x, i) => {
+          const y = 630 + (i % 2) * 12;
+          return (
+            <g key={x} transform={`translate(${x} ${y})`}>
+              {Array.from({ length: 5 }, (_, p) => {
+                const a = (p * 2 * Math.PI) / 5 - Math.PI / 2;
+                return <circle key={p} cx={Math.cos(a) * 8} cy={Math.sin(a) * 8} r={5.5} fill={cols[i]} stroke="#2f5236" strokeWidth={2} />;
+              })}
+              <circle cx={0} cy={0} r={4.5} fill="#fff7ae" stroke="#2f5236" strokeWidth={2} />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+  if (theme === 'umi') {
+    return (
+      <g className="bd-scene bd-coral">
+        {[120, 390, 640, 895].map((x, i) => (
+          <path key={x} d={`M${x} 650 V622 M${x} 636 L${x - 10} 624 M${x} 634 L${x + 10} 622`} stroke={i % 2 === 0 ? '#ff8a7a' : '#ffba52'} strokeWidth={6} strokeLinecap="round" fill="none" />
+        ))}
+      </g>
+    );
+  }
+  if (theme === 'touge') {
+    return (
+      <g className="bd-scene bd-susuki">
+        {[130, 355, 675, 890].map((x, i) => (
+          <path key={x} d={`M${x} 650 Q${x - 10} 622 ${x - 20} 612 M${x} 650 Q${x + 4} 618 ${x + 14} 610`} strokeWidth={4.5} strokeLinecap="round" fill="none" opacity={0.85} data-idx={i} />
         ))}
       </g>
     );

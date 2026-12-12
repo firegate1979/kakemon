@@ -3,13 +3,13 @@
  *
  *   1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9
  *
- * いま あそべるのは 1・5・2・10・3 の 5しま（のこりは 絵と かけモンが できてから ひらく）。
+ * いまは 1〜10 の 全10しま すべて あそべる。
  * 強さの 数字（モヤ・ついげき など）は ぜんぶ「だん × ○」なので、しまが ふえても ここを 足すだけで いい。
  */
 import { ISLAND_MONS, type MonType } from './monsters';
 
 /** しまの 背景テーマ（Backdrop が 絵と 色を かえる）。moya = まだ モヤの 中。 */
-export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'moya';
+export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'moya';
 
 export interface StageDef {
   /** この しまの だん（1〜10） */
@@ -37,12 +37,11 @@ const INFO: Record<number, Pick<StageDef, 'place' | 'type' | 'theme'>> = {
   2: { place: 'ふたごの はま', type: 'みず', theme: 'hama' },
   10: { place: 'じゅうじゅう かざん', type: 'ほのお', theme: 'kazan' },
   3: { place: 'みつばの もり', type: 'くさ', theme: 'mori' },
-  // ここから先は まだ モヤの 中（ぞくせいは みず → ほのお → くさ の じゅんに めぐる）
-  4: { place: '？？？', type: 'みず', theme: 'moya' },
-  6: { place: '？？？', type: 'ほのお', theme: 'moya' },
-  7: { place: '？？？', type: 'くさ', theme: 'moya' },
-  8: { place: '？？？', type: 'みず', theme: 'moya' },
-  9: { place: '？？？', type: 'ほのお', theme: 'moya' },
+  4: { place: 'しずかな みずうみ', type: 'みず', theme: 'mizuumi' },
+  6: { place: 'ろっかく どうくつ', type: 'ほのお', theme: 'doukutsu' },
+  7: { place: 'なないろ はなぞの', type: 'くさ', theme: 'hanazono' },
+  8: { place: 'はっぽんあしの うみ', type: 'みず', theme: 'umi' },
+  9: { place: 'きゅうびの とうげ', type: 'ほのお', theme: 'touge' },
 };
 
 export const STAGES: readonly StageDef[] = STAGE_ORDER.map((dan) => ({

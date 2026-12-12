@@ -434,12 +434,13 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     useGame.getState().selectIsland(99);
     expect(save().currentDan).toBe(1);
     expect(screen()).toBe('home');
-    // 保護者メニュー: しまを ひらく（あそべる しまだけ）
-    expect(useGame.getState().unlockIsland(4)).toBe(false);
+    // 保護者メニュー: しまを ひらく（あそべる しまだけ。知らないだんや すでにひらいたしまは false）
+    expect(useGame.getState().unlockIsland(99)).toBe(false);
     expect(useGame.getState().unlockIsland(1)).toBe(false);
     expect(useGame.getState().unlockIsland(5)).toBe(true);
-    expect(openDans(save())).toEqual([1, 5]);
-    expect(gachaPool(save())).toEqual([...stageOf(1).wildIds, ...stageOf(5).wildIds]);
+    expect(useGame.getState().unlockIsland(4)).toBe(true);
+    expect(openDans(save())).toEqual([1, 5, 4]);
+    expect(gachaPool(save())).toEqual([...stageOf(1).wildIds, ...stageOf(5).wildIds, ...stageOf(4).wildIds]);
     // はじめての しま → とびいし → すごろくマップ
     useGame.getState().selectIsland(5);
     expect(save().currentDan).toBe(5);
@@ -496,7 +497,7 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(useGame.getState().introReturnTo).toBe('home');
   });
 
-  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3）。あいぼうの しんかは さいしょの 1回だけ', () => {
+  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）。あいぼうの しんかは さいしょの 1回だけ', () => {
     const beat = (dan: number) => {
       useGame.setState({ save: { ...save(), currentDan: dan, stages: { ...save().stages, [dan]: { ...stageProgress(save(), dan), unlocked: true, bossUnlocked: true } } } });
       useGame.getState().completeBattle(clearedBattle(20, 'boss', { questions: MULTIPLIERS.map((b) => q(dan, b)), results: MULTIPLIERS.map((b) => result(b)) }), 60);
@@ -520,10 +521,15 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
 
     expect(beat(2).unlockedDan).toBe(10);
     expect(beat(10).unlockedDan).toBe(3);
-    // 3のしまの 先は まだ ない
-    expect(beat(3).unlockedDan).toBeNull();
-    expect(openDans(save())).toEqual([1, 5, 2, 10, 3]);
-    expect(gachaPool(save())).toHaveLength(40);
+    expect(beat(3).unlockedDan).toBe(4);
+    expect(beat(4).unlockedDan).toBe(6);
+    expect(beat(6).unlockedDan).toBe(7);
+    expect(beat(7).unlockedDan).toBe(8);
+    expect(beat(8).unlockedDan).toBe(9);
+    // 9のしまが さいご
+    expect(beat(9).unlockedDan).toBeNull();
+    expect(openDans(save())).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
+    expect(gachaPool(save())).toHaveLength(75);
     // もういちど たおしても なにも ひらかない・しんかも しない
     const again = beat(1);
     expect(again).toMatchObject({ bossFirstDefeat: false, unlockedDan: null, partnerEvolved: false });

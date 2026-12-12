@@ -58,19 +58,21 @@ const planWith = (plan: BattlePlan, enemy: { hp?: number; attack?: number }): Ba
 const wallPlan = (tile: WallTile, opts: { dan?: number; thrill?: boolean; seed?: number } = {}) => buildWall(seededRng(opts.seed ?? 7), { dan: opts.dan ?? 5, tile, thrill: opts.thrill });
 
 describe('かべの 数字（しま・つよさ・リベンジ）', () => {
-  it('しまの「かべの もと」: 1のしま 400 / 5のしま 650 / 2のしま 740 / 10のしま 840 / 3のしま 930。おおモヤ③は 72%・⑥は 87%', () => {
+  it('しまの「かべの もと」: 全10しま 順番どおりに あがる。おおモヤ③は 72%・⑥は 87%', () => {
+    const ORDER = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
     expect([1, 5, 2, 10, 3].map((d) => WALL_BASE[d].hp)).toEqual([400, 650, 740, 840, 930]);
+    expect([4, 6, 7, 8, 9].map((d) => WALL_BASE[d].hp)).toEqual([1000, 1070, 1140, 1210, 1280]);
     expect(BIG_MOYA_RATIO).toEqual({ 3: 0.72, 6: 0.87 });
     expect(wallBase(5, 3)).toEqual({ hp: 470, attack: 20, rage: 0 });
     expect(wallBase(5, 6)).toEqual({ hp: 565, attack: 20, rage: 0 });
     expect(wallBase(3, 6)).toMatchObject({ hp: 810, attack: 40 });
     // おくの しまほど かべは あつい
     for (const tile of [3, 6] as const) {
-      const hps = [1, 5, 2, 10, 3].map((d) => wallBase(d, tile).hp);
+      const hps = ORDER.map((d) => wallBase(d, tile).hp);
       expect(hps).toEqual(hps.slice().sort((a, b) => a - b));
     }
     // ③ より ⑥、⑥ より ぬしの モヤが あつい
-    for (const d of [1, 5, 2, 10, 3]) {
+    for (const d of ORDER) {
       expect(wallBase(d, 3).hp).toBeLessThan(wallBase(d, 6).hp);
       expect(wallBase(d, 6).hp).toBeLessThanOrEqual(wallBase(d, 7).hp);
     }
@@ -80,12 +82,13 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect(wallBase(5, 7)).toEqual(NUSHI_WALL[5]);
     expect(NUSHI_WALL[1].hp).toBe(400);
     expect(NUSHI_WALL[3].hp).toBe(930);
+    expect(NUSHI_WALL[9].hp).toBe(1450);
     expect(wallRage(5, 7)).toBe(15);
     expect(wallRage(5, 3)).toBe(0);
     expect(wallRage(5, 7, 'easy')).toBeLessThan(wallRage(5, 7));
     expect(wallRage(5, 7, 'hard')).toBeGreaterThan(wallRage(5, 7));
     // まだ 数字の ない しまは いちばん おくの しまと 同じ
-    expect(wallBase(4, 7)).toEqual(NUSHI_WALL[3]);
+    expect(wallBase(11, 7)).toEqual(NUSHI_WALL[9]);
   });
 
   it('5のしまの かべ: ③ モヤ 470・⑥ モヤ 565・ぬし モヤ 650（しまの たんいが そのまま）', () => {
@@ -96,13 +99,18 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
   });
 
   it('かべに いる子: ③は しまの ★2、⑥は ★3（ほのお・みず・くさ の子）、ぬしの マスは しまの ぬし', () => {
-    for (const d of [1, 5, 2, 10, 3]) {
+    for (const d of [1, 5, 2, 10, 3, 4, 6, 7, 8, 9]) {
       expect(['ほのお', 'みず', 'くさ']).toContain(typeOf(wallEnemyId(d, 3)));
       expect(['ほのお', 'みず', 'くさ']).toContain(typeOf(wallEnemyId(d, 6)));
       expect(wallEnemyId(d, 3)).not.toBe(wallEnemyId(d, 6));
     }
     expect(wallEnemyId(1, 7)).toBe('icchi');
     expect(wallEnemyId(5, 7)).toBe('gotchi');
+    expect(wallEnemyId(4, 7)).toBe('yocchi');
+    expect(wallEnemyId(6, 7)).toBe('rocchi');
+    expect(wallEnemyId(7, 7)).toBe('nanacchi');
+    expect(wallEnemyId(8, 7)).toBe('hacchi');
+    expect(wallEnemyId(9, 7)).toBe('kyucchi');
   });
 
   it('てきの つよさ 3だんかい: やさしい（モヤ×0.8・こうげき×0.5）／ふつう／やりごたえ（モヤ×1.15・こうげき×1.25）', () => {
@@ -110,7 +118,7 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect(wallEnemy(5, 7, 'normal')).toMatchObject({ hp: 650, attack: 20 });
     expect(wallEnemy(5, 7, 'hard')).toMatchObject({ hp: 745, attack: 25 });
     for (const tile of [3, 6, 7] as const) {
-      for (const d of [1, 5, 2, 10, 3]) {
+      for (const d of [1, 5, 2, 10, 3, 4, 6, 7, 8, 9]) {
         expect(wallEnemy(d, tile, 'easy').hp).toBeLessThan(wallEnemy(d, tile).hp);
         expect(wallEnemy(d, tile, 'hard').hp).toBeGreaterThan(wallEnemy(d, tile).hp);
         expect(wallEnemy(d, tile, 'easy').attack).toBeLessThanOrEqual(wallEnemy(d, tile).attack);
@@ -375,6 +383,28 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
       expect(s.finished).toBe(true);
       expect(s.results.length).toBeLessThanOrEqual(9 * NUSHI_LAPS);
     }
+  });
+
+  it('9のしま ぬし キュッチ: なかまなしは 0%、★4 でんせつ＋◎みず パーティで しっかり たおせる', () => {
+    const run9 = (party: string[], partner: PartnerKey, evolved: boolean, seed: number) => {
+      const rng = seededRng(seed);
+      const plan = buildWall(rng, { dan: 9, tile: 7 });
+      let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS[partner].type, unitOf(9)));
+      let guard = 0;
+      while (!s.finished && guard++ < 500) {
+        if (canArm(s)) s = armSpecial(s);
+        if (s.misses === 0 && rng() > 0.85) s = miss(s).state;
+        else s = hit(s).state;
+      }
+      return s;
+    };
+    const wins9 = (party: string[], partner: PartnerKey, evolved: boolean) => {
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) if (run9(party, partner, evolved, seed).won) n++;
+      return n / 60;
+    };
+    expect(wins9([], 'fire', false)).toBe(0);
+    expect(wins9(['uzumaking', 'suishou'], 'water', true)).toBeGreaterThan(0.8);
   });
 });
 

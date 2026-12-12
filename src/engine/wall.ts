@@ -44,7 +44,7 @@ export function isWallTile(index: unknown): index is WallTile {
 
 /**
  * しまの「かべの もと」（5のしま かんさん・9問しょうぶの 数字）。おおモヤ③・⑥は これの 72%・87%。
- * しまの 順番（1 → 5 → 2 → 10 → 3）で だんだん つよく なる。
+ * しまの 順番（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）で だんだん つよく なる。
  */
 export const WALL_BASE: Readonly<Record<number, { hp: number; attack: number }>> = {
   1: { hp: 400, attack: 10 },
@@ -52,9 +52,14 @@ export const WALL_BASE: Readonly<Record<number, { hp: number; attack: number }>>
   2: { hp: 740, attack: 30 },
   10: { hp: 840, attack: 40 },
   3: { hp: 930, attack: 45 },
+  4: { hp: 1000, attack: 45 },
+  6: { hp: 1070, attack: 50 },
+  7: { hp: 1140, attack: 50 },
+  8: { hp: 1210, attack: 55 },
+  9: { hp: 1280, attack: 60 },
 };
-/** まだ 数字が ない しま（これから ひらく しま）は いちばん おくの しまと 同じ。 */
-const LAST_BASE = { hp: 930, attack: 45 };
+/** まだ 数字が ない しまは いちばん おくの しまと 同じ。 */
+const LAST_BASE = { hp: 1280, attack: 60 };
 
 /**
  * ぬしの つよさ（5のしま かんさん・たおせるまで つづく バトルの 数字）。rage = 1しゅう（9問）ごとに ふえる こうげき。
@@ -65,6 +70,11 @@ const LAST_BASE = { hp: 930, attack: 45 };
  *   2のしま ニッチ（みず）  : ◎なし 0%／★1×2＋◎くさ 14〜60%／★2×2＋◎ 68〜100%
  *   10のしま ジュッチ（ほのお）: ◎なし 0%／★2×2＋◎みず 44〜96%／★3＋★2＋◎ 41〜100%
  *   3のしま サッチ（くさ）  : ◎なし 0%／★3＋★2＋◎ほのお 2〜93%／★3×2＋◎ 40〜100%
+ *   4のしま ヨッチ（みず）  : ◎なし 0%／★3×2＋◎くさ で 50〜100%
+ *   6のしま ロッチ（ほのお）: ◎みず と ★3〜★4 を そだてて こえられる
+ *   7のしま ナナッチ（くさ）: ◎ほのお と ★3〜★4 を そだてて こえられる
+ *   8のしま ハッチ（みず）  : ◎くさ と ★3〜★4 を そだてて こえられる
+ *   9のしま キュッチ（ほのお）: ◎みず ＋ ★4 でんせつ で しっかり たおせる
  * （はばは ロールの くみあわせ。こうげき だけ・まもり だけ より、まぜた ほうが かちやすい）
  */
 export const NUSHI_WALL: Readonly<Record<number, { hp: number; attack: number; rage: number }>> = {
@@ -73,8 +83,13 @@ export const NUSHI_WALL: Readonly<Record<number, { hp: number; attack: number; r
   2: { hp: 800, attack: 35, rage: 15 },
   10: { hp: 880, attack: 40, rage: 20 },
   3: { hp: 930, attack: 45, rage: 20 },
+  4: { hp: 1020, attack: 45, rage: 20 },
+  6: { hp: 1120, attack: 50, rage: 20 },
+  7: { hp: 1220, attack: 50, rage: 25 },
+  8: { hp: 1320, attack: 55, rage: 25 },
+  9: { hp: 1450, attack: 60, rage: 25 },
 };
-const LAST_NUSHI = { hp: 930, attack: 45, rage: 20 };
+const LAST_NUSHI = { hp: 1450, attack: 60, rage: 25 };
 
 /** おおモヤ③・⑥の つよさ（しまの「かべの もと」に たいする わりあい）。 */
 export const BIG_MOYA_RATIO: Readonly<Record<3 | 6, number>> = { 3: 0.72, 6: 0.87 };
