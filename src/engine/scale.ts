@@ -10,6 +10,17 @@
  * - ひっさつの ヒット数は どの しまでも 同じ（答えの 数が そのまま 大きく なるから）。
  */
 
+import { homeDanOf, STAGE_ORDER } from '../data/stages';
+
+export function islandPower(dan: number): number {
+  const index = STAGE_ORDER.indexOf(dan);
+  return index >= 7 ? 1.3 : index >= 3 ? 1.15 : 1;
+}
+
+export function monsterPower(id: string): number {
+  return islandPower(homeDanOf(id) ?? 0);
+}
+
 /** もとに なる だん（いまの 数字が 作られた しま）。 */
 export const BASE_UNIT = 5;
 /** たんいの さいしょう（1のしま用）。 */

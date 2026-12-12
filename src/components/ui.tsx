@@ -1,6 +1,7 @@
 import { GEM_COLORS, RARITY_LABEL, ROLE_NAME, roleShort, roleText, TYPE_COLOR, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
 import type { IslandTheme } from '../data/stages';
-import { unitOf } from '../engine/scale';
+import { pursuitOf } from '../engine/party';
+import { monsterPower, unitOf } from '../engine/scale';
 import { skillChargeText, skillOf, skillShortDesc } from '../engine/skills';
 import type { Mastery } from '../engine/types';
 import { useStage } from '../layout/StageContext';
@@ -250,14 +251,17 @@ export function PowerBadge({ roles, size = 18 }: { roles: Role[]; size?: number 
 }
 
 /** ロールの せつめい（1ぎょうずつ）。 */
-export function RoleList({ roles, size = 26 }: { roles: Role[]; size?: number }) {
+export function RoleList({ roles, monId, size = 26 }: { roles: Role[]; monId: string; size?: number }) {
   const unit = useGame((s) => unitOf(s.save.currentDan));
   return (
     <ul className="skill-list">
+      {roles.length > 0 && !roles.some((role) => role.kind === 'atk') && (
+        <li><RoleIcon kind="atk" size={size} /><span>ついげき +{pursuitOf(monId, undefined, unit)}</span></li>
+      )}
       {roles.map((r) => (
         <li key={r.kind}>
           <RoleIcon kind={r.kind} size={size} />
-          <span>{roleText(r, unit)}</span>
+          <span>{roleText(r, unit, monsterPower(monId))}</span>
         </li>
       ))}
     </ul>

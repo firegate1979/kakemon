@@ -10,7 +10,7 @@
  * - 完全無音。出題・おぼえ度には一切さわらない。
  */
 import { isBossId, rarityOf, rolesOf, type RoleKind } from '../data/monsters';
-import { BASE_UNIT, scaled } from './scale';
+import { BASE_UNIT, monsterPower, scaled } from './scale';
 
 export type SkillKind = RoleKind;
 export type SkillTier = 1 | 2 | 3 | 4;
@@ -33,6 +33,7 @@ export interface ActiveSkillDef {
   barrierHalfHits: number;
   /** パワーチャージの 追加ヒット数（+1〜+3） */
   extraHits: number;
+  hitBonus: number;
 }
 
 export const SKILL_NAME: Readonly<Record<SkillKind, string>> = {
@@ -67,17 +68,19 @@ export function skillOf(id: string): ActiveSkillDef | null {
   const kind = roles[0].kind;
   const tier = skillTierOf(id);
   const barrier = SKILL_BARRIER[tier];
+  const boost = monsterPower(id);
   return {
     kind,
     tier,
     name: SKILL_NAME[kind],
     maxGauge: SKILL_MAX_GAUGE[tier],
     timing: kind === 'hp' || kind === 'def' ? 'instant' : 'arm',
-    aoeBonus: kind === 'atk' ? SKILL_AOE_BONUS[tier] : 0,
-    healAmount: kind === 'hp' ? SKILL_HEAL[tier] : 0,
+    aoeBonus: kind === 'atk' ? Math.round((SKILL_AOE_BONUS[tier] + 5) * boost) - 5 : 0,
+    healAmount: kind === 'hp' ? Math.round(SKILL_HEAL[tier] * boost) : 0,
     barrierHits: kind === 'def' ? barrier.hits : 0,
-    barrierHalfHits: kind === 'def' ? barrier.half : 0,
+    barrierHalfHits: kind === 'def' ? barrier.half + (tier < 4 && boost > 1 ? 1 : 0) : 0,
     extraHits: kind === 'sp' ? SKILL_EXTRA_HITS[tier] : 0,
+    hitBonus: kind === 'sp' ? (tier === 4 ? 12 : Math.round(20 * (boost - 1))) : 0,
   };
 }
 
@@ -102,10 +105,10 @@ export function skillShortDesc(skill: ActiveSkillDef, unit: number = BASE_UNIT):
       return `みんなの げんきを +${skillHealValue(skill, unit)} かいふく！`;
     case 'def':
       return skill.barrierHalfHits > 0
-        ? 'つぎの こうげきを 1かい ふせぎ、つぎも はんぶん！'
+        ? `こうげきを ${skill.barrierHits}かい ふせぎ、そのあと ${skill.barrierHalfHits}かい はんぶん！`
         : `つぎの こうげきを ${skill.barrierHits}かい ぜんぶ ふせぐ！`;
     case 'sp':
-      return `つぎの せいかいが +${skill.extraHits}ヒット れんぞく！`;
+      return `つぎの せいかいが +${skill.extraHits}ヒット れんぞく！${skill.hitBonus > 0 ? ` おまけ +${scaled(skill.hitBonus, unit)}` : ''}`;
   }
 }
 

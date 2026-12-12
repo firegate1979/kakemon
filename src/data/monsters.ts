@@ -55,14 +55,15 @@ export const ROLE_VALUES: Record<RoleKind, readonly [number, number, number, num
  * ロールの 数字。unit は しまの「つよさの たんい」（5のしま = 5。わたさない時は 5のしまの 数字）。
  * ひっさつの ヒット数だけは どの しまでも 同じ。
  */
-export function roleValue(role: Role, unit: number = 5): number {
+export function roleValue(role: Role, unit: number = 5, power = 1): number {
   const v = ROLE_VALUES[role.kind][role.level - 1];
-  return role.kind === 'sp' ? v : Math.round((v / 5) * unit);
+  const boosted = role.kind === 'def' && role.level < 4 ? Math.min(19, v * power) : v * power;
+  return role.kind === 'sp' ? v : Math.round((boosted / 5) * unit);
 }
 
 /** ロールの ひとこと説明（ずかん・なかま画面）。 */
-export function roleText(role: Role, unit: number = 5): string {
-  const v = roleValue(role, unit);
+export function roleText(role: Role, unit: number = 5, power = 1): string {
+  const v = roleValue(role, unit, power);
   switch (role.kind) {
     case 'atk':
       return `ついげきが つよい +${v}`;

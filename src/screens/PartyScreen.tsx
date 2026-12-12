@@ -17,6 +17,8 @@ import {
   type TypeFilter,
 } from '../engine/monsterFilter';
 import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
+import { learnedPartnerSkills, PARTNER_SKILLS } from '../engine/partnerSkills';
+import { defeatedBossIds } from '../store/saveData';
 import { unitOf } from '../engine/scale';
 import { wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
@@ -73,6 +75,9 @@ export function PartyScreen() {
 
   useEffect(() => () => setPendingJoin(null), [setPendingJoin]);
 
+  const clears = defeatedBossIds(save).length;
+  const partnerSkills = learnedPartnerSkills(clears);
+  const nextSkill = PARTNER_SKILLS.find((skill) => skill.clears > clears);
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ちからの 数字は いま いる しまの たんい（だん × ○）
   const meters = powerMeters(teamStats(party, save.partnerStage === 2, undefined, undefined, unitOf(save.currentDan)));
@@ -169,6 +174,10 @@ export function PartyScreen() {
                 <span className="party-slot-label">あいぼう</span>
                 <span className="party-slot-name">{MONS[partnerId].name}</span>
               </div>
+              <ul className="party-partner-skills" aria-label="おぼえた わざ">
+                {partnerSkills.map((skill) => <li key={skill.id}>{skill.name} <b>{skill.cost}</b></li>)}
+              </ul>
+              {nextSkill && <small className="party-partner-next">あと{nextSkill.clears - clears}しま クリアで<br />{nextSkill.name}を おぼえる！</small>}
             </div>
             {Array.from({ length: PARTY_SIZE }, (_, slot) => {
               const id = party[slot];
@@ -343,7 +352,7 @@ export function PartyScreen() {
                   {portrait || rolesOf(selected).length > 2 ? (
                     <RoleChips roles={rolesOf(selected)} size={portrait ? 14 : 20} />
                   ) : (
-                    <RoleList roles={rolesOf(selected)} size={22} />
+                    <RoleList monId={selected} roles={rolesOf(selected)} size={22} />
                   )}
                   <SkillBox monId={selected} compact={portrait} />
                   <p className="party-detail-kizuna">

@@ -247,7 +247,7 @@ export function ZukanScreen() {
                   {portrait || rolesOf(entry.monId).length > 2 ? (
                     <RoleChips roles={rolesOf(entry.monId)} size={22} />
                   ) : (
-                    <RoleList roles={rolesOf(entry.monId)} size={24} />
+                    <RoleList monId={entry.monId} roles={rolesOf(entry.monId)} size={24} />
                   )}
                   <SkillBox monId={entry.monId} compact={portrait} />
                 </div>

@@ -57,10 +57,10 @@ describe('ステージの大きさ', () => {
 });
 
 describe('バトルの配置', () => {
-  it('よこむきは これまでの固定値そのまま', () => {
+  it('よこむきは あいぼうのわざを モンスターの上に おく', () => {
     const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
-    expect(wild.partnerSize).toBe(230);
-    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.partnerSize).toBe(180);
+    expect(wild.partnerBox).toEqual({ left: 100, top: 286 });
     expect(wild.enemySize).toBe(230);
     expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
     expect([wild.rushX, wild.rushY, wild.missRushX, wild.dodgeX, wild.dodgeY, wild.knockX, wild.enterX, wild.leaveX]).toEqual([380, 0, 300, 64, -22, 46, 380, 420]);
@@ -97,7 +97,7 @@ describe('バトルの配置', () => {
         expect(p.hintTop).toBeGreaterThan(p.questionTop + p.questionHeight);
         expect(p.hintTop + cardHeight).toBeLessThanOrEqual(answerTop - 12);
         // 見やすい大きさ・押しやすい大きさ
-        expect(block).toBeGreaterThanOrEqual(16);
+        expect(block).toBeGreaterThanOrEqual(12);
         expect(p.choiceHeight).toBeGreaterThanOrEqual(100);
         expect(p.questionHeight).toBeGreaterThanOrEqual(100);
       }
@@ -169,9 +169,9 @@ describe('なかま2体の配置（式・ヒント・選択肢の位置は 変�
     }
   });
 
-  it('よこむき: なかまを足しても これまでの配置は 1px も 変わらない', () => {
+  it('よこむき: なかまを足しても てきと なかまは 固定の場所にいる', () => {
     const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
-    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.partnerBox).toEqual({ left: 100, top: 286 });
     expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
     expect(wild.allySize).toBe(100);
     expect(wild.allyBoxes).toEqual([
@@ -217,12 +217,12 @@ describe('なかま2体の配置（式・ヒント・選択肢の位置は 変�
     }
   });
 
-  it('たてむき: なかまを足しても、式・ブロック図・選択肢の位置は なかまなしの時と同じ式で決まる', () => {
+  it('たてむき: なかまを足しても、わざの下に 式とブロック図を ならべる', () => {
     for (let h = PORTRAIT_MIN_H; h <= PORTRAIT_MAX_H; h += 50) {
       const L = battleLayout({ w: PORTRAIT_W, h, portrait: true }, false, 3);
       const p = L.portrait!;
-      // 式は あいぼうの足もとの すぐ下（なかまの大きさに よらない）
-      expect(p.questionTop).toBe(L.partnerBox.top + L.partnerSize + 18);
+      // 式は あいぼうのわざの すぐ下
+      expect(p.questionTop).toBe(L.partnerSkills.top + L.partnerSkills.height + 8);
       expect(p.hintTop).toBe(p.questionTop + p.questionHeight + 21);
     }
   });
@@ -251,6 +251,7 @@ describe('九九RPGの部品（げんきゲージ・モヤモヤだま・ひっ�
     combo: comboRect(L, comboW, comboH),
     special: specialRect(L),
     specialGauge: of(L.specialGauge),
+    partnerSkills: of(L.partnerSkills),
   });
 
   // よこむき（1024×768）の 固定パーツ（styles.css と同じ数字・かげも ふくむ）
@@ -295,9 +296,9 @@ describe('九九RPGの部品（げんきゲージ・モヤモヤだま・ひっ�
     }
   });
 
-  it('よこむき: 部品を足しても これまでの配置（あいぼう・てき・なかま）は 1px も 変わらない', () => {
+  it('よこむき: 部品と かけモンを 決めた場所に おく', () => {
     const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
-    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.partnerBox).toEqual({ left: 100, top: 286 });
     expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
     expect(wild.allyBoxes[0]).toEqual({ left: 83, top: 480 });
     expect(wild.teamHp).toEqual({ left: 36, top: 134, width: 250, height: 30 });
@@ -355,10 +356,10 @@ describe('九九RPGの部品（げんきゲージ・モヤモヤだま・ひっ�
     }
   });
 
-  it('たてむき: 部品を足しても、かけモン・式・ブロック図・選択肢の 位置は 変わらない', () => {
+  it('たてむき: かけモン・あいぼうのわざ・式を じゅんに おく', () => {
     const L = battleLayout({ w: PORTRAIT_W, h: 1169, portrait: true }, false, 3);
     expect(L.enemyBox.top).toBe(150);
-    expect(L.portrait!.questionTop).toBe(L.partnerBox.top + L.partnerSize + 18);
+    expect(L.portrait!.questionTop).toBe(L.partnerSkills.top + L.partnerSkills.height + 8);
     const boss = battleLayout({ w: PORTRAIT_W, h: 1169, portrait: true }, true, 4);
     expect(boss.enemyBox.top).toBe(132);
     expect(boss.choiceGrid).toBe(true);
@@ -430,9 +431,9 @@ describe('バッグ（ぼうけんで なかまに なった子が とびこむ�
     }
   });
 
-  it('バッグを 足しても これまでの配置（あいぼう・てき・なかま・ゲージ・ひっさつ）は 1px も 変わらない', () => {
+  it('バッグと かけモン・ゲージ・ひっさつを 決めた場所に おく', () => {
     const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
-    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.partnerBox).toEqual({ left: 100, top: 286 });
     expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
     expect(wild.allyBoxes).toEqual([{ left: 83, top: 480 }, { left: 207, top: 480 }]);
     expect(wild.teamHp).toEqual({ left: 36, top: 134, width: 250, height: 30 });

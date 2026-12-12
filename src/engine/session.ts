@@ -1,7 +1,7 @@
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import type { MonType, Rarity } from '../data/monsters';
-import { BASE_UNIT, unitOf } from './scale';
+import { BASE_UNIT, islandPower, unitOf } from './scale';
 import { DAN, MULTIPLIERS, type MasteryMap, type Question, type QuestionResult } from './types';
 
 /** ぼうけん1回の問題数（かならず 12問 出る）。 */
@@ -288,6 +288,17 @@ export function scaleForDan(e: EnemyPlan, dan: number): EnemyPlan {
     ...e,
     hp: Math.max(1, Math.round((e.hp / BASE_UNIT) * hpUnitOf(dan))),
     attack: Math.max(1, Math.round((e.attack / BASE_UNIT) * unitOf(dan))),
+  };
+}
+
+export function scaleEnemyForIsland(enemy: EnemyPlan, dan: number): EnemyPlan {
+  const power = islandPower(dan);
+  if (power === 1) return enemy;
+  return {
+    ...enemy,
+    hp: Math.round(enemy.hp * power),
+    attack: Math.round(enemy.attack * power),
+    ...(enemy.minions ? { minions: enemy.minions.map((minion) => scaleEnemyForIsland(minion, dan)) } : {}),
   };
 }
 

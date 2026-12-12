@@ -4,6 +4,7 @@ import { rollsDrop } from './drops';
 import { BASE_UNIT, scaled, toUnit } from './scale';
 import { damageTaken, SOLO_TEAM, type TeamStats } from './party';
 import type { BattlePlan, EnemyPlan, WallRules } from './session';
+import { learnedPartnerSkills, PARTNER_GAUGE_MAX, type PartnerSkillId } from './partnerSkills';
 import { skillAoeBonusValue, skillHealValue, skillOf, type ActiveSkillDef, type SkillKind } from './skills';
 import type { Question, QuestionResult } from './types';
 
@@ -69,6 +70,7 @@ export interface EnemyHitDetail {
   pursuitMatchups: Matchup[];
   partnerPursuit: number;
   skillBonus: number;
+  answerHits: number;
   defeated: boolean;
   drop: string | null;
 }
@@ -149,6 +151,9 @@ export interface BattleState {
   targetIndex?: number;
   /** なかま 1体ずつの アクティブスキル状態 */
   allySkills?: AllySkillState[];
+  partnerClears: number;
+  partnerGauge: number;
+  partnerArmed: PartnerSkillId | null;
   /** 🛡 てっぺきバリア: 次の 敵攻撃を ぜんぶ ふせぐ のこり回数 */
   barrier?: number;
   /** 🛡 てっぺきバリア: 次の 敵攻撃を はんぶんに ふせぐ のこり回数 */
@@ -263,6 +268,7 @@ export interface HitEvent {
   aoe?: boolean;
   /** この正解で 発動・消費された 仲間スキルの スロット番号 */
   skillsFired?: number[];
+  partnerSkill?: PartnerSkillId;
   /** この正解で 新たに「スキルOK！」になった 仲間スロット番号 */
   skillJustReady?: number[];
   /** この正解で モヤが 0 に なった てき（field の インデックス） */
@@ -330,7 +336,7 @@ function makeAllySkills(team: TeamStats, gaugeStart: number): AllySkillState[] {
     .filter((x): x is AllySkillState => x !== null);
 }
 
-export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats = SOLO_TEAM): BattleState {
+export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats = SOLO_TEAM, partnerClears = 0): BattleState {
   if (plan.questions.length === 0 || plan.enemies.length === 0) throw new Error('empty battle plan');
   const attackEvery = Math.max(1, plan.attackEvery);
   const gauge = Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0)));
@@ -379,6 +385,9 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     genkiBonus: 0,
     drops: [],
     allySkills: makeAllySkills(team, gauge),
+    partnerClears,
+    partnerGauge: Math.min(PARTNER_GAUGE_MAX, plan.gaugeStart ?? 0),
+    partnerArmed: null,
     barrier: 0,
     barrierHalf: 0,
     skillsUsed: 0,
@@ -524,6 +533,12 @@ export function armSpecial(s: BattleState): BattleState {
 }
 
 /** なかまの アクティブスキルが タップで つかえる（または 構えを とりけせる）状態か。 */
+export function armPartnerSkill(s: BattleState, id: PartnerSkillId): BattleState {
+  const skill = learnedPartnerSkills(s.partnerClears).find((entry) => entry.id === id);
+  if (s.finished || s.partnerArmed || !skill || s.partnerGauge < skill.cost) return s;
+  return { ...s, partnerGauge: s.partnerGauge - skill.cost, partnerArmed: id };
+}
+
 export function canUseAllySkill(s: BattleState, slot: number): boolean {
   if (s.finished) return false;
   const st = s.allySkills?.[slot];
@@ -677,7 +692,9 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     else if (sk.kind === 'sp') armedSpSlots.push(idx);
   });
   const skillsFired = [...armedAtkSlots, ...armedSpSlots];
-  const isAoE = armedAtkSlots.length > 0;
+  const partnerSkill = s.partnerArmed;
+  const partnerExtraHits = learnedPartnerSkills(s.partnerClears).find((skill) => skill.id === partnerSkill)?.extraHits ?? 0;
+  const isAoE = armedAtkSlots.length > 0 || partnerSkill === 'sweep';
   const aoeBonusSum = retry
     ? 0
     : armedAtkSlots.reduce((sum, idx) => {
@@ -689,14 +706,16 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     return sum + (def ? def.extraHits : 0);
   }, 0);
 
+  const spBonus = retry ? 0 : armedSpSlots.reduce((sum, idx) => sum + scaled(skillOf(allySkills[idx].id)?.hitBonus ?? 0, unit), 0);
+
   // ひっさつ / パワーチャージ: さいごの問題は 自動フィニッシュ。それ以外は かまえていた時だけ
   const baseHits = last || s.armed ? s.team.specialHits : 1;
-  const totalHits = baseHits + spExtraHits;
+  const totalHits = baseHits + spExtraHits + partnerExtraHits;
   const special: HitEvent['special'] = last
     ? { kind: 'finish', hits: totalHits }
     : s.armed
       ? { kind: 'special', hits: totalHits }
-      : spExtraHits > 0
+      : spExtraHits + partnerExtraHits > 0
         ? { kind: 'skill', hits: totalHits }
         : null;
 
@@ -707,7 +726,6 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   const hitIndices = isAoE || (last && !wall) ? (aliveIndices.length > 0 ? aliveIndices : [targetIdx]) : [targetIdx];
 
   const hitDetails: EnemyHitDetail[] = [];
-  const answerDamage = q.answer * totalHits;
   for (const idx of hitIndices) {
     const enemy = field[idx];
     // 3すくみ: かわるのは なかまの 小さな ついげき と、てきの こうげきの つよさ だけ（答えの数は そのまま）
@@ -718,11 +736,13 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     const pursuitSum = pursuit.reduce((n, v) => n + v, 0) + partnerPursuit;
 
     const hpBefore = enemy.hp;
-    let hpAfterAnswer = Math.max(0, hpBefore - answerDamage);
-    let hpAfter = Math.max(0, hpAfterAnswer - pursuitSum - aoeBonusSum);
+    const answerHits = idx === targetIdx ? totalHits : totalHits - partnerExtraHits;
+    const skillBonus = aoeBonusSum + (idx === targetIdx ? spBonus : 0);
+    let hpAfterAnswer = Math.max(0, hpBefore - q.answer * answerHits);
+    let hpAfter = Math.max(0, hpAfterAnswer - pursuitSum - skillBonus);
     if (last && !wall) {
       // みんなで フィニッシュ: のこりの モヤは ぜんぶ はれる（かべバトルは じぶんの ちからで 0 に する）
-      if (pursuitSum === 0 && aoeBonusSum === 0) hpAfterAnswer = 0;
+      if (pursuitSum === 0 && skillBonus === 0) hpAfterAnswer = 0;
       hpAfter = 0;
     }
     field[idx] = { ...enemy, hp: hpAfter };
@@ -735,7 +755,8 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
       pursuit,
       pursuitMatchups,
       partnerPursuit,
-      skillBonus: aoeBonusSum,
+      skillBonus,
+      answerHits,
       defeated,
       drop: null,
     });
@@ -971,6 +992,8 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     genkiBonus: bonus,
     drops,
     allySkills: nextAllySkills,
+    partnerArmed: null,
+    partnerGauge: retry ? s.partnerGauge : Math.min(PARTNER_GAUGE_MAX, s.partnerGauge + gaugeGain),
     barrier,
     barrierHalf,
     skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length,
@@ -1009,6 +1032,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     word: pickWord({ combo, fever, retry, enemyDefeated }),
     hits: hitDetails,
     ...(isAoE ? { aoe: true } : {}),
+    ...(partnerSkill ? { partnerSkill } : {}),
     ...(skillsFired.length > 0 ? { skillsFired } : {}),
     ...(skillJustReady.length > 0 ? { skillJustReady } : {}),
     ...(defeatedIndices.length > 0 ? { defeatedIndices } : {}),

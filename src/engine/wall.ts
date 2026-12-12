@@ -30,7 +30,7 @@ import { damageTaken, PARTY_SIZE, rolePower, teamStats, type Party, type TeamSta
 import { makeQuestion } from './questions';
 import { pick, shuffle, type Rng } from './rng';
 import { BASE_UNIT, scaled, toUnit, unitOf } from './scale';
-import { ADVENTURE_CHOICES, BOSS_CHOICES, scaleForDan, type BattlePlan, type Difficulty, type EnemyPlan } from './session';
+import { ADVENTURE_CHOICES, BOSS_CHOICES, scaleEnemyForIsland, scaleForDan, type BattlePlan, type Difficulty, type EnemyPlan } from './session';
 import { skillAoeBonusValue, skillHealValue, skillOf } from './skills';
 import { MAX_MASTERY, MULTIPLIERS, type MasteryMap } from './types';
 
@@ -167,7 +167,7 @@ export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 
     attack: round5(base.attack * d.attackMul),
   };
   const id = wallEnemyId(dan, tile);
-  const e: EnemyPlan = { ...scaleForDan(five, dan), id, type: typeOf(id), big: tile !== NUSHI_TILE };
+  const e: EnemyPlan = { ...scaleEnemyForIsland(scaleForDan(five, dan), dan), id, type: typeOf(id), big: tile !== NUSHI_TILE };
   // おおモヤを はらした時の メダル（ぬしは いつもの +5）
   if (tile !== NUSHI_TILE) e.defeatBonus = tile === 3 ? 3 : 4;
   return e;
@@ -217,7 +217,7 @@ export function wallMinions(dan: number, tile: WallTile, difficulty: Difficulty 
       attack: round5(Math.max(5, base.attack * spec.atkRatio * d.attackMul)),
     };
     return {
-      ...scaleForDan(five, dan),
+      ...scaleEnemyForIsland(scaleForDan(five, dan), dan),
       id,
       type: typeOf(id),
       rarity: wildRarityOf(id),

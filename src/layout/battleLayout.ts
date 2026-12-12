@@ -1,7 +1,6 @@
 /**
  * バトル画面の配置を決める純粋なロジック（Vitest でテスト）。
- * よこむきは これまでの固定値そのまま。たてむきは
- * 「上: ステータス・モンスター・モヤHP → 中: 式とブロック図 → 下: 大きな選択肢」に ならべる。
+ * たてむきは ステータス・モンスター・あいぼうのわざ・式とブロック図・選択肢 のじゅん。
  */
 import { clamp, PORTRAIT_W, tallness } from './stage';
 
@@ -50,6 +49,7 @@ export interface BattleLayout {
   /** ひっさつボタン（まるい）と ★5つの ゲージ。式・ヒント・選択肢・かけモンの どれとも 重ならない あき領域 */
   special: Rect;
   specialGauge: Rect;
+  partnerSkills: Rect;
   /** バッグ（ぼうけんで なかまに なった子が とびこむ）。HUD・なまえ・ゲージ・かけモンの どれとも 重ならない あき領域 */
   bag: Rect;
   /** 正解のとき あいぼうが突進する きょり */
@@ -154,8 +154,8 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
               makeSlot({ left: 681, top: 344 }, 102, { left: 668, top: 448, width: 128, height: 26 }),
             ];
     return {
-      partnerSize: 230,
-      partnerBox: { left: 80, top: 236 },
+      partnerSize: 180,
+      partnerBox: { left: 100, top: 286 },
       enemySize: count === 1 ? enemySize : enemySlots[0].size,
       enemyBox: count === 1 ? enemyBox : enemySlots[0].box,
       enemySlots,
@@ -172,7 +172,8 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
       enemyRow,
       orbSize: 28,
       orbGap: 4,
-      combo: { left: 36, top: 178 },
+      combo: { left: 36, top: 234 },
+      partnerSkills: { left: 36, top: 170, width: 270, height: 54 },
       // てき（下はし 466 / ぬし 478）と 選択肢（上はし 596）の間、ヒント（右はし 607）より右
       special: { left: 838, top: 488, width: 96, height: 96 },
       specialGauge: { left: 684, top: 519, width: 146, height: 34 },
@@ -199,7 +200,7 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
   const k = tallness(H);
   const baseEnemySize = Math.round((isBoss ? 190 : 150) + 50 * k);
   const baseEnemyTop = isBoss ? 132 : 150;
-  const drop = Math.round((isBoss ? 40 : 120) * k);
+  const drop = Math.round((isBoss ? 28 : 102) * k);
   const basePartnerSize = Math.round(130 + 40 * k);
   const partnerLeft = count === 1 ? 18 : 14;
   const baseEnemyBox: Box = { left: PORTRAIT_W - (isBoss ? 10 : 18) - baseEnemySize, top: baseEnemyTop };
@@ -309,14 +310,15 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
   const rushX = Math.max(40, enemyBox.left - 14 - (partnerBox.left + partnerSize));
   const rushY = count === 1 ? -Math.round(drop * 0.8) : Math.round(enemyBox.top + enemySize / 2 - (partnerBox.top + partnerSize / 2));
 
-  const questionTop = fightersBottom + 18;
-  const questionHeight = Math.round(104 + 22 * k);
+  const partnerSkills: Rect = { left: 14, top: fightersBottom + 4, width: PORTRAIT_W - 28, height: 54 };
+  const questionTop = partnerSkills.top + partnerSkills.height + 8;
+  const questionHeight = Math.round(100 + 26 * k);
 
   // 式の下 〜 選択肢の上 が ブロック図の場所。
   // 4択は、ブロック図が小さくなりすぎない高さがあれば 2×2 の大きなボタン。なければ 1れつ。
   const hintTop = questionTop + questionHeight + 9 + 12;
   const plan = (grid: boolean) => {
-    const choiceHeight = grid ? Math.round(100 + 12 * k) : Math.round(118 + 30 * k);
+    const choiceHeight = grid ? 100 : Math.round(118 + 30 * k);
     const answerHeight = (grid ? choiceHeight * 2 + 18 : choiceHeight) + 12;
     const answerTop = H - 26 - answerHeight;
     return { choiceHeight, answerHeight, block: fitHintBlock(answerTop - 12 - hintTop) };
@@ -347,6 +349,7 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     combo,
     special,
     specialGauge,
+    partnerSkills,
     // げんきゲージ（右はし 214）と てきの ぎょう（左はし 276）の あいだ。なまえ（〜104）の 下の ぎょう
     bag: { left: 222, top: PORTRAIT_BAR_TOP - 6, width: 40, height: 36 },
     rushX,

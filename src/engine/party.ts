@@ -10,7 +10,7 @@ import { BOSS_ID, BOSS_IDS, LEGEND_IDS, rarityOf, rolesOf, roleValue, typeOf, WI
 import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
-import { BASE_UNIT, scaled } from './scale';
+import { BASE_UNIT, monsterPower, scaled } from './scale';
 
 /** いっしょに行ける なかまの数（あいぼうは べつ）。 */
 export const PARTY_SIZE = 2;
@@ -75,12 +75,12 @@ export const SOLO_TEAM: TeamStats = { maxHp: BASE_HP, pursuits: [], defense: 0, 
 /** その子の ロールの数字（もっていなければ 0）。 */
 export function roleOf(id: string, kind: RoleKind, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT): number {
   const r = roles(id).find((x) => x.kind === kind);
-  return r ? roleValue(r, unit) : 0;
+  return r ? roleValue(r, unit, monsterPower(id)) : 0;
 }
 
 /** なかま 1体の ついげき（⚔ロールなら +10/+15/+20、ほかは +5。ほかの しまは たんい ぶん）。 */
 export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT): number {
-  return Math.max(scaled(BASE_PURSUIT, unit), roleOf(id, 'atk', roles, unit));
+  return Math.max(scaled(BASE_PURSUIT * monsterPower(id), unit), roleOf(id, 'atk', roles, unit));
 }
 
 /**

@@ -1,3 +1,60 @@
+/* あいぼうの共通ゲージと習得済みのわざ */
+.partner-skills {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  grid-template-rows: 17px 1fr;
+  gap: 2px;
+  color: var(--ink);
+}
+.partner-skill-meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: #fff8e0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.partner-skill-meter progress {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  accent-color: #9966e8;
+}
+.partner-skill-buttons { display: flex; gap: 4px; }
+.partner-skill-buttons button {
+  flex: 1;
+  min-width: 0;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #ebe6f6;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.partner-skill-buttons button b { padding-left: 2px; }
+.partner-skill-buttons button:disabled { cursor: default; }
+.partner-skill-buttons .is-ready {
+  background: #fff08c;
+  box-shadow: 0 0 8px #fff095;
+  cursor: pointer;
+}
+.partner-skill-buttons .is-armed { background: #f0b7ff; }
+.is-portrait .partner-skill-buttons button { font-size: 18px; }
+.party-partner-skills {
+  padding: 0;
+  margin: 2px 0 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.party-partner-skills b { color: #643ca7; }
+.party-partner-next { text-align: center; font-size: 12px; line-height: 1.2; }
+.special-cutin-burst .special-cutin-text { color: #ffe066; text-shadow: 0 0 24px #ff6fb5; }
+
 /* ───────── 複数敵ターゲット選択 ＆ アクティブスキル ───────── */
 
 .battle-enemy-group {

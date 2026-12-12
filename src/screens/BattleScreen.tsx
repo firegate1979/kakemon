@@ -15,6 +15,7 @@ import {
   CHARGE_STEP,
   chargeUp,
   createBattle,
+  armPartnerSkill,
   currentQuestion,
   enemyOrbsLit,
   FIRST_LAP,
@@ -34,6 +35,7 @@ import {
   type MissEvent,
 } from '../engine/battle';
 import { DUNGEON_MULTI_FLOOR, DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
+import { learnedPartnerSkills, PARTNER_GAUGE_MAX, PARTNER_SKILLS, type PartnerSkillId } from '../engine/partnerSkills';
 import { skillOf } from '../engine/skills';
 import { needsAutoHint } from '../engine/mastery';
 import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
@@ -41,7 +43,7 @@ import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../
 import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
-import { buildAdventure, isFirstEver, planScaleDan, type BattlePlan, type PlanOptions } from '../engine/session';
+import { buildAdventure, isFirstEver, planScaleDan, scaleEnemyForIsland, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout, orbsWidth } from '../layout/battleLayout';
@@ -49,7 +51,7 @@ import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame, wallOutlook } from '../store/gameStore';
 import { scaled, unitOf } from '../engine/scale';
-import { masteryOf, openDans, stageProgress } from '../store/saveData';
+import { defeatedBossIds, masteryOf, openDans, stageProgress } from '../store/saveData';
 
 /** enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる・てったい */
 type Phase = 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
@@ -76,7 +78,7 @@ const SKIP_GRACE_MS = 160;
 /** ★3 スーパーレアの こうげきに まざる にじ色。 */
 const RAINBOW = ['#ff7aa8', '#ffb347', '#ffe066', '#7bd86a', '#6ac6ff', '#c9a7ff'];
 /** ひっさつの 連続ヒットで 出す 数字の 最大数（3〜9ヒット）。 */
-const MAX_MULTI = 10;
+const MAX_MULTI = 22;
 /** 連続ヒットの 数字が 出る場所（てきの まん中からの ずれ。てきの大きさに かける）。 */
 const MULTI_SPOTS: [number, number][] = [
   [-0.62, -0.42],
@@ -112,6 +114,8 @@ export function BattleScreen() {
   const go = useGame((s) => s.go);
   const [save] = useState(() => useGame.getState().save); // はじまった時点のセーブ
   const reduced = save.reducedFx;
+  const partnerClears = defeatedBossIds(save).length;
+  const partnerSkills = learnedPartnerSkills(partnerClears);
   const isBoss = mode === 'boss';
   const stage = useStage();
 
@@ -174,7 +178,8 @@ export function BattleScreen() {
         : rawWallPlan
       : buildAdventure(mastery, Math.random, opts);
     const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)));
-    return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(plan), stats) };
+    const scaledPlan = plan.wall ? plan : { ...plan, enemies: plan.enemies.map((enemy) => scaleEnemyForIsland(enemy, dan)) };
+    return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(scaledPlan), stats, partnerClears) };
   });
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ぬしを なかまに して ぬしに いどむ時は、モヤが つくった かげ（いろちがい）が あいて
@@ -235,13 +240,15 @@ export function BattleScreen() {
   const [attackingSlot, setAttackingSlot] = useState<number | null>(null);
   const [gauge, setGauge] = useState(initial.gauge);
   const [armed, setArmed] = useState(false);
+  const [partnerSkill, setPartnerSkill] = useState<PartnerSkillId | null>(null);
+  const [partnerGauge, setPartnerGauge] = useState(initial.partnerGauge);
   const [allySkills, setAllySkills] = useState<AllySkillState[]>(() => initial.allySkills ?? []);
   const [barrier, setBarrier] = useState(initial.barrier ?? 0);
   const [barrierHalf, setBarrierHalf] = useState(initial.barrierHalf ?? 0);
   const [healPop, setHealPop] = useState<{ key: number; amount: number } | null>(null);
   const [barrierPop, setBarrierPop] = useState<{ key: number; text: string } | null>(null);
   const [aoePop, setAoePop] = useState<{ key: number; hits: { index: number; damage: number; bonus: number }[] } | null>(null);
-  const [cutin, setCutin] = useState<'special' | 'finish' | 'skill'>('special');
+  const [cutin, setCutin] = useState<'special' | 'finish' | 'skill' | 'quick' | 'burst'>('special');
   const [cutinAllyId, setCutinAllyId] = useState<string | null>(null);
   const [dizzy, setDizzy] = useState(false);
   const [q, setQ] = useState<Question>(() => currentQuestion(initial));
@@ -576,8 +583,8 @@ export function BattleScreen() {
       playSpecial(event, state, preField, hitTarget);
       return;
     }
-    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, defeated: event.enemyDefeated }];
-    if (event.aoe) {
+    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, answerHits: 1, defeated: event.enemyDefeated }];
+    if (event.aoe || hitsList.some((hit) => hit.skillBonus > 0)) {
       popKey.current += 1;
       setAoePop({
         key: popKey.current,
@@ -706,14 +713,14 @@ export function BattleScreen() {
     const hits = Math.min(special.hits, MAX_MULTI);
     const spAllySlot =
       special.kind === 'skill' ? event.skillsFired?.find((slot) => skillOf(allies[slot] ?? '')?.kind === 'sp') : undefined;
-    setCutin(special.kind);
-    setCutinAllyId(spAllySlot !== undefined ? allies[spAllySlot] : null);
-    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, defeated: event.enemyDefeated }];
-    if (event.aoe) {
+    setCutin(event.partnerSkill === 'quick' || event.partnerSkill === 'burst' ? event.partnerSkill : special.kind);
+    setCutinAllyId(!event.partnerSkill && spAllySlot !== undefined ? allies[spAllySlot] : null);
+    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, answerHits: hits, defeated: event.enemyDefeated }];
+    if (event.aoe || hitsList.some((hit) => hit.skillBonus > 0)) {
       popKey.current += 1;
       setAoePop({
         key: popKey.current,
-        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.damage * hits, bonus: h.skillBonus })),
+        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.damage * h.answerHits, bonus: h.skillBonus })),
       });
     } else {
       setAoePop(null);
@@ -1248,6 +1255,8 @@ export function BattleScreen() {
     const hitTarget = targetEnemyIndex(before);
     const { state, event } = answer(before, choice);
     battleRef.current = state;
+    setPartnerSkill(state.partnerArmed);
+    setPartnerGauge(state.partnerGauge);
     setPicked(choice);
     setPhase('anim'); // 連打防止: 演出が終わるまで次の答えは受けつけない
     if (event.type === 'hit') {
@@ -1270,6 +1279,18 @@ export function BattleScreen() {
     fx()?.ring(tx, ty, '#ffe066', 90);
     const el = enemyRefs.current[idx];
     if (el) gsap.fromTo(el, { scale: 0.94 }, { scale: 1, duration: 0.16, ease: 'back.out(2)' });
+  };
+
+  const onTapPartnerSkill = (id: PartnerSkillId) => {
+    const phase = phaseRef.current;
+    if (paused || (phase !== 'ask' && phase !== 'teach')) return;
+    const current = battleRef.current;
+    const next = armPartnerSkill(current, id);
+    if (next === current) return;
+    battleRef.current = next;
+    setPartnerSkill(next.partnerArmed);
+    setPartnerGauge(next.partnerGauge);
+    fx()?.ring(...partnerCenter, '#ffe066', 100);
   };
 
   const onTapAllySkill = (slot: number) => {
@@ -1782,6 +1803,27 @@ export function BattleScreen() {
           </div>
         )}
 
+        <div className="partner-skills" style={L.partnerSkills}>
+          <div className="partner-skill-meter" aria-label={`あいぼうゲージ ${partnerGauge} / ${PARTNER_GAUGE_MAX}`}>
+            <span>あいぼうゲージ</span>
+            <progress max={PARTNER_GAUGE_MAX} value={partnerGauge} aria-label="あいぼうゲージ" />
+            <b>{partnerGauge}/{PARTNER_GAUGE_MAX}</b>
+          </div>
+          <div className="partner-skill-buttons">
+            {partnerSkills.map((skill) => {
+              const active = partnerSkill === skill.id;
+              const ready = !partnerSkill && partnerGauge >= skill.cost;
+              return (
+                <button key={skill.id} type="button" className={active ? 'is-armed' : ready ? 'is-ready' : undefined}
+                  disabled={!canTapField || !ready} onClick={() => onTapPartnerSkill(skill.id)}
+                  aria-label={`${skill.label} ${skill.name} ゲージ${skill.cost}${active ? ' かまえ中' : ''}`}>
+                  {active ? 'かまえ中！' : skill.name} <b>{skill.cost}</b>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* ひっさつ: ★5つの ゲージ と まるい ボタン（式・ヒント・選択肢・かけモンの どれとも 重ならない あき領域） */}
         <div className={`special-gauge${full ? ' special-gauge-full' : ''}`} style={L.specialGauge} aria-label={`ひっさつゲージ ${gauge} / ${SPECIAL_GAUGE_MAX}`}>
           {Array.from({ length: SPECIAL_GAUGE_MAX }, (_, i) => (
@@ -1869,7 +1911,9 @@ export function BattleScreen() {
         <div className={`special-cutin special-cutin-${cutin}`} ref={cutinRef} style={{ top: pv ? Math.max(150, L.partnerBox.top - 20) : 236 }}>
           <Mon id={cutin === 'skill' && cutinAllyId ? cutinAllyId : partnerId} size={pv ? 120 : 160} shiny={cutin === 'skill' && cutinAllyId ? !!save.collection[cutinAllyId]?.shiny : false} />
           <span className="special-cutin-text">
-            {cutin === 'finish' ? (
+            {cutin === 'quick' || cutin === 'burst' ? (
+              <span>{PARTNER_SKILLS.find((skill) => skill.id === cutin)?.name}！</span>
+            ) : cutin === 'finish' ? (
               <>
                 みんなで <span>フィニッシュ！</span>
               </>
