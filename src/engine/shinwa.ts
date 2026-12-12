@@ -1,6 +1,5 @@
-import { LEGEND_IDS, MYTH_IDS, rarityOf, typeOf, WILD_IDS } from '../data/monsters';
+import { LEGEND_IDS, MYTH_IDS, WILD_IDS } from '../data/monsters';
 import { FIRST_ISLAND_ORDER } from '../data/stages';
-import { spareCount } from './fusion';
 import type { Collection } from './gacha';
 import { allMastered } from './mastery';
 import type { MasteryMap } from './types';
@@ -17,9 +16,9 @@ export const MYTH_RECIPES = [
 ] as const;
 
 export const MYTH_HINT: Readonly<Record<string, string>> = {
-  honootori: 'ほのおの ★4 と、ほのおの ★3 の あまりで しんか！',
-  shionami: 'みずの ★4 と、みずの ★3 の あまりで しんか！',
-  morinushi: 'くさの ★4 と、くさの ★3 の あまりで しんか！',
+  honootori: 'ほのおの ★4 と、かけら 5こで しんか！',
+  shionami: 'みずの ★4 と、かけら 5こで しんか！',
+  morinushi: 'くさの ★4 と、かけら 5こで しんか！',
   akebono: 'サンライオと ツキカゲロウを ならべて とくべつがったい！',
   goukarei: '11のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
   tokikage: '12のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
@@ -29,13 +28,14 @@ export const MYTH_HINT: Readonly<Record<string, string>> = {
 
 export interface ShinwaState {
   mythShards: number;
+  mythBossGift: boolean;
   mythDungeonDay: string;
   mythRematchDay: string;
   zukanAnniversary: boolean;
 }
 
 export function freshShinwa(): ShinwaState {
-  return { mythShards: 0, mythDungeonDay: '', mythRematchDay: '', zukanAnniversary: false };
+  return { mythShards: 0, mythBossGift: false, mythDungeonDay: '', mythRematchDay: '', zukanAnniversary: false };
 }
 
 function owns(collection: Collection, id: string): boolean {
@@ -46,40 +46,42 @@ export function zukanFound(collection: Collection, bosses: number): number {
   return 1 + bosses + [...WILD_IDS, ...LEGEND_IDS, ...MYTH_IDS].filter((id) => owns(collection, id)).length;
 }
 
-export function mythFusionsFor(collection: Collection, base: string, target: string): string[] {
+export function mythRequirementsMet(collection: Collection, base: string, target: string): boolean {
   const recipe = MYTH_RECIPES.find((r) => r.target === target && r.bases.some((id) => id === base));
-  if (!recipe || !owns(collection, base)) return [];
-  if ('partner' in recipe) return owns(collection, recipe.partner) ? [recipe.partner] : [];
-  return WILD_IDS.filter((id) => rarityOf(id) === 3 && typeOf(id) === typeOf(base) && spareCount(collection, id) > 0);
+  return !!recipe && owns(collection, base) && (!('partner' in recipe) || owns(collection, recipe.partner));
 }
 
-export function fuseMyth(collection: Collection, shards: number, base: string, material: string, target: string): Collection | null {
-  if (shards < MYTH_COST || !mythFusionsFor(collection, base, target).includes(material)) return null;
+export function fuseMyth(collection: Collection, shards: number, base: string, target: string): Collection | null {
+  if (shards < MYTH_COST || !mythRequirementsMet(collection, base, target)) return null;
   const next = { ...collection };
   const previous = next[target] ?? { count: 0, kizuna: 0, shiny: false };
   next[target] = {
     ...previous,
     count: previous.count + 1,
     seen: true,
-    shiny: previous.shiny || collection[base].shiny || (target === 'akebono' && collection[material].shiny),
+    shiny: previous.shiny || collection[base].shiny || (target === 'akebono' && collection.tsukikagerou.shiny),
   };
-  if (target !== 'akebono') next[material] = { ...next[material], count: next[material].count - 1 };
   return next;
+}
+
+export function bossShardGift(stages: Readonly<Record<number, { bossDefeated: boolean }>>, claimed: boolean): number {
+  return !claimed && Object.values(stages).filter((stage) => stage.bossDefeated).length >= 3 ? 2 : 0;
 }
 
 export function grantMythShards(
   state: ShinwaState,
-  sources: { dungeonDay?: string; rematchDay?: string; stampCardCompleted: boolean },
+  sources: { dungeonDay?: string; rematchDay?: string; stampCardCompleted: boolean; bossGift?: number },
 ): ShinwaState {
   const dungeonDay = sources.dungeonDay ?? '';
   const rematchDay = sources.rematchDay ?? '';
   const dungeon = dungeonDay > state.mythDungeonDay;
   const rematch = rematchDay > state.mythRematchDay;
   return {
+    mythBossGift: state.mythBossGift || !!sources.bossGift,
     zukanAnniversary: state.zukanAnniversary,
     mythDungeonDay: dungeon ? dungeonDay : state.mythDungeonDay,
     mythRematchDay: rematch ? rematchDay : state.mythRematchDay,
-    mythShards: state.mythShards + Number(dungeon) + Number(rematch) + (sources.stampCardCompleted ? 2 : 0),
+    mythShards: state.mythShards + Number(dungeon) + Number(rematch) + (sources.stampCardCompleted ? 2 : 0) + (sources.bossGift ?? 0),
   };
 }
 

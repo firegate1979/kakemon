@@ -97,7 +97,7 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
   const pal = shiny ? def.shiny : def.palette;
   const view = viewOf(id);
   const vars = { '--a': pal.a, '--b': pal.b, '--c': pal.c, '--d': pal.d, '--o': pal.o } as CSSProperties;
-  const showAura = aura && !silhouette && (def.rarity ?? 0) >= 3;
+  const showAura = !silhouette && (def.rarity === 5 || (aura && (def.rarity ?? 0) >= 3));
   const legend = showAura && def.rarity === 4;
   const myth = showAura && def.rarity === 5;
   const cls = [
@@ -114,14 +114,15 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
     .join(' ');
   return (
     <div className={cls} style={{ width: size, height: size, ...style }}>
-      {legend && <span className="mon-aura-rays" aria-hidden="true" />}
+      {(legend || myth) && <span className="mon-aura-rays" aria-hidden="true" />}
       {showAura && <span className="mon-aura-ring" aria-hidden="true" />}
-      {legend && (
+      {(legend || myth) && (
         <span className="mon-aura-sparks" aria-hidden="true">
           <i />
           <i />
           <i />
           <i />
+          {myth && <><i /><i /></>}
         </span>
       )}
       <svg

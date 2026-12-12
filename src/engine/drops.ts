@@ -2,7 +2,7 @@
  * バトルドロップ（純粋なロジック。Vitest でテスト）。
  *
  * - ぼうけんで モヤを はらした時、その子が ときどき なかまに なる。
- *   ★1 35% / ★2 20% / ★3 10%（フィーバー中は 2ばい）。1かいの ぼうけんで 3びきまで。
+ *   ★1 35% / ★2 20% / ★3 3%（フィーバー中は 2ばい）。1かいの ぼうけんで 3びきまで。
  * - 12問 やりきれば かならず 1ぴき（さいごに はらした子）。
  * - いっぱつ せいかいか どうかは 見ない（まちがえても もらえる数は へらない）。ぬしバトルでは 出ない。
  * - なかまに なった子は「いま いる数」（count）が 1 ふえる。かぶった子は がったいの そざいに なる。
@@ -10,7 +10,7 @@
 import type { Rarity, WildRarity } from '../data/monsters';
 import type { Collection, CollectionEntry } from './gacha';
 
-export const DROP_RATE: Record<WildRarity, number> = { 1: 0.35, 2: 0.2, 3: 0.1 };
+export const DROP_RATE: Record<WildRarity, number> = { 1: 0.35, 2: 0.2, 3: 0.03 };
 export const FEVER_DROP_MULT = 2;
 /** 1かいの ぼうけんで なかまに なる数の 上限。 */
 export const MAX_DROPS = 3;

@@ -1252,12 +1252,12 @@ describe('Phase 4A の ごほうび（ストア）', () => {
     useGame.setState({
       save: { ...fresh5(), mythShards: 10, collection: { sunraio: owned, tsukikagerou: owned, gurenoh: owned, ryusei: { ...owned, count: 2 } } },
     });
-    expect(useGame.getState().fuseMythMons('gurenoh', 'ryusei', 'honootori')).toBe(true);
-    expect(useGame.getState().save.collection.ryusei.count).toBe(1);
+    expect(useGame.getState().fuseMythMons('gurenoh', 'honootori')).toBe(true);
+    expect(useGame.getState().save.collection.ryusei.count).toBe(2);
     useGame.getState().importSave(useGame.getState().save);
     expect(useGame.getState().undoLastFusion()).toBe(true);
     expect(useGame.getState().save).toMatchObject({ mythShards: 10, collection: { ryusei: { count: 2 }, honootori: { count: 0 } } });
-    expect(useGame.getState().fuseMythMons('sunraio', 'tsukikagerou', 'akebono')).toBe(true);
+    expect(useGame.getState().fuseMythMons('sunraio', 'akebono')).toBe(true);
     useGame.getState().importSave(useGame.getState().save);
     expect(useGame.getState().undoLastFusion()).toBe(true);
     expect(useGame.getState().save).toMatchObject({ mythShards: 10, collection: { sunraio: { count: 1 }, tsukikagerou: { count: 1 }, akebono: { count: 0 } } });
@@ -1276,9 +1276,41 @@ describe('Phase 4A の ごほうび（ストア）', () => {
     expect(claim()).toBe(true);
     expect(claim()).toBe(false);
     const restored = mergeSave(useGame.getState().save);
-    expect(restored).toMatchObject({ mythShards: 2, commemorativeTicket: true, zukanAnniversary: true, party: ['gurenoh', 'honootori'] });
+    expect(restored).toMatchObject({ mythShards: 4, commemorativeTicket: true, zukanAnniversary: true, party: ['gurenoh', 'honootori'] });
     expect(restored.collection.gurenoh.count).toBe(1);
     expect(useGame.getState().drawDailyGacha()).toMatchObject({ shiny: true, free: true, rateUp: true });
     expect(useGame.getState().save.commemorativeTicket).toBe(false);
+  });
+});
+
+describe('Phase 4B.5 の ごほうび', () => {
+  const save = () => useGame.getState().save;
+
+  it('5れん・チケット・メダルでマイレージを共用し、10回ごとにかけらを1こ保存する', () => {
+    useGame.setState({ save: { ...fresh5(), medals: 110, dailyTickets: 1, gachaCount: 7, mythShards: 2 } });
+    const results = useGame.getState().drawFiveGacha()!;
+    expect(results).toHaveLength(5);
+    expect(results[4].rarity).toBeGreaterThanOrEqual(2);
+    expect(results.map((result) => result.shardsEarned)).toEqual([0, 0, 1, 0, 0]);
+    expect(save()).toMatchObject({ medals: 20, gachaCount: 12, mythShards: 3, dailyTickets: 1 });
+    expect(useGame.getState().drawFiveGacha()).toBeNull();
+    expect(save()).toMatchObject({ medals: 20, gachaCount: 12, mythShards: 3, dailyTickets: 1 });
+    useGame.setState({ save: { ...save(), gachaCount: 19 } });
+    expect(useGame.getState().drawDailyGacha()?.shardsEarned).toBe(1);
+    expect(useGame.getState().drawGacha({ mode: 'medal' })?.shardsEarned).toBe(0);
+    expect(mergeSave(save())).toMatchObject({ medals: 0, gachaCount: 21, mythShards: 4 });
+  });
+
+  it('ぬし3体撃破のかけらは旧セーブも対象で、再読み込みしても1回だけ', () => {
+    const current = fresh5();
+    const old = { ...current, mythShards: 3, stages: {
+      ...current.stages,
+      1: { unlocked: true, bossUnlocked: true, bossDefeated: true },
+      5: { unlocked: true, bossUnlocked: true, bossDefeated: true },
+      2: { unlocked: true, bossUnlocked: true, bossDefeated: true },
+    } };
+    const migrated = mergeSave(old);
+    expect(migrated).toMatchObject({ mythShards: 5, mythBossGift: true });
+    expect(mergeSave(migrated)).toMatchObject({ mythShards: 5, mythBossGift: true });
   });
 });

@@ -1,5 +1,5 @@
 import gsap from 'gsap';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, useId, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
 import { Backdrop, Hearts, MedalCounter, RarityStars, RoleChips, TypeBadge } from '../components/ui';
 import { MONS, RARITY_LABEL, rolesOf } from '../data/monsters';
@@ -11,6 +11,8 @@ import {
   drawsToRare,
   drawsToSuper,
   GACHA_COST,
+  FIVE_DRAW_COST,
+  MILEAGE_GOAL,
   LIGHT_ORDER,
   lightSteps,
   RARITY_RATE,
@@ -19,7 +21,7 @@ import {
 } from '../engine/gacha';
 import { isInParty } from '../engine/party';
 import { fx } from '../fx/particles';
-import { useStage } from '../layout/StageContext';
+import { stagePoint, useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { gachaPool, useGame, type GachaDraw } from '../store/gameStore';
@@ -39,7 +41,7 @@ const CAPSULE_FILL: Record<GachaLight, string> = {
   white: '#f1eefb',
   blue: '#4dc3ff',
   gold: '#ffd23f',
-  rainbow: 'url(#capsule-rainbow)',
+  rainbow: '#e397ff',
 };
 /** あける時の擬音（レア度が高いほど 大きい）。 */
 const OPEN_WORD: Record<GachaRarity, string> = { 1: 'ポンッ！', 2: 'パカーン！', 3: 'ドッカーン！' };
@@ -102,10 +104,11 @@ function Machine({ free = false, gold = false }: { free?: boolean; gold?: boolea
 }
 
 function Capsule({ light }: { light: GachaLight }) {
+  const gradient = useId();
   return (
     <svg viewBox="0 0 160 160" width={160} height={160} overflow="visible" aria-hidden="true">
       <defs>
-        <linearGradient id="capsule-rainbow" x1="0" y1="0" x2="1" y2="0">
+        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#ff7aa8" />
           <stop offset="0.25" stopColor="#ffd23f" />
           <stop offset="0.5" stopColor="#7bd86a" />
@@ -118,7 +121,7 @@ function Capsule({ light }: { light: GachaLight }) {
           <path d="M12 80 a68 68 0 0 0 136 0 Z" fill="#fff" />
         </g>
         <g className="capsule-top">
-          <path d="M12 80 a68 68 0 0 1 136 0 Z" fill={CAPSULE_FILL[light]} />
+          <path d="M12 80 a68 68 0 0 1 136 0 Z" fill={light === 'rainbow' ? `url(#${gradient})` : CAPSULE_FILL[light]} />
           <path d="M36 52 a50 50 0 0 1 34 -26" fill="none" stroke="#fff" strokeWidth={9} strokeLinecap="round" opacity={0.7} />
         </g>
         <rect x={8} y={72} width={144} height={16} rx={8} fill="#fff3b0" />
@@ -133,6 +136,7 @@ export function GachaScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const drawGacha = useGame((s) => s.drawGacha);
+  const drawFiveGacha = useGame((s) => s.drawFiveGacha);
   const drawDailyGacha = useGame((s) => s.drawDailyGacha);
   const joinParty = useGame((s) => s.joinParty);
   const setPendingJoin = useGame((s) => s.setPendingJoin);
@@ -141,6 +145,11 @@ export function GachaScreen() {
   // 光・マシン・カプセルの中心。たてむきは 下のボタン3つぶんを あけて、高さに合わせる
   const CENTER: [number, number] = fit.portrait ? [fit.w / 2, clamp(Math.round(fit.h * 0.44), 340, fit.h - 480)] : CENTER_LANDSCAPE;
 
+  const [batch, setBatch] = useState<GachaDraw[]>([]);
+  const [opened, setOpened] = useState(0);
+  const [batchLight, setBatchLight] = useState<GachaLight>('white');
+  const batchRef = useRef<HTMLDivElement>(null);
+  const busy = useRef(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');
@@ -162,7 +171,7 @@ export function GachaScreen() {
     [],
   );
 
-  // チケットが あれば デイリーガチャ（タダ・★2★3 確率2倍）専用ボタンを 出して光らせる。7こめの スタンプの あとは いろちがい かくてい（金色マシン）
+  // チケットが あれば デイリーガチャ（タダ・★2★3 確率アップ）専用ボタンを 出して光らせる。7こめの スタンプの あとは いろちがい かくてい（金色マシン）
   const tickets = ticketCount(save);
   const hasTicket = tickets > 0;
   const canMedal = canDraw(save);
@@ -174,6 +183,7 @@ export function GachaScreen() {
   };
 
   const reveal = (r: GachaDraw) => {
+    busy.current = false;
     setStage('reveal');
     setLight(r.light);
     setStarsLit(r.rarity);
@@ -192,10 +202,14 @@ export function GachaScreen() {
   };
 
   const roll = (mode: 'daily' | 'medal') => {
-    if (stage === 'rolling' || stage === 'silhouette') return;
+    if (busy.current) return;
     const r = mode === 'daily' ? drawDailyGacha() : drawGacha({ mode: 'medal' }); // 結果はここで確定・保存（演出の途中でやめても なくならない）
     if (!r) return;
+    busy.current = true;
+    setBatch([]);
     const steps = lightSteps(r.light, Math.random);
+    const comeback = r.light === 'rainbow' && steps[2] !== 'gold';
+    const openAt = OPEN_AT + (comeback ? 0.25 : 0);
     setResult(r);
     setLight('white');
     setStarsLit(0);
@@ -269,12 +283,12 @@ export function GachaScreen() {
         quake(at, 2 + i * 2, 0.34);
         const next = LIGHT_ORDER.indexOf(steps[i + 1]);
         if (next > level) {
-          const upAt = at + 0.38;
+          const upAt = at + 0.38 + (comeback && i === 2 ? 0.25 : 0);
           const color = steps[i + 1];
           tl.call(
             () => {
               setLight(color);
-              pop('ピカッ！', 'flash', i % 2 === 0 ? 190 : -200, -90 - i * 26, i % 2 === 0 ? 10 : -10);
+              pop(comeback && i === 2 ? 'にじだ！' : 'ピカッ！', 'flash', i % 2 === 0 ? 190 : -200, -90 - i * 26, i % 2 === 0 ? 10 : -10);
               fx()?.ring(CENTER[0], CENTER[1], LIGHT_STARS[color][0], 150 + next * 40);
               fx()?.stars(CENTER[0], CENTER[1], 8 + next * 4, 0.8 + next * 0.15, LIGHT_STARS[color]);
             },
@@ -291,32 +305,32 @@ export function GachaScreen() {
       }
 
       // ためて… パカッ！
-      tl.to(capsule, { keyframes: { rotation: [0, -5, 5, -5, 5, 0], easeEach: 'none' }, scale: 1.24 + finalLevel * 0.03, duration: 0.26 }, OPEN_AT - 0.28)
+      tl.to(capsule, { keyframes: { rotation: [0, -5, 5, -5, 5, 0], easeEach: 'none' }, scale: 1.24 + finalLevel * 0.03, duration: 0.26 }, openAt - 0.28)
         .call(
           () => {
             setRumble(false);
             pop(OPEN_WORD[r.rarity], 'boom', 0, -210, -5);
           },
           [],
-          OPEN_AT,
+          openAt,
         )
-        .to(top, { y: -90, rotation: -24, opacity: 0, duration: 0.3, ease: 'power2.out' }, OPEN_AT)
-        .to(bottom, { y: 70, rotation: 12, opacity: 0, duration: 0.3, ease: 'power2.out' }, OPEN_AT)
-        .to(capsule, { opacity: 0, duration: 0.2 }, OPEN_AT + 0.14)
-        .to(glow, { opacity: reduced ? 0.6 : 1, scale: 1, duration: 0.3, ease: 'power2.out' }, OPEN_AT - 0.04)
+        .to(top, { y: -90, rotation: -24, opacity: 0, duration: 0.3, ease: 'power2.out' }, openAt)
+        .to(bottom, { y: 70, rotation: 12, opacity: 0, duration: 0.3, ease: 'power2.out' }, openAt)
+        .to(capsule, { opacity: 0, duration: 0.2 }, openAt + 0.14)
+        .to(glow, { opacity: reduced ? 0.6 : 1, scale: 1, duration: 0.3, ease: 'power2.out' }, openAt - 0.04)
         .call(
           () => {
             fx()?.ring(CENTER[0], CENTER[1], LIGHT_STARS[r.light][0], 240);
             fx()?.stars(CENTER[0], CENTER[1], 10 + r.rarity * 6, 1.1, LIGHT_STARS[r.light]);
           },
           [],
-          OPEN_AT,
+          openAt,
         );
-      softFlash(OPEN_AT, 0.7 + r.rarity * 0.1);
-      quake(OPEN_AT, 5 + r.rarity * 4, 0.36);
+      softFlash(openAt, 0.7 + r.rarity * 0.1);
+      quake(openAt, 5 + r.rarity * 4, 0.36);
 
       // シルエット「だれかな…？」→ レア度の★が 1つずつ はじけて点灯
-      const silAt = OPEN_AT + 0.2;
+      const silAt = openAt + 0.2;
       tl.call(() => setStage('silhouette'), [], silAt).to(glow, { opacity: reduced ? 0.45 : 0.8, duration: 0.3 }, silAt + 0.1);
       const starsAt = silAt + 0.36;
       for (let i = 0; i < r.rarity; i++) {
@@ -339,6 +353,59 @@ export function GachaScreen() {
       tlRef.current?.kill();
       tlRef.current = tl;
     });
+  };
+
+  useEffect(() => {
+    if (batch.length === 0 || !batchRef.current) return;
+    const cards = batchRef.current.querySelectorAll('.gacha-batch-card');
+    const tl = gsap.timeline({
+      onComplete: () => {
+        busy.current = false;
+        setStage('reveal');
+      },
+    });
+    let at = 0;
+    cards.forEach((card, index) => {
+      const draw = batch[index];
+      const capsule = card.querySelector('svg');
+      const lid = card.querySelector('.capsule-top');
+      const steps = lightSteps(draw.light, Math.random);
+      const comeback = draw.light === 'rainbow' && steps[2] !== 'gold';
+      const shake = 0.18;
+      if (!reduced) {
+        tl.call(() => setBatchLight('white'), [], at);
+        for (let swing = 0; swing < 3; swing++) {
+          const start = at + swing * shake;
+          tl.to(capsule, { keyframes: { rotation: [0, -11, 11, 0] }, duration: shake }, start);
+          tl.call(() => setBatchLight(steps[swing + 1]), [], start + shake + (comeback && swing === 2 ? 0.25 : 0));
+        }
+      }
+      const open = at + (reduced ? 0.15 : 3 * shake + (comeback ? 0.25 : 0) + 0.12);
+      if (!reduced) tl.to(lid, { y: -24, rotation: -13, opacity: 0, duration: 0.17 }, open);
+      tl.call(() => {
+        setOpened(index + 1);
+        setBatchLight('white');
+        if (!reduced && (draw.shiny || draw.rarity === 3)) {
+          const point = stagePoint(card, 0.5, 0.5);
+          if (point) fx()?.stars(point[0], point[1], 12, 0.8, LIGHT_STARS[draw.light]);
+        }
+      }, [], open + (reduced ? 0 : 0.18));
+      at = open + (reduced ? 0.14 : 0.34);
+    });
+    tlRef.current = tl;
+    return () => { tl.kill(); };
+  }, [batch, reduced]);
+
+  const rollFive = () => {
+    if (busy.current) return;
+    const results = drawFiveGacha();
+    if (!results) return;
+    busy.current = true;
+    startedRef.current = performance.now();
+    setResult(null);
+    setOpened(0);
+    setBatch(results);
+    setStage('rolling');
   };
 
   const onSkip = () => {
@@ -375,7 +442,8 @@ export function GachaScreen() {
   const machineGold = stage === 'rolling' ? !!result?.boosted : goldNext;
   const machineRateUp = stage === 'rolling' ? !!result?.rateUp : hasTicket;
   const dailyMode = stage === 'idle' ? hasTicket : !!result?.free;
-  const buttonCount = (stage === 'reveal' ? 1 : 0) + (hasTicket ? 2 : 1) + 1;
+  const mileage = save.gachaCount % MILEAGE_GOAL;
+  const shardsEarned = batch.length ? batch.reduce((total, draw) => total + draw.shardsEarned, 0) : result?.shardsEarned ?? 0;
 
   return (
     <div
@@ -389,7 +457,7 @@ export function GachaScreen() {
         <div className={`gacha-lines gacha-lines-${light}`} aria-hidden="true" />
         <div className={`gacha-light gacha-light-${light}`} aria-hidden="true" />
 
-        {(stage === 'idle' || stage === 'rolling') && (
+        {batch.length === 0 && (stage === 'idle' || stage === 'rolling') && (
           <div className={`gacha-machine${machineGold ? ' gacha-machine-gold' : machineRateUp ? ' gacha-machine-rateup' : ''}`}>
             <Machine free={machineFree} gold={machineGold} />
           </div>
@@ -459,6 +527,24 @@ export function GachaScreen() {
           </div>
         )}
       </div>
+      {batch.length > 0 && (
+        <section className="gacha-batch" ref={batchRef} aria-label="5れんガチャの けっか">
+          <h2>{playing ? `${opened} / 5 オープン` : '5れんの けっか'}</h2>
+          <div className="gacha-batch-grid">
+            {batch.map((draw, index) => (
+              <div className={`gacha-batch-card${index < opened ? ` gacha-batch-${draw.light}` : ''}`} key={index}>
+                {index < opened ? <>
+                  <Mon id={draw.id} size={fit.portrait ? 84 : 105} shiny={draw.shiny} aura />
+                  <strong>{MONS[draw.id].name}</strong>
+                  <RarityStars rarity={draw.rarity} size={14} />
+                  {draw.isNew && <small>NEW!</small>}
+                  {draw.shiny && <small>✦ いろちがい</small>}
+                </> : <Capsule light={index === opened ? batchLight : 'white'} />}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="gacha-flash" aria-hidden="true" />
 
       <header className="home-head">
@@ -473,7 +559,7 @@ export function GachaScreen() {
               <div className="gacha-rateup-box">
                 <span className="gacha-rateup-badge">かくりつ アップ！</span>
                 <span className="gacha-rateup-detail">
-                  ★1 {pct(DAILY_RARITY_RATE[1])}・★2 {pct(DAILY_RARITY_RATE[2])}・★3 {pct(DAILY_RARITY_RATE[3])}（2ばい！）
+                  ★1 {pct(DAILY_RARITY_RATE[1])}・★2 {pct(DAILY_RARITY_RATE[2])}・★3 {pct(DAILY_RARITY_RATE[3])}
                 </span>
               </div>
             )}
@@ -489,13 +575,17 @@ export function GachaScreen() {
                 <span className="gacha-nb">いじょうは あと <b>{toRare}</b>かいで</span> <span className="gacha-nb">かならず でる！</span>
               </span>
             </p>
+            <div className="gacha-mileage" aria-label={`ガチャマイレージ ${mileage} / ${MILEAGE_GOAL}`}>
+              <strong>🌈 あと {MILEAGE_GOAL - mileage}かいで かけら +1</strong>
+              <div aria-hidden="true">{Array.from({ length: MILEAGE_GOAL }, (_, i) => <i key={i} className={i < mileage ? 'gacha-mileage-on' : ''} />)}</div>
+            </div>
             <p className="gacha-rates">
               {hasTicket ? 'つうじょう' : 'でやすさ'} ★1 {pct(RARITY_RATE[1])}・★2 {pct(RARITY_RATE[2])}・★3 {pct(RARITY_RATE[3])}
             </p>
           </div>
           <div className="gacha-lineup">
             <p className="gacha-lineup-title">
-              <RarityStars rarity={3} size={22} /> でんせつの かけモン
+              <RarityStars rarity={3} size={22} /> スーパーレア
             </p>
             <div className="gacha-lineup-mons">
               {legends.map((id) => {
@@ -512,9 +602,10 @@ export function GachaScreen() {
         </>
       )}
 
+      {stage === 'reveal' && shardsEarned > 0 && <p className="gacha-shard-toast" role="status">🌈 しんわの かけら +{shardsEarned}</p>}
       {!playing && (
         <div
-          className={`gacha-buttons${showJoin ? ' gacha-buttons-join' : ''}${hasTicket ? ' gacha-buttons-daily' : ''}${buttonCount === 4 ? ' gacha-buttons-4' : ''}`}
+          className="gacha-buttons gacha-buttons-mileage"
         >
           {hasTicket ? (
             <>
@@ -528,7 +619,7 @@ export function GachaScreen() {
                   {tickets > 1 && <span className="gacha-daily-btn-count">×{tickets}</span>}
                 </span>
                 <small className="gacha-rateup-tag">
-                  {goldNext ? 'かくりつ アップ！ いろちがい＋2ばい！' : 'かくりつ アップ！ ★2・★3 2ばい！'}
+                  {goldNext ? 'かくりつ アップ！ いろちがい かくてい！' : 'かくりつ アップ！ ★2・★3 が でやすい！'}
                 </small>
               </button>
               {canMedal ? (
@@ -554,6 +645,13 @@ export function GachaScreen() {
               <small>ぼうけんで あつめよう</small>
             </div>
           )}
+          {stage === 'idle' && (
+            <button className="btn btn-gacha btn-big" disabled={save.medals < FIVE_DRAW_COST} onClick={rollFive}>
+              5れん！
+              <small>90メダル・5こめ ★2いじょう かくてい！</small>
+            </button>
+          )}
+          {batch.length > 0 && <button className="btn btn-big" onClick={() => { setBatch([]); setLight('white'); setStage('idle'); }}>ガチャへ</button>}
           {showJoin && (
             <button className={`btn btn-primary btn-big btn-join${result?.isNew ? ' btn-ready' : ''}`} onClick={onJoin}>
               いっしょに いく！
@@ -564,7 +662,7 @@ export function GachaScreen() {
               なかまを みる
             </button>
           )}
-          {stage === 'reveal' && !showJoin && !joined && (
+          {stage === 'reveal' && batch.length === 0 && !showJoin && !joined && (
             <button className="btn btn-big" onClick={() => go('party')}>
               なかまへ
             </button>
@@ -574,7 +672,7 @@ export function GachaScreen() {
           </button>
         </div>
       )}
-      {playing && <p className="skip-note">タップで スキップ</p>}
+      {playing && <button className="skip-note gacha-skip" onClick={onSkip}>タップで スキップ</button>}
     </div>
   );
 }

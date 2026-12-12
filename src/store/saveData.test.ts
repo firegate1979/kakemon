@@ -449,6 +449,7 @@ describe('セーブデータの後方互換', () => {
       [
         'collection',
         'commemorativeTicket',
+        'mythBossGift',
         'mythDungeonDay',
         'mythRematchDay',
         'mythShards',

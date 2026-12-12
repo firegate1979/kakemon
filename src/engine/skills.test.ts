@@ -310,3 +310,15 @@ describe('バトル中のスキルゲージ・誤操作防止・4系統の効果
     expect(typeOf('ryusei')).toBe('ほのお');
   });
 });
+
+it('★5をパーティに入れると開幕のスキルゲージが1つたまる', () => {
+  const plan = { ...customPlan([5000], [0]), gaugeStart: 0 };
+  const team = teamStats(['honootori', 'ryusei'], false, undefined, PARTNERS.fire.type);
+  const opening = createBattle('adventure', plan, team);
+  expect(opening.gauge).toBe(1);
+  expect(opening.partnerGauge).toBe(1);
+  expect(opening.allySkills?.map((skill) => skill.gauge)).toEqual([1, 1]);
+  const regular = createBattle('adventure', plan, teamStats(['ryusei'], false, undefined, PARTNERS.fire.type));
+  expect(regular.allySkills?.[0]?.gauge).toBe(0);
+  expect(opening.questions).toEqual(regular.questions);
+});

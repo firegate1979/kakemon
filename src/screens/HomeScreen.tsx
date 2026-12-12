@@ -9,7 +9,8 @@ import { dungeonPhase, dungeonThemeDef, tomorrowTheme } from '../engine/dungeon'
 import { canFuseAny, evolvableBases } from '../engine/fusion';
 import { canDraw, GACHA_COST, ownedCount } from '../engine/gacha';
 import { PARTY_SIZE } from '../engine/party';
-import { ANNIVERSARY_COUNT, zukanFound } from '../engine/shinwa';
+import { KIWAMI_RECIPES, kiwamiStatus } from '../engine/kiwami';
+import { ANNIVERSARY_COUNT, MYTH_COST, MYTH_RECIPES, mythRequirementsMet, zukanFound } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
@@ -44,6 +45,11 @@ export function HomeScreen() {
   // がったい: いますぐ しんか できる / ポイントを ためられる
   const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
   const canFuse = canFuseAny(save.collection);
+  const mythReady = MYTH_RECIPES.find((recipe) => mythShardsReady(recipe.target, recipe.bases))?.target
+    ?? KIWAMI_RECIPES.find((recipe) => kiwamiStatus(save, recipe).ready)?.target;
+  function mythShardsReady(target: string, bases: readonly string[]) {
+    return save.mythShards >= MYTH_COST && bases.some((id) => mythRequirementsMet(save.collection, id, target));
+  }
   const stage = useStage();
   // たてむきは、画面の高さに合わせて あいぼうの大きさを変える
   const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 760, 165, 290)) : 286;
@@ -62,7 +68,10 @@ export function HomeScreen() {
         <button className="home-title outlined" onClick={() => go('title')}>
           {island.name}
         </button>
-        <MedalCounter value={save.medals} />
+        <div className="home-currencies">
+          <MedalCounter value={save.medals} />
+          <span className="home-shards">🌈 しんわの かけら <b>{save.mythShards}</b></span>
+        </div>
       </header>
 
       {/* 上部（ごほうびエリア）: ガチャ（チケットがあれば デイリーガチャ専用ボタンが 光る） ＋ 7マス通算スタンプ */}
@@ -82,7 +91,7 @@ export function HomeScreen() {
                   <span className="btn-main">デイリーガチャ</span>
                   {shiny && <span className="gacha-hero-shiny-tag">いろちがい！</span>}
                 </span>
-                <span className="gacha-hero-pill">タダ・★2★3 かくりつ 2ばい！</span>
+                <span className="gacha-hero-pill">タダ・★2★3 が でやすい！</span>
               </span>
             </button>
             <button
@@ -202,21 +211,21 @@ export function HomeScreen() {
           </span>
         </button>
         <button
-          className={`btn btn-fusion${canEvolve ? ' btn-ready' : ''}`}
+          className={`btn btn-fusion${canEvolve || mythReady ? ' btn-ready' : ''}`}
           onClick={() => {
-            setFusionBase(null);
+            setFusionBase(mythReady ?? null);
             go('fusion');
           }}
         >
-          {canFuse && (
-            <span className={`fusion-badge${canEvolve ? ' fusion-badge-evolve' : ''}`} aria-label={canEvolve ? 'しんか できる' : 'がったい できる'}>
-              {canEvolve ? 'しんか！' : '！'}
+          {(canFuse || mythReady) && (
+            <span className={`fusion-badge${canEvolve || mythReady ? ' fusion-badge-evolve' : ''}`} aria-label={canEvolve ? 'しんか できる' : 'がったい できる'}>
+              {mythReady ? '★5！' : canEvolve ? 'しんか！' : '！'}
             </span>
           )}
           <FusionIcon size={dockIconSize} />
           <span className="home-dock-text">
             <span className="btn-main">がったい</span>
-            <span className="btn-sub">{canEvolve ? 'しんか できる！' : canFuse ? 'できるよ！' : 'あまりの子で'}</span>
+            <span className="btn-sub">{mythReady ? '★5に しんか！' : canEvolve ? 'しんか できる！' : canFuse ? 'できるよ！' : 'あまりの子で'}</span>
           </span>
         </button>
         <button className="btn btn-zukan" onClick={() => go('zukan')}>

@@ -9,6 +9,8 @@ import { canDrawNext, nextDrawShiny, STAMP_CARD_SIZE, ticketCount } from '../eng
 import { DUNGEON_THEME_DEFS } from '../engine/dungeon';
 import { evolvableBases } from '../engine/fusion';
 import { GACHA_COST } from '../engine/gacha';
+import { KUKU_REWARD } from '../engine/shinwa';
+import { ShinwaBirth } from './ShinwaFusion';
 import { NUSHI_TILE, wallEnemyId, wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
@@ -21,6 +23,7 @@ export function ResultScreen() {
   const summary = useGame((s) => s.summary);
   const go = useGame((s) => s.go);
   const setFusionBase = useGame((s) => s.setFusionBase);
+  const [kukuShown, setKukuShown] = useState(false);
   const [shownMedals, setShownMedals] = useState(0);
   const { portrait, h: stageH } = useStage();
 
@@ -475,6 +478,7 @@ export function ResultScreen() {
           </div>
         </div>
       )}
+      {summary.kukuJoined && dropsDone && !kukuShown && <ShinwaBirth id={KUKU_REWARD} close={() => setKukuShown(true)} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { MonType } from '../data/monsters';
+import { isMythId, type MonType } from '../data/monsters';
 import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
 import { rollsDrop } from './drops';
 import { BASE_UNIT, scaled, toUnit } from './scale';
@@ -320,14 +320,14 @@ function makeWaveField(leader: EnemyState, defaultEvery: number): EnemyState[] {
   return [head, ...minions];
 }
 
-function makeAllySkills(team: TeamStats, gaugeStart: number): AllySkillState[] {
+function makeAllySkills(team: TeamStats, gaugeStart: number, mythBonus: number): AllySkillState[] {
   return (team.allyIds ?? [])
     .map((id) => {
       const sk = skillOf(id);
       if (!sk) return null;
       return {
         id,
-        gauge: gaugeStart >= SPECIAL_GAUGE_MAX ? sk.maxGauge : 0,
+        gauge: gaugeStart >= SPECIAL_GAUGE_MAX ? sk.maxGauge : mythBonus,
         maxGauge: sk.maxGauge,
         kind: sk.kind,
         armed: false,
@@ -339,7 +339,8 @@ function makeAllySkills(team: TeamStats, gaugeStart: number): AllySkillState[] {
 export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats = SOLO_TEAM, partnerClears = 0): BattleState {
   if (plan.questions.length === 0 || plan.enemies.length === 0) throw new Error('empty battle plan');
   const attackEvery = Math.max(1, plan.attackEvery);
-  const gauge = Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0)));
+  const mythBonus = Number(team.allyIds?.some(isMythId) ?? false);
+  const gauge = Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0) + mythBonus));
   const enemies: EnemyState[] = plan.enemies.map((e) => ({
     maxHp: e.hp,
     hp: e.hp,
@@ -384,9 +385,9 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     pursuitDamage: 0,
     genkiBonus: 0,
     drops: [],
-    allySkills: makeAllySkills(team, gauge),
+    allySkills: makeAllySkills(team, gauge, mythBonus),
     partnerClears,
-    partnerGauge: Math.min(PARTNER_GAUGE_MAX, plan.gaugeStart ?? 0),
+    partnerGauge: Math.min(PARTNER_GAUGE_MAX, (plan.gaugeStart ?? 0) + mythBonus),
     partnerArmed: null,
     barrier: 0,
     barrierHalf: 0,

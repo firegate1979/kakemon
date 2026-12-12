@@ -52,6 +52,7 @@ interface Entry extends FilterableMonster {
 export function ZukanScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
+  const setFusionBase = useGame((s) => s.setFusionBase);
   const claimAnniversary = useGame((s) => s.claimZukanAnniversary);
   const [anniversaryOpen, setAnniversaryOpen] = useState(false);
   const line = PARTNERS[save.partner ?? 'fire'];
@@ -284,6 +285,10 @@ export function ZukanScreen() {
               </p>
             </>
           )}
+          {entry.rarity === 5 && <button className="btn btn-small zukan-altar" onClick={() => {
+            setFusionBase(entry.monId);
+            go('fusion');
+          }}>★5の さいだんへ</button>}
         </aside>
 
         <button className="btn btn-big zukan-back" onClick={() => go('home')}>

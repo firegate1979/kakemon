@@ -2,6 +2,12 @@ import { pick, type Rng } from './rng';
 
 /** ガチャ1回に必要なメダル。 */
 export const GACHA_COST = 20;
+export const FIVE_DRAW_COST = 90;
+export const MILEAGE_GOAL = 10;
+
+export function mileageShards(before: number, draws: number): number {
+  return Math.floor((before % MILEAGE_GOAL + draws) / MILEAGE_GOAL);
+}
 /** 色違いの確率（Phase 0 は体験用に 1/8）。 */
 export const SHINY_RATE = 1 / 8;
 /** かぶりがこの回数つづくと、次は天井（かならず NEW）。 */
@@ -11,14 +17,14 @@ export const MAX_KIZUNA = 5;
 /** レア度。★1 ノーマル / ★2 レア / ★3 スーパーレア */
 export type GachaRarity = 1 | 2 | 3;
 
-/** レア度ごとの 出る割合（合計 1）。★1 80% / ★2 17% / ★3 3% */
-export const RARITY_RATE: Record<GachaRarity, number> = { 1: 0.8, 2: 0.17, 3: 0.03 };
-/** デイリーガチャの レア度割合（★2・★3 が通常比2倍！）。★1 60% / ★2 34% / ★3 6% */
-export const DAILY_RARITY_RATE: Record<GachaRarity, number> = { 1: 0.6, 2: 0.34, 3: 0.06 };
-/** レア天井: ★2以上が 出ないまま 7回 → 8回目は かならず ★2以上。 */
-export const RARE_PITY = 8;
-/** スーパーレア天井: ★3が 出ないまま 19回 → 20回目は かならず ★3（まだいない子から）。 */
-export const SUPER_PITY = 20;
+/** レア度ごとの 出る割合（合計 1）。★1 82% / ★2 16% / ★3 2% */
+export const RARITY_RATE: Record<GachaRarity, number> = { 1: 0.82, 2: 0.16, 3: 0.02 };
+/** デイリーガチャの レア度割合（★2・★3 が出やすい）。★1 68% / ★2 28% / ★3 4% */
+export const DAILY_RARITY_RATE: Record<GachaRarity, number> = { 1: 0.68, 2: 0.28, 3: 0.04 };
+/** レア天井: ★2以上が 出ないまま 9回 → 10回目は かならず ★2以上。 */
+export const RARE_PITY = 10;
+/** スーパーレア天井: ★3が 出ないまま 24回 → 25回目は かならず ★3（まだいない子から）。 */
+export const SUPER_PITY = 25;
 
 export interface CollectionEntry {
   /** いま いる数（ガチャ・ドロップで ふえ、がったいの そざいに すると へる。さいごの 1ぴきは へらない） */
@@ -75,8 +81,9 @@ export interface DrawOptions {
   cost?: number;
   /** いろちがい かくてい（スタンプカード 7こめの ごほうび）。だれが出るか・レア度の確率は かえない */
   forceShiny?: boolean;
-  /** デイリーガチャの 確率2倍（★1 60% / ★2 34% / ★3 6%） */
+  /** デイリーガチャの 確率アップ（★1 68% / ★2 28% / ★3 4%） */
   rateUp?: boolean;
+  minRarity?: 2;
 }
 
 export function ownedCount(collection: Collection, pool: readonly string[]): number {
@@ -96,22 +103,25 @@ export function drawsToRare(state: Pick<GachaState, 'sinceRare'>): number {
 /**
  * 光の色を決める。レア度が高いほど すごい色。
  * - ★1: かぶり=白 / NEW=青 / 色違い=金
- * - ★2: 金 / 色違い=虹
+ * - ★2: 金
  * - ★3: 虹
  */
 export function lightFor(rarity: GachaRarity, isNew: boolean, shiny: boolean): GachaLight {
   if (rarity === 3) return 'rainbow';
-  if (rarity === 2) return shiny ? 'rainbow' : 'gold';
+  if (rarity === 2) return 'gold';
   if (shiny) return 'gold';
   return isNew ? 'blue' : 'white';
 }
 
 /**
  * 昇格演出の色の うつりかわり（[出てきた時, 1回目のゆれ後, 2回目, 3回目]）。
- * かならず白から始まり、1段ずつ上がって、最後に final の色になる。
+ * 白から始まり、最後に final の色になる。
  * どのゆれで上がるかは 乱数（「さいごに 虹に ばける！」が あり得る）。
  */
 export function lightSteps(final: GachaLight, rng: Rng): GachaLight[] {
+  if (final === 'rainbow') {
+    return rng() < 0.35 ? ['white', 'white', 'blue', 'rainbow'] : [...LIGHT_ORDER];
+  }
   const ups = LIGHT_ORDER.indexOf(final);
   // 3回のゆれのうち、どの ups 回で 上がるか
   const shakes = [0, 1, 2];
@@ -152,9 +162,9 @@ function rollRarity(
  * ガチャを1回ひく（もとの状態は書きかえない）。
  *
  * - 20メダルで1回。色違いは 1/8。かぶり → キズナ +1。
- * - レア度: 通常 ★1 80% / ★2 17% / ★3 3%（opts.rateUp=true で ★1 60% / ★2 34% / ★3 6%）。
- * - レア天井: ★2以上が 7回 出なかったら、8回目は かならず ★2以上。
- * - スーパーレア天井: ★3が 19回 出なかったら、20回目は かならず ★3。
+ * - レア度: 通常 ★1 82% / ★2 16% / ★3 2%（opts.rateUp=true で ★1 68% / ★2 28% / ★3 4%）。
+ * - レア天井: ★2以上が 9回 出なかったら、10回目は かならず ★2以上。
+ * - スーパーレア天井: ★3が 24回 出なかったら、25回目は かならず ★3。
  *   まだいない ★3 が いれば その子、全員いれば まだ持っていない色違い。
  * - かぶり天井: 2回つづけてかぶったら 3回目は かならず NEW（まだいない子がいる間）。
  *   全員そろっている時は、まだ色違いを持っていない子の色違いが かならず出る。
@@ -186,12 +196,16 @@ export function draw(
   const pitySuper = tiers.includes(3) && sinceSuper >= SUPER_PITY - 1;
   const pityRare = !pitySuper && tiers.some((t) => t >= 2) && sinceRare >= RARE_PITY - 1;
   const dupDue = state.dupStreak >= PITY_STREAK;
-  const rates = opts.rateUp ? DAILY_RARITY_RATE : RARITY_RATE;
+  const baseRates = opts.rateUp ? DAILY_RARITY_RATE : RARITY_RATE;
+  const softBonus = tiers.includes(3) ? Math.max(0, Math.min(SUPER_PITY - 2, sinceSuper) - 18) * 0.04 : 0;
+  const minTier = pityRare || opts.minRarity === 2 ? 2 : 1;
+  const rates = { ...baseRates, 1: baseRates[1] - softBonus, 3: baseRates[3] + softBonus };
+  if (minTier === 2) rates[2] += rates[1];
 
   // 乱数は いつも 同じ順に つかう（かくていの時も 1つ すすめる）
   let shiny = rng() < SHINY_RATE;
   if (opts.forceShiny) shiny = true;
-  const tier: GachaRarity = pitySuper ? 3 : rollRarity(rng, tiers, pityRare ? 2 : 1, rates);
+  const tier: GachaRarity = pitySuper ? 3 : rollRarity(rng, tiers, minTier, rates);
   const members = inTier(tier);
 
   let id: string;
@@ -205,22 +219,22 @@ export function draw(
       id = pick(rng, plain);
       shiny = true;
     } else id = pick(rng, members);
-  } else if (dupDue) {
+  } else if (dupDue && tier <= 2) {
     // かぶり天井: まだいない子が いる間は かならず NEW。
     // 当たったレア度に いれば その子。いなければ ★が低い順に さがす（★3は スーパーレア天井と確率に まかせる）。
-    const minTier = pityRare ? 2 : 1;
     const lowest = (ids: string[]) => {
       const min = Math.min(...ids.map((m) => rarityOf(m)));
       return ids.filter((m) => rarityOf(m) === min);
     };
     const firstNonEmpty = (...lists: string[][]) => lists.find((l) => l.length > 0) ?? [];
-    const fresh = pool.filter((m) => !has(m));
-    const plain = pool.filter((m) => !hasShiny(m));
+    const lowTiers = pool.filter((m) => rarityOf(m) <= 2);
+    const fresh = lowTiers.filter((m) => !has(m));
+    const plain = lowTiers.filter((m) => !hasShiny(m));
     // レア天井と かさなった時は「★2以上」の やくそくを 先に まもる（★1には 落とさない）
     const newOnes = firstNonEmpty(
       fresh.filter((m) => rarityOf(m) === tier),
       fresh.filter((m) => rarityOf(m) >= minTier),
-      pityRare ? [] : fresh,
+      minTier === 2 ? [] : fresh,
     );
     // 色違いの ごほうびは 全員そろってから（まだいない子が いる間は NEW を 次の回に もちこす）
     const newShinies =
@@ -229,7 +243,7 @@ export function draw(
         : firstNonEmpty(
             plain.filter((m) => rarityOf(m) === tier),
             plain.filter((m) => rarityOf(m) >= minTier),
-            pityRare ? [] : plain,
+            minTier === 2 ? [] : plain,
           );
     if (newOnes.length > 0) {
       id = pick(rng, lowest(newOnes));
@@ -273,4 +287,25 @@ export function draw(
       light: lightFor(rarity, isNew, shiny),
     },
   };
+}
+
+/** 90メダルをまとめて払い、5こめだけ ★2以上を保証する。 */
+export function drawFive(
+  state: GachaState,
+  pool: readonly string[],
+  rng: Rng,
+  rarityOf: (id: string) => GachaRarity | 4 | 5,
+): { state: GachaState; results: GachaResult[] } {
+  if (!canDraw(state, FIVE_DRAW_COST)) throw new Error('not enough medals');
+  let next = { ...state, medals: state.medals - FIVE_DRAW_COST };
+  const results: GachaResult[] = [];
+  for (let index = 0; index < 5; index++) {
+    const { state: after, result } = draw(next, pool, rng, rarityOf, {
+      cost: 0,
+      minRarity: index === 4 ? 2 : undefined,
+    });
+    next = after;
+    results.push(result);
+  }
+  return { state: next, results };
 }

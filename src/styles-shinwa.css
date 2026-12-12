@@ -40,7 +40,6 @@
 .is-portrait .zukan-detail-myth { height: 278px; }
 
 .shinwa-mode,
-.shinwa-recipe-nav,
 .shinwa-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -48,14 +47,12 @@
   justify-content: center;
 }
 
-.shinwa-mode .btn,
-.shinwa-recipe-nav .btn {
+.shinwa-mode .btn {
   min-height: 40px;
   padding: 4px 16px;
 }
 
-.shinwa-mode .btn[aria-pressed="true"],
-.shinwa-recipe-nav .btn[aria-pressed="true"] {
+.shinwa-mode .btn[aria-pressed="true"] {
   background: #ffe478;
 }
 
@@ -78,40 +75,6 @@
   border-radius: 999px;
   background: #e3d5ff;
 }
-
-.shinwa-bench {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  max-width: 760px;
-  margin: 12px auto 18px;
-}
-
-.shinwa-mon-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  min-width: 0;
-  padding: 10px 4px;
-  border-radius: 16px;
-  border: 2px solid #9b86c2;
-}
-
-.shinwa-mon-slot select {
-  color: var(--ink);
-  background: #fff;
-  font: inherit;
-  max-width: 100%;
-  min-height: 36px;
-  border-radius: 6px;
-}
-
-.shinwa-mon-slot strong { line-height: 1.15; }
-.shinwa-mon-slot small { color: #534271; }
-.shinwa-empty { display: grid; place-items: center; font-size: 30px; }
 
 .shinwa-buttons > .btn { min-height: 48px; }
 
@@ -172,7 +135,225 @@
 }
 
 .is-portrait .shinwa-panel { padding: 12px 8px; }
-.is-portrait .shinwa-bench { gap: 4px; }
-.is-portrait .shinwa-mon-slot { font-size: 16px; }
-.is-portrait .shinwa-recipe-nav .btn { padding-inline: 10px; }
 .is-portrait .zukan-anniversary { font-size: 13px; margin-left: 4px; padding-inline: 6px; }
+
+:root {
+  --shinwa-prism: conic-gradient(#ff739e, #ffab6e, #ffe477, #8cf1a1, #78e7ff, #9da6ff, #da92ff, #ff739e);
+}
+
+.mon-aura-myth .mon-aura-rays {
+  inset: -32%;
+  background: var(--shinwa-prism);
+  mask-image: radial-gradient(circle, #000 12%, #0008 47%, transparent 70%),
+    repeating-conic-gradient(#000 0deg 9deg, transparent 11deg 23deg);
+  mask-composite: intersect;
+  animation-duration: 9s;
+}
+
+.mon-aura-myth .mon-aura-sparks i {
+  background: var(--shinwa-prism);
+  width: 13%;
+  height: 13%;
+}
+
+.mon-aura-myth .mon-aura-sparks i:nth-child(5) { left: 16%; bottom: 6%; animation-delay: -.45s; }
+.mon-aura-myth .mon-aura-sparks i:nth-child(6) { right: 21%; top: -7%; animation-delay: -.96s; }
+
+.reduced-fx .mon-aura-myth .mon-aura-rays,
+.reduced-fx .mon-aura-myth .mon-aura-sparks i { animation: none; opacity: .65; }
+
+.home-currencies { display: flex; align-items: center; gap: 10px; }
+.home-shards {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  padding: 6px 12px;
+  border: 2px solid #7647a6;
+  border-radius: 999px;
+  background: #fbebff;
+  color: #4a2870;
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.is-portrait .home-currencies { flex-direction: column; gap: 2px; align-items: end; }
+.is-portrait .home-shards { padding: 2px 8px; font-size: 14px; }
+
+.shinwa-panel { flex: 1; min-height: 0; }
+.shinwa-panel .shinwa-wallet { margin-top: 0; }
+.shinwa-panel h2 { margin: 12px 0 6px; font-size: 21px; }
+.shinwa-card-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px auto 0;
+  max-width: 780px;
+}
+.shinwa-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px 9px;
+  border: 2px solid #a084c4;
+  border-radius: 16px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.shinwa-card[aria-pressed="true"] { border-color: #663795; background: #fff1b6; box-shadow: 0 3px 0 #663795; }
+.shinwa-card span { font-size: 13px; }
+.shinwa-card progress { width: 84%; height: 9px; accent-color: #7956c6; }
+.shinwa-requirements { margin: 12px auto 0; }
+.shinwa-requirements :is(h3, p) { margin: 4px 0; }
+.is-portrait .shinwa-card-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.zukan-altar { grid-column: 1 / -1; justify-self: center; font-size: 16px; min-height: 36px; }
+
+.shinwa-dialog-back { z-index: 100; }
+.shinwa-birth {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #211445;
+  color: #fff;
+  border-color: #f6dfff;
+  box-shadow: 0 0 35px #d2aaff, inset 0 0 36px #8058b9;
+}
+.shinwa-birth-prism {
+  position: absolute;
+  z-index: -1;
+  inset: -40%;
+  background: var(--shinwa-prism);
+  mask-image: radial-gradient(circle, #000 0%, #000b 25%, transparent 65%), repeating-conic-gradient(#000 0deg 12deg, transparent 14deg 27deg);
+  mask-composite: intersect;
+}
+.shinwa-birth-name { color: #fff; text-shadow: 0 2px 5px #241445; }
+
+.myth-opener,
+.myth-skill-cutin {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 21;
+  pointer-events: none;
+  width: max-content;
+  max-width: 92%;
+  border: 3px solid #fff4f8;
+  color: #29134d;
+  background: linear-gradient(105deg, #ffc4d8, #ffea9e, #bdffc9, #bbf1ff, #e4c6ff);
+  box-shadow: 0 4px 0 #403068;
+  font-weight: 1000;
+}
+.myth-opener {
+  top: 70px;
+  border-radius: 20px;
+  padding: 8px 16px;
+  animation: myth-opener .4s both;
+}
+.myth-skill-cutin {
+  top: 28%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 0 8px;
+  border-radius: 18px;
+  font-size: 26px;
+  animation: myth-cutin .5s both;
+}
+@keyframes myth-opener {
+  0% { opacity: 0; transform: scale(.86); }
+  17%, 82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; }
+}
+@keyframes myth-cutin {
+  0% { opacity: 0; transform: translateX(-80vw); }
+  23%, 74% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(80vw); }
+}
+@keyframes myth-fade {
+  0%, 100% { opacity: 0; }
+  20%, 80% { opacity: 1; }
+}
+.reduced-fx :is(.myth-opener, .myth-skill-cutin) { animation-name: myth-fade; }
+.is-portrait .myth-skill-cutin { font-size: 19px; }
+
+.gacha-mileage {
+  padding: 5px 6px 7px;
+  border-radius: 10px;
+  background: #eee2ff;
+  color: #4b2676;
+  text-align: center;
+  font-size: 14px;
+}
+.gacha-mileage div { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 4px; }
+.gacha-mileage i { height: 9px; border: 1px solid #a088bd; border-radius: 3px; background: #fff; }
+.gacha-mileage .gacha-mileage-on { background: #8e5bd0; }
+.gacha-buttons-mileage .btn-big { padding-inline: 15px; font-size: 25px; }
+.gacha-buttons-mileage .btn-big small { white-space: normal; font-size: 15px; }
+.is-portrait .gacha-stage-idle .gacha-buttons-mileage > .btn-big { grid-column: auto; min-height: 75px; font-size: 23px; }
+.is-portrait .gacha-stage-idle .gacha-buttons-mileage > :first-child { flex-direction: column; gap: 2px; }
+.is-portrait .gacha-stage-idle .gacha-buttons-mileage > :last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 58px; }
+.is-portrait .gacha-stage-idle .gacha-buttons-mileage .btn-daily-gacha-main > span { gap: 3px; font-size: 19px; }
+.is-portrait .gacha-stage-idle .gacha-buttons-mileage .btn-daily-gacha-main .gacha-rateup-tag { font-size: 12px; }
+
+.gacha-batch {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  width: min(90%, 815px);
+  z-index: 4;
+  color: #fff;
+  text-align: center;
+}
+.gacha-batch h2 { margin-bottom: 14px; }
+.gacha-batch-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.gacha-batch-card {
+  min-height: 165px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: #f4ecff;
+  color: var(--ink);
+  border: 3px solid #a18ac1;
+  border-radius: 18px;
+}
+.gacha-batch-card > svg { width: min(100%, 95px); height: auto; }
+.gacha-batch-blue { background: #d7f2ff; }
+.gacha-batch-gold { background: #fff0af; }
+.gacha-batch-rainbow { background: linear-gradient(135deg, #ffc5eb, #fff3af, #c5f6ff, #e0ccff); }
+.gacha-batch-card small { font-weight: 800; }
+.gacha-shard-toast {
+  position: absolute;
+  bottom: 112px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 5;
+  margin: 0;
+  width: max-content;
+  max-width: 95%;
+  padding: 6px 14px;
+  border-radius: 16px;
+  color: #43256b;
+  background: #f5e6ff;
+  font-weight: 900;
+}
+.gacha-skip { z-index: 8; cursor: pointer; border: 0; background: #2b1647; }
+.is-portrait .gacha-batch-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.is-portrait .gacha-batch-card { min-height: 138px; }
+.is-portrait .gacha-shard-toast { bottom: 192px; }
+
+.shinwa-requirements .btn[aria-pressed="true"] { background: #ffe478; }
+
+
+.gacha-buttons-mileage { gap: 10px; }
+.is-portrait .gacha-buttons-mileage { gap: 12px; }
+.is-landscape .gacha-buttons-mileage { left: 20px; right: 20px; }
+.is-landscape .gacha-buttons-mileage > .btn-big { min-width: 0; white-space: normal; }
+.is-landscape .gacha-buttons-mileage .gacha-daily-btn-head { font-size: 24px; }
+
+.is-portrait .shinwa-panel { margin-bottom: 4px; }

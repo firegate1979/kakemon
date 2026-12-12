@@ -8,7 +8,7 @@ import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDa
 import { completeDungeon, dungeonFloor, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
 import { evolvableBases, fuse, undoFusion, type FusionRecord } from '../engine/fusion';
-import { draw as drawGachaEngine, GACHA_COST, type GachaResult } from '../engine/gacha';
+import { draw as drawGachaEngine, drawFive, GACHA_COST, mileageShards, type GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
 import {
   adventureTierForNode,
@@ -54,7 +54,7 @@ import {
   type WallTile,
 } from '../engine/wall';
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
-import { ANNIVERSARY_COUNT, awardKuku, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, zukanFound } from '../engine/shinwa';
+import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
 import {
@@ -211,6 +211,7 @@ export function gachaPool(save: Pick<SaveData, 'stages'>): string[] {
 
 /** ガチャ1回の結果（チケットで タダだったか・いろちがい かくてい・確率2倍を つかったか も わかる）。 */
 export interface GachaDraw extends GachaResult {
+  shardsEarned: number;
   free: boolean;
   boosted: boolean;
   rateUp: boolean;
@@ -255,6 +256,7 @@ interface GameStore {
   startBattle: (mode: BattleMode, venue?: BattleVenue) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
   /** デイリーガチャ（チケット 1まい 消費・タダ・確率2倍）を 1回。 */
+  drawFiveGacha: () => GachaDraw[] | null;
   drawDailyGacha: () => GachaDraw | null;
   /** ガチャを 1回。mode なしなら チケット優先、'medal' なら 20メダル通常ガチャ、'daily' なら デイリーガチャ */
   drawGacha: (opts?: { mode?: 'auto' | 'medal' | 'daily' }) => GachaDraw | null;
@@ -274,7 +276,7 @@ interface GameStore {
   /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
   fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
   evolveKiwamiMon: (target: string) => boolean;
-  fuseMythMons: (base: string, material: string, target: string) => boolean;
+  fuseMythMons: (base: string, target: string) => boolean;
   claimZukanAnniversary: () => boolean;
   /** 保護者メニュー: さいごの がったいを もどす（1回分）。もどせたら true */
   undoLastFusion: () => boolean;
@@ -660,7 +662,9 @@ export const useGame = create<GameStore>()(
         const minNode = walls.wall6 ? SUGOROKU_WALL2_NODE : walls.wall3 ? SUGOROKU_WALL1_NODE : SUGOROKU_START;
         const prevNode = sugorokuNodeOf(stage);
         const keptNode = SUGOROKU_MAP[prevNode].step >= SUGOROKU_MAP[minNode].step ? prevNode : minNode;
-        const marksEarned = Number(isBoss && KIWAMI_RECIPES.some((recipe) => recipe.dan === dan));
+        const marksEarned = isBoss && KIWAMI_RECIPES.some((recipe) => recipe.dan === dan)
+          ? (stage.bossDefeated && firstTry === battle.results.length ? 2 : 1)
+          : 0;
         const bossMarks = (stage.bossMarks ?? 0) + marksEarned;
         const nextStage: StageProgress = {
           unlocked: true,
@@ -694,6 +698,7 @@ export const useGame = create<GameStore>()(
           dungeonDay: inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
           rematchDay: isBoss && stage.bossDefeated ? today : undefined,
           stampCardCompleted: grant.shinyBoost,
+          bossGift: bossShardGift(stages, save.mythBossGift),
         });
         const summary: SessionSummary = {
           mode: battle.mode,
@@ -756,6 +761,21 @@ export const useGame = create<GameStore>()(
         });
       },
 
+      drawFiveGacha: () => {
+        const { save } = get();
+        try {
+          const { state, results } = drawFive(save, gachaPool(save), Math.random, wildRarityOf);
+          const shardsEarned = mileageShards(save.gachaCount, results.length);
+          set({ save: { ...save, ...state, gachaCount: save.gachaCount + results.length, mythShards: save.mythShards + shardsEarned } });
+          return results.map((result, index) => ({
+            ...result, free: false, boosted: false, rateUp: false,
+            shardsEarned: mileageShards(save.gachaCount + index, 1),
+          }));
+        } catch {
+          return null;
+        }
+      },
+
       drawDailyGacha: () => {
         const { save } = get();
         try {
@@ -772,8 +792,8 @@ export const useGame = create<GameStore>()(
             Math.random,
             wildRarityOf,
           );
-          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1 } });
-          return { ...result, free, boosted, rateUp };
+          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
+          return { ...result, free, boosted, rateUp, shardsEarned: mileageShards(save.gachaCount, 1) };
         } catch {
           return null;
         }
@@ -798,8 +818,8 @@ export const useGame = create<GameStore>()(
               wildRarityOf,
               { cost: GACHA_COST, forceShiny: false, rateUp: false },
             );
-            set({ save: { ...save, ...gacha, gachaCount: save.gachaCount + 1 } });
-            return { ...result, free: false, boosted: false, rateUp: false };
+            set({ save: { ...save, ...gacha, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
+            return { ...result, free: false, boosted: false, rateUp: false, shardsEarned: mileageShards(save.gachaCount, 1) };
           }
           const { gacha, daily, result, free, boosted, rateUp } = drawWithTicket(
             {
@@ -814,8 +834,8 @@ export const useGame = create<GameStore>()(
             Math.random,
             wildRarityOf,
           );
-          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1 } });
-          return { ...result, free, boosted, rateUp };
+          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
+          return { ...result, free, boosted, rateUp, shardsEarned: mileageShards(save.gachaCount, 1) };
         } catch {
           return null;
         }
@@ -886,14 +906,14 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
-      fuseMythMons: (base, material, target) => {
+      fuseMythMons: (base, target) => {
         const { save } = get();
-        const collection = fuseMyth(save.collection, save.mythShards, base, material, target);
+        const collection = fuseMyth(save.collection, save.mythShards, base, target);
         if (!collection) return false;
         const lastFusion: FusionRecord = {
           baseId: base,
           targetId: target,
-          materials: target === 'akebono' ? [] : [material],
+          materials: [],
           pointsBefore: 0,
           pointsAfter: 0,
           evolutions: 1,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_IDS, evolvesTo, ISLAND_MONS, LEGEND_IDS, MONS, MYTH_IDS, rarityOf, ROLE_VALUES, WILD_IDS } from '../data/monsters';
+import { SHINWA_ART } from '../monsters/shinwaArt';
 import { FIRST_ISLAND_ORDER } from '../data/stages';
 import { drawWithTicket, freshDaily } from './daily';
 import type { Collection } from './gacha';
@@ -16,26 +17,23 @@ const mon = (count = 1, shiny = false) => ({ count, shiny, kizuna: 0 });
 
 describe('Phase 4A: しんわ', () => {
   it.each([
-    ['gurenoh', 'ryusei', 'honootori'],
-    ['minamigami', 'okutoh', 'shionami'],
-    ['daijuoh', 'suginoo', 'morinushi'],
-  ])('★4 %s を のこし、★3 の あまりと かけら5こで %s を そざいに %s に しんか', (base, material, target) => {
-    const collection = { [base]: mon(1, true), [material]: mon(2), hokuto: mon(2), hitoden: mon(2) };
-    expect(fuseMyth(collection, 4, base, material, target)).toBeNull();
-    expect(fuseMyth(collection, 5, base, 'hokuto', target)).toBeNull();
-    expect(fuseMyth(collection, 5, base, 'hitoden', target)).toBeNull();
-    const next = fuseMyth(collection, 5, base, material, target)!;
-    expect(next[target]).toMatchObject({ count: 1, shiny: true, seen: true });
-    expect(next[base]).toEqual(collection[base]);
-    expect(next[material].count).toBe(1);
-    expect(collection[material].count).toBe(2);
-    expect(fuseMyth(next, 5, base, material, target)).toBeNull();
+    ['gurenoh', 'honootori'],
+    ['minamigami', 'shionami'],
+    ['daijuoh', 'morinushi'],
+  ])('★4 %s を のこし、かけら5こで %s に しんか', (base, target) => {
+    const collection = { [base]: mon(1, true) };
+    expect(fuseMyth(collection, 4, base, target)).toBeNull();
+    expect(fuseMyth({}, 5, base, target)).toBeNull();
+    expect(fuseMyth(collection, 5, 'hitoden', target)).toBeNull();
+    expect(fuseMyth(collection, 5, base, target)).toEqual({
+      ...collection, [target]: { ...mon(1, true), seen: true },
+    });
   });
 
   it('ひかりと やみの とくべつがったいは 2ひきとも のこす', () => {
     const collection = { sunraio: mon(), tsukikagerou: mon(1, true) };
-    expect(fuseMyth({ sunraio: mon() }, 5, 'sunraio', 'tsukikagerou', 'akebono')).toBeNull();
-    const next = fuseMyth(collection, 5, 'sunraio', 'tsukikagerou', 'akebono');
+    expect(fuseMyth({ sunraio: mon() }, 5, 'sunraio', 'akebono')).toBeNull();
+    const next = fuseMyth(collection, 5, 'sunraio', 'akebono');
     expect(next).toEqual({ ...collection, akebono: { ...mon(1, true), seen: true } });
   });
 
@@ -94,6 +92,8 @@ describe('Phase 4A: しんわ', () => {
       return skill.kind;
     });
     expect(new Set(kinds).size).toBe(5);
+    expect(new Set(MYTH_IDS.map((id) => skillOf(id)?.name)).size).toBe(8);
+    expect(MYTH_IDS.every((id) => typeof SHINWA_ART[id] === 'function')).toBe(true);
     expect(teamStats(['honootori', 'ryusei']).pursuits).toEqual([pursuitOf('honootori'), Math.round(pursuitOf('ryusei') * 1.5)]);
   });
 

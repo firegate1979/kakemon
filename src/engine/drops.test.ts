@@ -39,15 +39,15 @@ function play(start: BattleState, wrongAt: (n: number) => boolean = () => false)
 }
 
 describe('バトルドロップ: 確率', () => {
-  it('★1 35% / ★2 20% / ★3 10%。フィーバー中は 2ばい', () => {
-    expect(DROP_RATE).toEqual({ 1: 0.35, 2: 0.2, 3: 0.1 });
+  it('★1 35% / ★2 20% / ★3 3%。フィーバー中は 2ばい', () => {
+    expect(DROP_RATE).toEqual({ 1: 0.35, 2: 0.2, 3: 0.03 });
     expect(FEVER_DROP_MULT).toBe(2);
     expect(dropChance(1, false)).toBeCloseTo(0.35);
     expect(dropChance(2, false)).toBeCloseTo(0.2);
-    expect(dropChance(3, false)).toBeCloseTo(0.1);
+    expect(dropChance(3, false)).toBeCloseTo(0.03);
     expect(dropChance(1, true)).toBeCloseTo(0.7);
     expect(dropChance(2, true)).toBeCloseTo(0.4);
-    expect(dropChance(3, true)).toBeCloseTo(0.2);
+    expect(dropChance(3, true)).toBeCloseTo(0.06);
   });
 
   it('乱数が 確率より 小さい時だけ なかまに なる。3びき いたら もう ならない', () => {
@@ -55,8 +55,8 @@ describe('バトルドロップ: 確率', () => {
     expect(rollsDrop(0.35, 1, false, 0)).toBe(false);
     expect(rollsDrop(0.5, 1, true, 0)).toBe(true);
     expect(rollsDrop(0.19, 2, false, 2)).toBe(true);
-    expect(rollsDrop(0.09, 3, false, 0)).toBe(true);
-    expect(rollsDrop(0.1, 3, false, 0)).toBe(false);
+    expect(rollsDrop(0.029, 3, false, 0)).toBe(true);
+    expect(rollsDrop(0.03, 3, false, 0)).toBe(false);
     expect(MAX_DROPS).toBe(3);
     expect(rollsDrop(0, 1, true, MAX_DROPS)).toBe(false);
   });

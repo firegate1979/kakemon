@@ -121,6 +121,7 @@ export function BattleScreen() {
 
   // なかま（あいぼうの足もとに ならぶ2体）。ロールで パーティを 強くする
   const [allies] = useState<string[]>(() => (save.party ?? []).filter((id) => MONS[id]).slice(0, PARTY_SIZE));
+  const mythParty = allies.some((id) => rarityOf(id) === 5);
   // いまの しま（だん）。出題・おぼえ度は この だんの もの
   const dan = save.currentDan;
   const island = stageOf(dan);
@@ -249,6 +250,7 @@ export function BattleScreen() {
   const [barrierPop, setBarrierPop] = useState<{ key: number; text: string } | null>(null);
   const [aoePop, setAoePop] = useState<{ key: number; hits: { index: number; damage: number; bonus: number }[] } | null>(null);
   const [cutin, setCutin] = useState<'special' | 'finish' | 'skill' | 'quick' | 'burst'>('special');
+  const [mythCutin, setMythCutin] = useState<{ id: string; name: string; key: number } | null>(null);
   const [cutinAllyId, setCutinAllyId] = useState<string | null>(null);
   const [dizzy, setDizzy] = useState(false);
   const [q, setQ] = useState<Question>(() => currentQuestion(initial));
@@ -534,6 +536,7 @@ export function BattleScreen() {
       if (!el || event.pursuit[i] === undefined) return;
       const color = TYPE_COLOR[MONS[id].type];
       const legend = rarityOf(id) >= 3;
+      const prism = mythParty && !reduced;
       const start = at + i * 0.05;
       const rush = allyRush(i, hitTarget);
       const num = pursuitRefs.current[i];
@@ -542,7 +545,8 @@ export function BattleScreen() {
           () => {
             const hx = ex - eSize * 0.18;
             const hy = ey + eSize * (0.22 * i - 0.05);
-            fx()?.stars(hx, hy, legend ? 10 : 6, legend ? 0.9 : 0.7, legend ? RAINBOW : [color, '#ffffff']);
+            fx()?.stars(hx, hy, prism ? 16 : legend ? 10 : 6, prism ? 1.1 : legend ? 0.9 : 0.7, prism || legend ? RAINBOW : [color, '#ffffff']);
+            if (prism) fx()?.ring(hx, hy, '#e5bdff', 126);
             if (legend) fx()?.ring(hx, hy, RAINBOW[(event.combo + i) % RAINBOW.length], 90);
           },
           [],
@@ -760,7 +764,7 @@ export function BattleScreen() {
         () => {
           if (h === 0) setRevealed(true);
           const [sx, sy] = MULTI_SPOTS[h % MULTI_SPOTS.length];
-          fx()?.stars(ex + sx * hitSize, ey + sy * hitSize, 8, 0.9, h % 2 === 0 ? ['#ffe066', '#ffffff'] : RAINBOW);
+          fx()?.stars(ex + sx * hitSize, ey + sy * hitSize, 8, 0.9, h % 2 === 0 && !mythParty ? ['#ffe066', '#ffffff'] : RAINBOW);
           if (h % 2 === 0) fx()?.ring(ex, ey, RAINBOW[h % RAINBOW.length], 110);
         },
         [],
@@ -791,8 +795,13 @@ export function BattleScreen() {
     const end = Math.min(SPECIAL_SECONDS - 0.42, lastHit + 0.16);
     tl.call(
       () => {
-        fx()?.ring(ex, ey, '#ffe066', 220);
-        fx()?.stars(ex, ey, 22, 1.4);
+        if (mythParty && !reduced) {
+          RAINBOW.forEach((color, index) => fx()?.ring(ex, ey, color, 130 + index * 21));
+          fx()?.stars(ex, ey, 34, 1.4, RAINBOW);
+        } else {
+          fx()?.ring(ex, ey, '#ffe066', 220);
+          fx()?.stars(ex, ey, 22, 1.4);
+        }
         event.skillJustReady?.forEach((slot) => {
           const [ax, ay] = allyCenter(slot);
           fx()?.ring(ax, ay, '#ffe066', 96);
@@ -1317,6 +1326,10 @@ export function BattleScreen() {
       say(slot, 'やめたよ');
       return;
     }
+    if (ev.skill.tier === 5) {
+      popKey.current += 1;
+      setMythCutin({ id: ev.id, name: ev.skill.name, key: popKey.current });
+    }
     if (ev.action === 'armed') {
       say(slot, ev.skill.name + '！');
       const color = TYPE_COLOR[MONS[ev.id].type];
@@ -1480,6 +1493,7 @@ export function BattleScreen() {
             <span />
             <span />
           </button>
+          {mythParty && <div className="myth-opener" role="status">✨しんわの ちから！ ついげきアップ！</div>}
           <div className="pips">
             {endless && <span className={`pips-lap${rage > 0 ? ' pips-lap-rage' : ''}`}>{lap + 1}しゅうめ</span>}
             {Array.from({ length: total }, (_, i) => {
@@ -1911,6 +1925,11 @@ export function BattleScreen() {
           {guardWord}
         </div>
 
+        {mythCutin && <div key={mythCutin.key} className="myth-skill-cutin" role="status" onAnimationEnd={() => setMythCutin(null)}>
+          <Mon id={mythCutin.id} size={84} shiny={!!save.collection[mythCutin.id]?.shiny} />
+          <strong>{mythCutin.name}！</strong>
+        </div>}
+
         {/* ひっさつ・パワーチャージの カットイン */}
         <div className="special-dim" ref={dimRef} aria-hidden="true" />
         <div className={`special-cutin special-cutin-${cutin}`} ref={cutinRef} style={{ top: pv ? Math.max(150, L.partnerBox.top - 20) : 236 }}>
@@ -1924,7 +1943,7 @@ export function BattleScreen() {
               </>
             ) : cutin === 'skill' ? (
               <>
-                パワー <span>チャージ！</span>
+                <span>{cutinAllyId ? skillOf(cutinAllyId)?.name : 'パワーチャージ'}！</span>
               </>
             ) : (
               'ひっさつ！'

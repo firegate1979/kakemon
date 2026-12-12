@@ -27,7 +27,7 @@ import {
 } from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
 import { KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
-import { awardKuku, freshShinwa, MYTH_RECIPES, type ShinwaState } from '../engine/shinwa';
+import { awardKuku, bossShardGift, freshShinwa, MYTH_RECIPES, type ShinwaState } from '../engine/shinwa';
 import { SESSION_LENGTH, type Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
 import { WALL_TILES, type WallTile } from '../engine/wall';
@@ -315,7 +315,9 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
   } else if (myth) {
     const recipe = MYTH_RECIPES.find((r) => r.target === targetId && r.bases.some((id) => id === baseId));
     if (!recipe || v.evolutions !== 1) return null;
-    if ('partner' in recipe ? materials.length !== 0 : materials.length !== 1 || rarityOf(materials[0]) !== 3 || typeOf(materials[0]) !== typeOf(baseId)) return null;
+    if (materials.length > 0 && (
+      'partner' in recipe || materials.length !== 1 || rarityOf(materials[0]) !== 3 || typeOf(materials[0]) !== typeOf(baseId)
+    )) return null;
   } else if (materials.length === 0) return null;
   return {
     baseId,
@@ -446,6 +448,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   // しまが ふえる まえの セーブは、いままで あそんでいた 5のしまから つづき
   const currentDan = fromBefore ? LEGACY_DAN : canStay(rest.currentDan) ? rest.currentDan : START_DAN;
 
+  const bossGift = bossShardGift(stages, rest.mythBossGift === true);
   return {
     ...base,
     ...rest,
@@ -471,7 +474,9 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     stamps: count(rest.stamps),
     shinyBoost: rest.shinyBoost === true,
     commemorativeTicket: rest.commemorativeTicket === true,
-    mythShards: count(rest.mythShards),
+    gachaCount: count(rest.gachaCount),
+    mythShards: count(rest.mythShards) + bossGift,
+    mythBossGift: rest.mythBossGift === true || bossGift > 0,
     mythDungeonDay: typeof rest.mythDungeonDay === 'string' && DAY_KEY.test(rest.mythDungeonDay) ? rest.mythDungeonDay : '',
     mythRematchDay: typeof rest.mythRematchDay === 'string' && DAY_KEY.test(rest.mythRematchDay) ? rest.mythRematchDay : '',
     zukanAnniversary: rest.zukanAnniversary === true,

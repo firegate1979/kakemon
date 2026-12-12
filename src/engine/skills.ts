@@ -36,6 +36,17 @@ export interface ActiveSkillDef {
   hitBonus: number;
 }
 
+const MYTH_SKILL_NAMES: Readonly<Record<string, string>> = {
+  honootori: 'にじいろ ほのおの まい',
+  shionami: 'うみの めぐみ',
+  morinushi: 'おおもりの たて',
+  akebono: 'ひかりと やみの らせん',
+  kukunokami: '九九の まもり',
+  goukarei: 'ごうかの とけい',
+  tokikage: 'かげの ときわたり',
+  tsukishiro: 'つきの しずく',
+};
+
 export const SKILL_NAME: Readonly<Record<SkillKind, string>> = {
   atk: 'ぜんたいアタック',
   hp: 'みんなで かいふく',
@@ -82,7 +93,7 @@ export function skillOf(id: string): ActiveSkillDef | null {
   return {
     kind,
     tier,
-    name: SKILL_NAME[kind],
+    name: MYTH_SKILL_NAMES[id] ?? SKILL_NAME[kind],
     maxGauge: SKILL_MAX_GAUGE[tier],
     timing: kind === 'atk' || kind === 'sp' ? 'arm' : 'instant',
     aoeBonus: kind === 'atk' ? Math.round((SKILL_AOE_BONUS[tier] + 5) * boost) - 5 : 0,
