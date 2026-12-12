@@ -202,7 +202,7 @@ export function FusionScreen() {
               : 'ながおしで しんか！'
             : 'ながおしで ポイントを ためよう';
 
-  const slotSize = portrait ? 66 : 90;
+  const slotSize = portrait ? 60 : 78;
   const pct = (v: number) => `${Math.min(100, (v / EVO_NEED) * 100)}%`;
 
   return (
@@ -211,7 +211,7 @@ export function FusionScreen() {
       <header className="home-head">
         <PartyFusionTabs active="fusion" />
         <button className="btn btn-small party-home" onClick={() => go('home')}>
-          ホームへ
+          ホーム
         </button>
       </header>
 

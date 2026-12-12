@@ -151,7 +151,7 @@ export function PartyScreen() {
           <span className="affinity-pill-help">？</span>
         </button>
         <button className="btn btn-small party-home" onClick={() => go('home')}>
-          ホームへ
+          ホーム
         </button>
       </header>
 
@@ -159,9 +159,13 @@ export function PartyScreen() {
         <div className="party-left">
           <section className="party-team">
             <div className="party-slot party-slot-partner">
-              <span className="party-slot-label">あいぼう</span>
-              <Mon id={partnerId} size={portrait ? 68 : 86} bob />
-              <span className="party-slot-name">{MONS[partnerId].name}</span>
+              <div className="party-slot-art">
+                <Mon id={partnerId} size={portrait ? 52 : 62} bob />
+              </div>
+              <div className="party-slot-meta">
+                <span className="party-slot-label">あいぼう</span>
+                <span className="party-slot-name">{MONS[partnerId].name}</span>
+              </div>
             </div>
             {Array.from({ length: PARTY_SIZE }, (_, slot) => {
               const id = party[slot];
@@ -173,7 +177,6 @@ export function PartyScreen() {
                   className={`party-slot${id ? '' : ' party-slot-empty'}${id && selected === id ? ' party-slot-on' : ''}${isSwapFocus ? ' party-slot-swap-focus' : ''}${isSwapAlt ? ' party-slot-swap-alt' : ''}`}
                   onClick={() => onSlot(slot)}
                 >
-                  <span className="party-slot-label">なかま {slot + 1}</span>
                   {id && !swapping && evolvable.has(id) && (
                     <span className="party-slot-evolve" aria-label="しんか できる">
                       ▲
@@ -181,22 +184,30 @@ export function PartyScreen() {
                   )}
                   {id ? (
                     <>
-                      <Mon id={id} size={portrait ? 68 : 86} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
-                      <span className="party-slot-name">{MONS[id].name}</span>
-                      {rolesOf(id).length > 2 ? (
-                        <span className="skill-chips">
-                          <span className="skill-chip skill-chip-all">
-                            {rolesOf(id).map((r) => (
-                              <RoleIcon key={r.kind} kind={r.kind} size={portrait ? 15 : 18} />
-                            ))}
+                      <div className="party-slot-art">
+                        <Mon id={id} size={portrait ? 52 : 62} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
+                      </div>
+                      <div className="party-slot-meta">
+                        <span className="party-slot-label">なかま {slot + 1}</span>
+                        <span className="party-slot-name">{MONS[id].name}</span>
+                        {rolesOf(id).length > 2 ? (
+                          <span className="skill-chips">
+                            <span className="skill-chip skill-chip-all">
+                              {rolesOf(id).map((r) => (
+                                <RoleIcon key={r.kind} kind={r.kind} size={portrait ? 12 : 14} />
+                              ))}
+                            </span>
                           </span>
-                        </span>
-                      ) : (
-                        <RoleChips roles={rolesOf(id)} size={portrait ? 15 : 18} />
-                      )}
+                        ) : (
+                          <RoleChips roles={rolesOf(id)} size={portrait ? 12 : 14} />
+                        )}
+                      </div>
                     </>
                   ) : (
-                    <span className="party-slot-plus">＋</span>
+                    <div className="party-slot-empty-inner">
+                      <span className="party-slot-label">なかま {slot + 1}</span>
+                      <span className="party-slot-plus">＋</span>
+                    </div>
                   )}
                   {swapping && (
                     <span className={`party-slot-swap${isSwapFocus ? ' party-slot-swap-main' : ''}`}>
@@ -222,7 +233,7 @@ export function PartyScreen() {
                 </span>
                 {meters.map((m) => (
                   <span key={m.kind} className={`power-meter power-meter-${m.kind}`} aria-label={`${ROLE_NAME[m.kind]} ${m.text}`}>
-                    <RoleIcon kind={m.kind} size={portrait ? 22 : 26} />
+                    <RoleIcon kind={m.kind} size={portrait ? 18 : 22} />
                     <b key={m.text} className="power-meter-text">
                       {m.text}
                     </b>
@@ -276,12 +287,12 @@ export function PartyScreen() {
                         className={`party-card-type${mark === 'even' ? '' : ` party-card-type-${mark}`}`}
                         aria-label={mark === 'good' ? `${typeOf(id)}（この しまで つよい）` : mark === 'bad' ? `${typeOf(id)}（この しまは にがて）` : typeOf(id)}
                       >
-                        <TypeDot type={typeOf(id)} size={portrait ? 20 : 22} />
+                        <TypeDot type={typeOf(id)} size={portrait ? 20 : 21} />
                         {mark !== 'even' && <b>{MATCHUP_MARK[mark]}</b>}
                       </span>
-                      <Mon id={id} size={portrait ? 46 : 52} shiny={!!save.collection[id]?.shiny} gems={boss ? 9 : undefined} />
-                      {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 12} />}
-                      <PowerBadge roles={rolesOf(id)} size={portrait ? 15 : 18} />
+                      <Mon id={id} size={portrait ? 44 : 46} shiny={!!save.collection[id]?.shiny} gems={boss ? 9 : undefined} />
+                      {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={11} />}
+                      <PowerBadge roles={rolesOf(id)} size={portrait ? 15 : 16} />
                       {inTeam && <span className="party-card-in">なかま</span>}
                       {evolvable.has(id) && (
                         <span className={`party-card-evolve${inTeam ? ' party-card-evolve-below' : ''}`} aria-label="しんか できる">
@@ -300,37 +311,41 @@ export function PartyScreen() {
           {sel && selected ? (
             <>
               <div className="party-detail-art">
-                <Mon key={selected} id={selected} size={portrait ? (selCanBase ? 92 : 108) : selCanBase ? 120 : 144} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
+                <Mon key={selected} id={selected} size={portrait ? 74 : selCanBase ? 104 : 124} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
               </div>
               <div className="party-detail-info">
-                <p className="party-detail-rank">
-                  {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? (isLegendId(selected) ? 19 : 22) : isLegendId(selected) ? 23 : 26} label />}
-                </p>
-                <p className="party-detail-name">
-                  {sel.name} <TypeBadge type={sel.type} />
-                </p>
+                <div className="party-detail-head">
+                  <p className="party-detail-name">
+                    {sel.name} <TypeBadge type={sel.type} />
+                  </p>
+                  <p className="party-detail-rank">
+                    {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? (isLegendId(selected) ? 14 : 16) : isLegendId(selected) ? 21 : 24} label={!portrait} />}
+                  </p>
+                </div>
                 <p className="party-detail-affinity">
                   {selStrong && selWeak ? (
                     <>
                       <span className="affinity-good">
-                        ◎ <TypeDot type={selStrong} size={portrait ? 20 : 22} /> {selStrong}に つよい
+                        ◎ <TypeDot type={selStrong} size={portrait ? 17 : 20} /> {selStrong}に つよい
                       </span>
                       <span className="affinity-bad">
-                        △ <TypeDot type={selWeak} size={portrait ? 20 : 22} /> {selWeak}に にがて
+                        △ <TypeDot type={selWeak} size={portrait ? 17 : 20} /> {selWeak}に にがて
                       </span>
                     </>
                   ) : (
                     <span className="affinity-even">どの あいてにも ふつう</span>
                   )}
                 </p>
-                {rolesOf(selected).length > 2 ? (
-                  <RoleChips roles={rolesOf(selected)} size={portrait ? 17 : 22} />
-                ) : (
-                  <RoleList roles={rolesOf(selected)} size={portrait ? 22 : 26} />
-                )}
-                <p className="party-detail-kizuna">
-                  キズナ <Hearts count={save.collection[selected]?.kizuna ?? 0} size={portrait ? 18 : 20} />
-                </p>
+                <div className="party-detail-stats">
+                  {portrait || rolesOf(selected).length > 2 ? (
+                    <RoleChips roles={rolesOf(selected)} size={portrait ? 14 : 20} />
+                  ) : (
+                    <RoleList roles={rolesOf(selected)} size={22} />
+                  )}
+                  <p className="party-detail-kizuna">
+                    キズナ <Hearts count={save.collection[selected]?.kizuna ?? 0} size={portrait ? 14 : 19} />
+                  </p>
+                </div>
               </div>
               {selCanBase && selEvoTarget && (
                 <div className={`party-detail-evo${selCanEvo ? ' party-detail-evo-ready' : ''}`}>

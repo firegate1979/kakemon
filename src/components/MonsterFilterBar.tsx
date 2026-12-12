@@ -40,7 +40,7 @@ export function MonsterFilterBar({
   className,
 }: FilterBarProps) {
   const { portrait } = useStage();
-  const dotSize = portrait ? 18 : 20;
+  const dotSize = portrait ? 23 : 26;
 
   return (
     <div className={`mfilter${className ? ` ${className}` : ''}`} role="region" aria-label="しぼりこみ と ならびかえ">

@@ -226,7 +226,7 @@ export function ZukanScreen() {
             <Mon
               key={`${entry.monId}-${showShiny}`}
               id={entry.monId}
-              size={portrait ? 112 : 196}
+              size={portrait ? 104 : 182}
               silhouette={!entry.seen}
               shiny={showShiny}
               bob={entry.found}
