@@ -522,3 +522,66 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(stageProgress(save(), 5).bossUnlocked).toBe(false);
   });
 });
+
+describe('ぼうけんマップ（すごろく）の コマ（ストア）', () => {
+  const save = () => useGame.getState().save;
+  const q = (a: number, b: number) => ({ a, b, answer: a * b, choices: [a * b] });
+  const level = (lv: 0 | 1 | 2) => ({ level: lv, levelSession: lv ? 1 : 0, seen: lv ? 2 : 0, correct: lv ? 2 : 0, wrong: 0 });
+  /** 1のしまの おぼえ度（かける数 1〜9 の じゅん）。 */
+  const mastery1 = (levels: (0 | 1 | 2)[]) => Object.fromEntries(MULTIPLIERS.map((b, i) => [b, level(levels[i])]));
+
+  beforeEach(() => {
+    useGame.setState({
+      save: { ...freshSave(), partner: 'fire', introDone: true, introDans: [1] },
+      screen: 'home',
+      battleMode: 'adventure',
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+    });
+  });
+
+  it('ホームの「ぼうけん」は マップへ。マップの マスから いつもの ぼうけん（12問）が はじまる', () => {
+    useGame.getState().go('quest');
+    expect(useGame.getState().screen).toBe('quest');
+    useGame.getState().startBattle('adventure');
+    expect(useGame.getState()).toMatchObject({ screen: 'battle', battleMode: 'adventure', battleKey: 1 });
+  });
+
+  it('はじめての ぼうけん（9問 いっぱつ）で 3マス すすむ。すすんだ マスは セーブに のこる', () => {
+    expect(stageProgress(save(), 1).questBest).toBeUndefined();
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
+    expect(stageProgress(save(), 1)).toMatchObject({ bossUnlocked: false, questBest: 3 });
+  });
+
+  it('まちがえて ほうせきが うすく なっても、コマは もどらない', () => {
+    // 4マス クリア ずみ（合計 12）。こんどは 2に なっていた 3問を まちがえる（合計 9 に さがる）
+    const s0 = save();
+    useGame.setState({
+      save: {
+        ...s0,
+        sessionCount: 3,
+        masteryByDan: { ...s0.masteryByDan, 1: mastery1([2, 2, 2, 1, 1, 1, 1, 1, 1]) },
+        stages: { ...s0.stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 4 } },
+      },
+    });
+    const results = [1, 2, 3].map((b) => ({ b, firstTryCorrect: false, usedHint: true }));
+    useGame.getState().completeBattle(clearedBattle(0, 'adventure', { questions: [1, 2, 3].map((b) => q(1, b)), results }), 60);
+    expect([1, 2, 3].map((b) => save().masteryByDan[1][b].level)).toEqual([1, 1, 1]);
+    expect(stageProgress(save(), 1).questBest).toBe(4);
+  });
+
+  it('ほうせきが 9こ そろうと ぬしの 前（6マス）。ぬしバトルが ひらく きまりは かわらない', () => {
+    const s0 = save();
+    useGame.setState({ save: { ...s0, sessionCount: 1, masteryByDan: { ...s0.masteryByDan, 1: mastery1([1, 1, 1, 1, 1, 1, 1, 1, 1]) } } });
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
+    expect(useGame.getState().summary!.bossJustUnlocked).toBe(true);
+    expect(stageProgress(save(), 1)).toMatchObject({ bossUnlocked: true, bossDefeated: false, questBest: 6 });
+  });
+
+  it('コマの 記録は その しまだけ（ほかの しまは かわらない）', () => {
+    useGame.getState().unlockIsland(5);
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
+    expect(stageProgress(save(), 5)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+  });
+});

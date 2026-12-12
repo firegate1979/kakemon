@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Backdrop, Hearts, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge } from '../components/ui';
+import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge } from '../components/ui';
 import { IslandTabs } from '../components/IslandTabs';
 import { isBossId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { unitOf } from '../engine/scale';
-import { coverage, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
+import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
 import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
+import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { recommendFor, useGame } from '../store/gameStore';
 import { partyMine, stageProgress } from '../store/saveData';
@@ -26,6 +27,8 @@ const TYPE_ICON: Partial<Record<MonType, string>> = {
   ほのお: 'M12.5 2c.8 3.6 5.5 6 5.5 11.2a6 6 0 0 1-12 0c0-2.4 1.1-4.2 2.4-5.4.2 1.9.9 3 2 3.3C10.200 7.800 10.700 4.900 12.500 2z',
   くさ: 'M4.500 19.500C4.500 10.500 10.500 4.500 20 4.500c0 9.500-6 15-15.500 15zM7.500 16.500l6.500-6.500',
   みず: 'M12 2.500c4.200 5 6.500 8.300 6.500 11.500a6.500 6.500 0 0 1-13 0c0-3.200 2.300-6.500 6.500-11.500z',
+  ひかり: 'M12 2.500l2.700 6.300 6.800.600-5.200 4.500 1.600 6.700L12 17l-5.900 3.600 1.600-6.700-5.200-4.500 6.800-.600z',
+  やみ: 'M15.500 3a9.200 9.200 0 1 0 5.500 13.800A7.600 7.600 0 0 1 15.500 3z',
 };
 
 function TypeDot({ type, size = 30 }: { type: MonType; size?: number }) {
@@ -52,8 +55,11 @@ export function PartyScreen() {
   const swapParty = useGame((s) => s.swapParty);
   const leaveParty = useGame((s) => s.leaveParty);
   const autoParty = useGame((s) => s.autoParty);
-  const startBattle = useGame((s) => s.startBattle);
-  const { portrait } = useStage();
+  const { portrait, h: stageH } = useStage();
+  // たてむき: 高さに よゆうが あれば カードを 大きく する（CSS の --party-grow と 同じ 式）
+  const grow = portrait ? Math.round(clamp((stageH - 900) * 0.2, 0, 40) / 2) : 0;
+  // いま いる しまの あいて（やせいモンの 多くと ぬし）の ぞくせい。カードの ◎ / △ は これに たいする あいしょう
+  const here = stageOf(save.currentDan);
 
   const party = save.party;
   // なかまに できる子: やせいモン ＋ たおした あとの ぬし
@@ -147,7 +153,7 @@ export function PartyScreen() {
       <section className="party-team">
         <div className="party-slot party-slot-partner">
           <span className="party-slot-label">あいぼう</span>
-          <Mon id={partnerId} size={portrait ? 104 : 132} bob />
+          <Mon id={partnerId} size={portrait ? 90 : 112} bob />
           <span className="party-slot-name">{MONS[partnerId].name}</span>
         </div>
         {Array.from({ length: PARTY_SIZE }, (_, slot) => {
@@ -161,7 +167,7 @@ export function PartyScreen() {
               <span className="party-slot-label">なかま {slot + 1}</span>
               {id ? (
                 <>
-                  <Mon id={id} size={portrait ? 104 : 132} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
+                  <Mon id={id} size={portrait ? 90 : 112} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
                   <span className="party-slot-name">{MONS[id].name}</span>
                   {rolesOf(id).length > 2 ? (
                     <span className="skill-chips">
@@ -216,15 +222,25 @@ export function PartyScreen() {
           const have = (mine[id]?.count ?? 0) > 0;
           const inTeam = isInParty(party, id);
           const boss = isBossId(id);
+          // この しまの あいてに つよい（◎）／にがて（△）
+          const mark = have ? matchup(typeOf(id), here.type) : 'even';
           return (
             <button
               key={id}
               className={`party-card party-card-${boss ? 'boss' : `r${rarityOf(id)}`}${selected === id ? ' party-card-on' : ''}${have ? '' : ' party-card-unknown'}`}
               onClick={() => have && pick(id)}
               disabled={!have}
+              aria-label={have ? `${MONS[id].name}${inTeam ? '（なかま）' : ''}` : 'まだ あっていない子'}
             >
-              <Mon id={id} size={dans.length > 1 ? (portrait ? 42 : 54) : portrait ? 50 : 64} silhouette={!have} shiny={have && !!save.collection[id]?.shiny} gems={boss && have ? 9 : undefined} />
+              {have && (
+                <span className={`party-card-type${mark === 'even' ? '' : ` party-card-type-${mark}`}`} aria-label={mark === 'good' ? `${typeOf(id)}（この しまで つよい）` : mark === 'bad' ? `${typeOf(id)}（この しまは にがて）` : typeOf(id)}>
+                  <TypeDot type={typeOf(id)} size={portrait ? 20 : 24} />
+                  {mark !== 'even' && <b>{MATCHUP_MARK[mark]}</b>}
+                </span>
+              )}
+              <Mon id={id} size={dans.length > 1 ? (portrait ? Math.min(56, 42 + grow) : 54) : portrait ? Math.min(56, 52 + grow) : 66} silhouette={!have} shiny={have && !!save.collection[id]?.shiny} gems={boss && have ? 9 : undefined} />
               {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 14} />}
+              {have ? <PowerBadge roles={rolesOf(id)} size={portrait ? 16 : 19} /> : <span className="power-badge power-badge-unknown">？</span>}
               {inTeam && <span className="party-card-in">なかま</span>}
             </button>
           );
@@ -235,7 +251,7 @@ export function PartyScreen() {
         {sel && selected ? (
           <>
             <div className="party-detail-art">
-              <Mon key={selected} id={selected} size={portrait ? 118 : 170} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
+              <Mon key={selected} id={selected} size={portrait ? 118 : 150} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
             </div>
             <div className="party-detail-info">
               <p className="party-detail-rank">
@@ -247,8 +263,12 @@ export function PartyScreen() {
               <p className="party-detail-affinity">
                 {selStrong && selWeak ? (
                   <>
-                    <span className="affinity-good">◎ {selStrong}に つよい</span>
-                    <span className="affinity-bad">△ {selWeak}に にがて</span>
+                    <span className="affinity-good">
+                      ◎ <TypeDot type={selStrong} size={portrait ? 20 : 22} /> {selStrong}に つよい
+                    </span>
+                    <span className="affinity-bad">
+                      △ <TypeDot type={selWeak} size={portrait ? 20 : 22} /> {selWeak}に にがて
+                    </span>
                   </>
                 ) : (
                   <span className="affinity-even">どの あいてにも ふつう</span>
@@ -293,7 +313,7 @@ export function PartyScreen() {
             ガチャへ
           </button>
         )}
-        <button className="btn btn-primary btn-big party-start" onClick={() => startBattle('adventure')}>
+        <button className="btn btn-primary btn-big party-start" onClick={() => go('quest')}>
           ぼうけんへ！
         </button>
       </footer>
@@ -337,6 +357,12 @@ export function PartyScreen() {
               <li>
                 <b className="affinity-even">ひかり・やみ</b>
                 <span>どの あいてにも ふつう</span>
+              </li>
+              <li>
+                <b className="affinity-good">カードの ◎</b>
+                <span>
+                  いまの しま（{here.name}）の あいてに つよい子
+                </span>
               </li>
             </ul>
             <div className="dialog-buttons">

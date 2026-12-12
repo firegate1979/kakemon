@@ -1,0 +1,943 @@
+/* かけモン — ぼうけんマップ（すごろく）・ホームの ボタンの 絵・なかまカードの つよさバッジ。
+   よこむき（1024×768）が きほん。たてむきの 上書きは 各ブロックの 下の .is-portrait。
+   マスの 場所と 大きさは questLayout() が 決める（style で わたす）。ここは 見た目だけ。
+   音は 一切 使わない。 */
+
+/* ───────── ホーム: ボタンの 絵 ───────── */
+
+.menu-icon {
+  display: block;
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 3px 0 rgba(36, 20, 69, 0.22));
+}
+
+.home-menu {
+  top: 96px;
+  gap: 16px;
+}
+
+.home-menu .btn-adventure {
+  padding: 10px 104px 10px 116px;
+}
+
+.home-row-5 .btn-main {
+  font-size: 23px;
+  letter-spacing: -0.02em;
+}
+
+.btn-adventure .btn-art {
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  translate: 0 -50%;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.home-menu .btn-boss {
+  height: 104px;
+}
+
+.home-row-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.home-row-5 .btn {
+  height: 150px;
+  padding: 6px 2px 8px;
+  justify-content: center;
+  gap: 1px;
+}
+
+.home-row-5 .btn .menu-icon {
+  margin-bottom: 3px;
+}
+
+.home-map .menu-icon {
+  filter: none;
+  margin: -4px 0;
+}
+
+.is-portrait .home-menu {
+  gap: 12px;
+}
+
+.is-portrait .home-menu .btn-adventure {
+  padding: 8px 84px 8px 92px;
+}
+
+.is-portrait .btn-adventure .btn-art {
+  left: 14px;
+}
+
+.is-portrait .home-menu .btn-boss {
+  height: 92px;
+}
+
+.is-portrait .home-row-5 .btn {
+  height: 112px;
+  padding: 4px 1px 6px;
+}
+
+.is-portrait .home-row-5 .btn .menu-icon {
+  margin-bottom: 1px;
+}
+
+/* ───────── ぼうけんマップ ───────── */
+
+.quest-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.2));
+  pointer-events: none;
+}
+
+.quest-home {
+  margin-left: auto;
+  margin-right: 14px;
+  gap: 6px;
+  padding: 4px 16px 4px 10px;
+  white-space: nowrap;
+}
+
+.quest-home .menu-icon {
+  filter: none;
+}
+
+/* 道 */
+.quest-road {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.quest-road path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.quest-road-edge {
+  stroke: var(--ink);
+  stroke-width: 36;
+}
+
+.quest-road-fill {
+  stroke: #fff6dc;
+  stroke-width: 27;
+}
+
+.quest-road-dots {
+  stroke: #d9c9a0;
+  stroke-width: 6;
+  stroke-dasharray: 0.1 18;
+}
+
+.quest-road-walked .quest-road-fill {
+  stroke: #ffd84d;
+}
+
+.quest-road-walked .quest-road-dots {
+  stroke: #fff;
+}
+
+/* マス */
+.quest-tile {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.quest-tile:active .quest-disc,
+.quest-tile:active .quest-prop,
+.quest-tile:active .quest-boss {
+  transform: translateY(5px);
+}
+
+.quest-disc {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  translate: -50% 0;
+  overflow: visible;
+  transition: transform 0.06s;
+}
+
+.quest-disc ellipse {
+  stroke: var(--ink);
+  stroke-width: 4.5;
+}
+
+.quest-disc-side {
+  fill: #a99bd0;
+}
+
+.quest-disc-top {
+  fill: #efeaf8;
+}
+
+.quest-disc-shine {
+  fill: #fff;
+  stroke: none !important;
+  opacity: 0.45;
+}
+
+/* クリアした マス: きん色 */
+.quest-disc-done .quest-disc-side {
+  fill: #e09a1c;
+}
+
+.quest-disc-done .quest-disc-top {
+  fill: #ffd84d;
+}
+
+/* いま ちょうせんする マス: あかるく ひかる */
+.quest-disc-now .quest-disc-side,
+.quest-disc-moya-now .quest-disc-side {
+  fill: #ff8a3c;
+}
+
+.quest-disc-now .quest-disc-top,
+.quest-disc-moya-now .quest-disc-top {
+  fill: #fff3a3;
+}
+
+/* おおモヤの マス（まだ 先）: むらさき */
+.quest-disc-moya-ahead .quest-disc-side {
+  fill: #6f57b8;
+}
+
+.quest-disc-moya-ahead .quest-disc-top {
+  fill: #c9b8f5;
+}
+
+/* ぬしの 台 */
+.quest-disc-boss-ahead .quest-disc-side {
+  fill: #5b5078;
+}
+
+.quest-disc-boss-ahead .quest-disc-top {
+  fill: #b7aed0;
+}
+
+.quest-disc-boss-now .quest-disc-side,
+.quest-disc-boss-done .quest-disc-side {
+  fill: #c2452f;
+}
+
+.quest-disc-boss-now .quest-disc-top,
+.quest-disc-boss-done .quest-disc-top {
+  fill: #ff9a7a;
+}
+
+/* ひかる わ（つぎの マス） */
+.quest-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  translate: -50% 0;
+  border: 6px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(255, 216, 77, 0.9), 0 0 26px 10px rgba(255, 240, 150, 0.85);
+  animation: quest-ring 1.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes quest-ring {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.quest-tile-now .quest-disc {
+  animation: quest-now 1.1s ease-in-out infinite;
+}
+
+@keyframes quest-now {
+  50% {
+    filter: brightness(1.12);
+  }
+}
+
+/* マスの 上の 絵（とびいし・はた・モヤ） */
+.quest-prop {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  line-height: 0;
+  transition: transform 0.06s;
+  pointer-events: none;
+}
+
+.quest-prop .menu-icon {
+  filter: none;
+}
+
+/* コマが いる マスでは、モヤは 右上に よける */
+.quest-prop-side {
+  left: 104%;
+  margin-bottom: 40px;
+}
+
+.quest-moya {
+  display: block;
+  animation: quest-moya 2.4s ease-in-out infinite;
+}
+
+@keyframes quest-moya {
+  50% {
+    transform: translateY(-5px) scale(1.04, 0.97);
+  }
+}
+
+.quest-flag {
+  display: block;
+  transform-origin: 30% 100%;
+}
+
+/* ばんごうの ふだ（台の 前） */
+.quest-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 9px;
+  border: 3.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 23px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.3);
+  pointer-events: none;
+}
+
+.quest-tile-stones .quest-badge {
+  background: #d9f6ff;
+  font-size: 16px;
+}
+
+.quest-tile-done .quest-badge {
+  background: #fff7ae;
+}
+
+.quest-tile-now .quest-badge {
+  background: var(--pink);
+  color: #fff;
+}
+
+.quest-tile-ahead .quest-badge {
+  background: #efeaf8;
+  color: #5b5078;
+}
+
+.quest-tile-boss .quest-badge {
+  height: 34px;
+  padding: 0 14px;
+  background: var(--ink);
+  color: #ffe066;
+  font-size: 21px;
+  letter-spacing: 0.08em;
+}
+
+.quest-badge-gems {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #fff;
+  font-size: 17px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ぬし（うしろに しろい ひかり: どの けしきでも 見える ように） */
+.quest-boss::before {
+  content: '';
+  position: absolute;
+  inset: -14% -22% -6%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 100%);
+}
+
+.quest-boss .mon {
+  position: relative;
+}
+
+.quest-boss {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  line-height: 0;
+  transition: transform 0.06s;
+  pointer-events: none;
+}
+
+.quest-tile-boss.quest-tile-now .quest-boss {
+  animation: ready-pulse 1.1s ease-in-out infinite;
+}
+
+.quest-boss-fog {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.quest-boss-fog span {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(214, 206, 240, 0.86);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+  filter: blur(1.5px);
+  animation: quest-fog 3.4s ease-in-out infinite;
+}
+
+.quest-boss-fog span:nth-child(1) {
+  left: -6%;
+  bottom: 4%;
+  width: 52%;
+  height: 34%;
+}
+
+.quest-boss-fog span:nth-child(2) {
+  right: -8%;
+  bottom: 12%;
+  width: 48%;
+  height: 32%;
+  animation-delay: -1.1s;
+}
+
+.quest-boss-fog span:nth-child(3) {
+  left: 24%;
+  bottom: -2%;
+  width: 56%;
+  height: 30%;
+  animation-delay: -2.2s;
+}
+
+@keyframes quest-fog {
+  50% {
+    transform: translateX(7px) scale(1.06);
+    opacity: 0.78;
+  }
+}
+
+.quest-boss-crown {
+  position: absolute;
+  left: 50%;
+  top: -12%;
+  translate: -50% 0;
+  animation: badge-bounce 1.4s ease-in-out infinite;
+}
+
+/* コマ（あいぼう） */
+.quest-piece {
+  position: absolute;
+  z-index: 4;
+  line-height: 0;
+  pointer-events: none;
+  transition: left 0.85s cubic-bezier(0.45, 0, 0.3, 1), top 0.85s cubic-bezier(0.45, 0, 0.3, 1);
+}
+
+.quest-piece-body {
+  display: block;
+}
+
+.quest-piece-hop .quest-piece-body {
+  animation: quest-hop 0.85s ease-in-out both;
+}
+
+@keyframes quest-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  18% {
+    transform: translateY(6px) scale(1.08, 0.9);
+  }
+  55% {
+    transform: translateY(-84px) scale(0.96, 1.06);
+  }
+}
+
+.quest-tap {
+  position: absolute;
+  left: 50%;
+  top: -34px;
+  translate: -50% 0;
+  padding: 3px 14px 4px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 0 rgba(36, 20, 69, 0.3);
+  color: #d4321c;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  animation: pop-in 0.35s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) both, quest-tap 1.1s ease-in-out 0.6s infinite;
+}
+
+.quest-tap::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 13px;
+  height: 13px;
+  margin-left: -7px;
+  border-right: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+  background: #fff;
+  transform: rotate(45deg);
+}
+
+@keyframes quest-tap {
+  50% {
+    translate: -50% -6px;
+  }
+}
+
+/* ほうせきの カード */
+.quest-info {
+  position: absolute;
+  z-index: 3;
+  padding: 8px 16px 10px;
+  border: 5px solid var(--ink);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 0 rgba(36, 20, 69, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.quest-info-place {
+  font-size: 15px;
+  line-height: 1.2;
+  color: #5b5078;
+}
+
+.quest-info-title {
+  font-size: 25px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.quest-info-title b {
+  color: #d4321c;
+  font-size: 1.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-info-gems {
+  display: flex;
+  gap: 3px;
+  line-height: 0;
+}
+
+.quest-info-note {
+  font-size: 14px;
+  line-height: 1.2;
+  color: #5b5078;
+  white-space: nowrap;
+}
+
+/* 下の ひとこと */
+.quest-hint {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: rgba(36, 20, 69, 0.88);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.quest-hint-text {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.quest-hint b {
+  color: #ffe066;
+  font-size: 23px;
+}
+
+.quest-hint svg {
+  flex: none;
+  margin: -6px 0;
+}
+
+.quest-hint-note {
+  color: #ffe066;
+  animation: map-note 3.2s both;
+}
+
+.btn.quest-hint-next {
+  min-height: 0;
+  border-radius: 999px;
+  background: linear-gradient(#fff3a3, #ffd23f 45%, #ffa63c);
+  color: var(--ink);
+  font-size: 24px;
+  box-shadow: 0 6px 0 var(--ink);
+  pointer-events: auto;
+  animation: ready-pulse 1.1s ease-in-out infinite;
+}
+
+/* ── たてむき ── */
+
+.is-portrait .quest-home {
+  margin-right: 8px;
+  min-height: 46px;
+  padding: 2px 12px 2px 8px;
+  font-size: 18px;
+}
+
+.is-portrait .quest-road-edge {
+  stroke-width: 32;
+}
+
+.is-portrait .quest-road-fill {
+  stroke-width: 23;
+}
+
+.is-portrait .quest-info {
+  flex-direction: row;
+  gap: 12px;
+  padding: 4px 14px;
+  border-width: 4px;
+  border-radius: 22px;
+}
+
+.is-portrait .quest-info-title {
+  font-size: 20px;
+}
+
+.is-portrait .quest-badge {
+  height: 28px;
+  font-size: 17px;
+}
+
+.is-portrait .quest-tile-stones .quest-badge {
+  font-size: 15px;
+}
+
+.is-portrait .quest-tile-boss .quest-badge {
+  height: 32px;
+  font-size: 19px;
+}
+
+.is-portrait .quest-tap {
+  font-size: 19px;
+}
+
+.is-portrait .quest-hint {
+  gap: 14px;
+  padding: 0 14px;
+  border-radius: 26px;
+  font-size: 17px;
+}
+
+.is-portrait .quest-hint-text {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.is-portrait .quest-hint b {
+  font-size: 21px;
+}
+
+.is-portrait .btn.quest-hint-next {
+  font-size: 22px;
+}
+
+.reduced-fx .quest-ring,
+.reduced-fx .quest-tile-now .quest-disc,
+.reduced-fx .quest-moya,
+.reduced-fx .quest-boss-fog span,
+.reduced-fx .quest-tap,
+.reduced-fx .quest-boss-crown,
+.reduced-fx .quest-tile-boss.quest-tile-now .quest-boss,
+.reduced-fx .btn.quest-hint-next {
+  animation: none;
+}
+
+.reduced-fx .quest-piece {
+  transition: none;
+}
+
+/* ───────── なかま画面: カードの つよさバッジ ───────── */
+
+/* カードを 大きく するため、上の 3まいを すこし ひくく する */
+.party-slot {
+  height: 206px;
+}
+
+.party-power {
+  top: 312px;
+}
+
+.party-tabs {
+  top: 375px;
+}
+
+.party-roster {
+  top: 378px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.party-has-tabs .party-roster {
+  top: 412px;
+}
+
+.party-card {
+  height: 124px;
+  padding: 4px 0 0;
+  justify-content: flex-start;
+  gap: 0;
+}
+
+.party-has-tabs .party-card {
+  height: 108px;
+  padding-top: 2px;
+}
+
+.party-card .rarity,
+.party-card .party-card-nushi {
+  position: relative;
+  margin-top: -3px;
+}
+
+/* ぞくせいの まる（左上）。この しまの あいてに つよい子は ◎、にがてな子は △ が つく */
+.party-card-type {
+  position: absolute;
+  left: -7px;
+  top: -8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  line-height: 0;
+}
+
+.party-card-type .type-dot {
+  border-width: 2.5px;
+}
+
+.party-card-type b {
+  padding: 0 5px 0 2px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.party-card-type-good,
+.party-card-type-bad {
+  border: 2.5px solid var(--ink);
+  background: #fff;
+}
+
+.party-card-type-good .type-dot,
+.party-card-type-bad .type-dot {
+  margin: -2.5px 0 -2.5px -2.5px;
+}
+
+.party-card-type-good {
+  background: #fff3a3;
+  color: #d9480f;
+}
+
+.party-card-type-bad {
+  background: #e6ebf7;
+  color: #5b6b8c;
+}
+
+/* つよさバッジ（カードの 下の おび）: 絵と 数字で ひと目で くらべる */
+.power-badge {
+  position: relative;
+  align-self: stretch;
+  margin-top: auto;
+  height: 27px;
+  border-top: 3px solid var(--ink);
+  border-radius: 0 0 15px 15px;
+  background: #fff;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 18px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.power-badge b {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.power-badge-long {
+  font-size: 15px;
+}
+
+.power-badge-atk {
+  background: #ffd3bd;
+  color: #c2410c;
+}
+
+.power-badge-hp {
+  background: #ffd0e0;
+  color: #c2255c;
+}
+
+.power-badge-def {
+  background: #c9e8ff;
+  color: #1c5fb8;
+}
+
+.power-badge-sp {
+  background: #ffeb99;
+  color: #8a5a00;
+}
+
+.power-badge-all {
+  background: linear-gradient(90deg, #ffd3bd, #ffd0e0, #c9e8ff, #ffeb99);
+  gap: 1px;
+}
+
+.power-badge-unknown {
+  background: #cfc8de;
+  color: #8a809f;
+  font-size: 17px;
+}
+
+/* ★3 は ★を 左に よせて、右に 2つめの ロールの まるを おく */
+.party-card-r3 .rarity {
+  align-self: flex-start;
+  margin-left: 3px;
+}
+
+/* ★3 の 2つめの ロール（小さい まる） */
+.power-badge-sub {
+  position: absolute;
+  right: -1px;
+  bottom: 100%;
+  margin-bottom: -5px;
+  width: 23px;
+  height: 23px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.party-detail-affinity .type-dot {
+  border-width: 2px;
+  vertical-align: -5px;
+}
+
+.is-portrait .party-slot {
+  height: 172px;
+}
+
+.is-portrait .party-power {
+  top: 272px;
+}
+
+.is-portrait .party-tabs {
+  top: 327px;
+}
+
+/* たてむき: 高さに よゆうが あれば カードを 大きく する（--party-grow は 0〜40px） */
+.is-portrait .party-screen {
+  --party-grow: clamp(0px, (var(--stage-h) - 900px) * 0.2, 40px);
+}
+
+.is-portrait .party-roster {
+  top: 328px;
+}
+
+.is-portrait .party-has-tabs .party-roster {
+  top: 362px;
+}
+
+.is-portrait .party-card {
+  height: calc(100px + var(--party-grow) / 2);
+  padding-top: 3px;
+}
+
+.is-portrait .party-has-tabs .party-card {
+  height: calc(85px + var(--party-grow) / 2);
+  padding-top: 1px;
+}
+
+.is-portrait .party-detail {
+  top: calc(548px + var(--party-grow));
+}
+
+.is-portrait .party-card-type {
+  left: -6px;
+  top: -9px;
+}
+
+.is-portrait .party-card-type b {
+  padding: 0 4px 0 1px;
+  font-size: 14px;
+}
+
+.is-portrait .power-badge {
+  height: 22px;
+  border-top-width: 2.5px;
+  border-radius: 0 0 13px 13px;
+  font-size: 15px;
+}
+
+.is-portrait .power-badge-long {
+  font-size: 13px;
+}
+
+.is-portrait .power-badge-sub {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+}
+
+/* しょうさい: ★3（ロール 2つ）でも ボタンまで 入る ように、絵の わくを すこし ひくく する */
+.party-detail-art {
+  height: 164px;
+}
+
+.is-portrait .party-detail-art {
+  height: 136px;
+}

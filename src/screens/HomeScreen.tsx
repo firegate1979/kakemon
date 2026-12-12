@@ -1,4 +1,5 @@
 import { DailyCapsule, StampCard } from '../components/daily';
+import { AdventureIcon, BookIcon, FriendsIcon, FusionIcon, GachaIcon, IslandIcon, StonesIcon } from '../components/icons';
 import { Backdrop, Gem, MedalCounter } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
@@ -43,12 +44,14 @@ export function HomeScreen() {
   const canFuse = canFuseAny(save.collection);
   const stage = useStage();
   // たてむきは、画面の高さに合わせて あいぼうの大きさを変える
-  const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 760, 170, 300)) : 300;
+  const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 776, 160, 300)) : 300;
   const party = save.party;
   const allySize = Math.round(partnerSize * 0.36);
   const ownedWild = ownedCount(save.collection, WILD_IDS);
   // なかまに できる子が いるのに、せきが あいている
   const partyHint = party.length < Math.min(PARTY_SIZE, ownedWild);
+  // ボタンの 絵（字が 読めなくても 絵で えらべる）
+  const iconSize = stage.portrait ? 46 : 64;
 
   return (
     <div className="screen home-screen">
@@ -59,10 +62,7 @@ export function HomeScreen() {
         </button>
         {/* しまえらび（ちず）: ひらいた しまを 行き来する */}
         <button className="btn btn-small home-map" onClick={() => go('map')} aria-label={`しまえらび（ひらいた しま ${islands}）`}>
-          <svg viewBox="0 0 24 24" width={26} height={26} aria-hidden="true">
-            <path d="M2.500 6 L8.500 3.500 L15.500 6 L21.500 3.500 V18 L15.500 20.500 L8.500 18 L2.500 20.500 Z" fill="#fff7ae" stroke="#241445" strokeWidth={2} strokeLinejoin="round" />
-            <path d="M8.500 3.500 V18 M15.500 6 V20.500" stroke="#241445" strokeWidth={2} />
-          </svg>
+          <IslandIcon size={stage.portrait ? 34 : 40} />
           しまえらび
         </button>
         <MedalCounter value={save.medals} />
@@ -84,7 +84,11 @@ export function HomeScreen() {
       </div>
 
       <nav className="home-menu">
-        <button className={`btn btn-primary btn-adventure${cleared ? '' : ' btn-adventure-daily'}`} onClick={() => startBattle('adventure')}>
+        {/* ぼうけん: いまの しまの すごろくマップへ（マスを タップで バトル） */}
+        <button className={`btn btn-primary btn-adventure${cleared ? '' : ' btn-adventure-daily'}`} onClick={() => go('quest')}>
+          <span className="btn-art">
+            <AdventureIcon size={stage.portrait ? 78 : 96} />
+          </span>
           <span className="btn-main">ぼうけん</span>
           <span className="btn-sub">
             {cleared ? 'やせいの かけモンと 12もん' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで きょうの ガチャ！' : '12もん クリアで スタンプ！'}
@@ -123,12 +127,14 @@ export function HomeScreen() {
                 {tickets > 1 && <b className="daily-badge-count">×{tickets}</b>}
               </span>
             )}
+            <GachaIcon size={iconSize} />
             <span className="btn-main">ガチャ</span>
             <span className="btn-sub">{tickets > 0 ? 'タダで 1かい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</span>
           </button>
           <button className={`btn btn-party${partyHint ? ' btn-ready' : ''}`} onClick={() => go('party')}>
+            <FriendsIcon size={iconSize} />
             <span className="btn-main">なかま</span>
-            <span className="btn-sub">{ownedWild === 0 ? 'ぼうけんで あえる' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
+            <span className="btn-sub">{ownedWild === 0 ? 'あいに いこう' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
           </button>
           <button className={`btn btn-fusion${canEvolve ? ' btn-ready' : ''}`} onClick={() => go('fusion')}>
             {canFuse && (
@@ -136,16 +142,19 @@ export function HomeScreen() {
                 ！
               </span>
             )}
+            <FusionIcon size={iconSize} />
             <span className="btn-main">がったい</span>
             <span className="btn-sub">{canEvolve ? 'しんか できる！' : canFuse ? 'できるよ！' : 'あまりの子で'}</span>
           </button>
           <button className="btn btn-zukan" onClick={() => go('zukan')}>
+            <BookIcon size={iconSize} />
             <span className="btn-main">ずかん</span>
             <span className="btn-sub">
               {found}/{ZUKAN_TOTAL} ひき
             </span>
           </button>
           <button className="btn btn-stones" onClick={() => go('intro')}>
+            <StonesIcon size={iconSize} />
             <span className="btn-main">とびいし</span>
             <span className="btn-sub">{dan}とび</span>
           </button>

@@ -9,6 +9,7 @@ import './styles-daily.css';
 import './styles-rpg.css';
 import './styles-phase1.css';
 import './styles-phase2.css';
+import './styles-quest.css';
 
 installInputGuard();
 

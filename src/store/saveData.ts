@@ -9,6 +9,7 @@ import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily'
 import { canBeBase, EVO_NEED, type EvoPoints, type FusionRecord } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
+import { QUEST_STEPS } from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
 import type { Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
@@ -34,6 +35,8 @@ export interface StageProgress {
   bossUnlocked: boolean;
   /** ぬしを たおした */
   bossDefeated: boolean;
+  /** ぼうけんマップで これまでに クリアした マスの かず（0〜5）。コマが もどらない ための 記録。むかしのセーブには ない → 0 */
+  questBest?: number;
 }
 
 /**
@@ -273,6 +276,9 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
       const bossUnlocked = s.bossUnlocked === true || bossDefeated;
       // あそんだ あとが ある しまは ひらいている
       stages[dan] = { unlocked: s.unlocked === true || bossUnlocked || dan === START_DAN, bossUnlocked, bossDefeated };
+      // ぼうけんマップの すすみ（ある時だけ。むかしのセーブは おぼえ度から きまる）
+      const questBest = Math.min(QUEST_STEPS, count(s.questBest));
+      if (questBest > 0) stages[dan].questBest = questBest;
     }
     // むかしの しるしが まざっていても へらさない（たおした ぬしは たおした まま）
     if (legacyDefeated === true || legacyUnlocked === true) {

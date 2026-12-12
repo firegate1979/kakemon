@@ -464,3 +464,26 @@ describe('セーブデータの後方互換', () => {
     expect(hasSaveData({ ...freshSave(), partner: 'fire', introDone: true })).toBe(true);
   });
 });
+
+describe('ぼうけんマップの すすみ（questBest）の 読みこみ', () => {
+  it('むかしの セーブ（questBest なし）は そのまま 読める（コマは おぼえ度から きまる）', () => {
+    const old = freshSave();
+    old.partner = 'fire';
+    old.stages[1] = { unlocked: true, bossUnlocked: false, bossDefeated: false };
+    const save = mergeSave(old);
+    expect(save.stages[1]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+    expect(stageProgress(save, 1).questBest).toBeUndefined();
+  });
+
+  it('すすんだ マスは そのまま。おかしな 数は 直す（0 より 下 → なし・6 より 上 → 6）', () => {
+    const now = freshSave();
+    now.partner = 'fire';
+    now.stages[1] = { unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 4 };
+    expect(mergeSave(now).stages[1]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 4 });
+    const fix = (questBest: unknown) => mergeSave({ ...now, stages: { ...now.stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, questBest } } } as SavedData).stages[1].questBest;
+    expect(fix(99)).toBe(6);
+    expect(fix(-2)).toBeUndefined();
+    expect(fix('3')).toBeUndefined();
+    expect(fix(2.7)).toBe(2);
+  });
+});

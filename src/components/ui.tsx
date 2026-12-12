@@ -187,6 +187,38 @@ export function RoleChips({ roles, size = 26, full = false }: { roles: Role[]; s
   );
 }
 
+/**
+ * カードの「つよさバッジ」: いちばんの ロールを 絵と 数字で 大きく（⚔+15 / ❤+40 / 🛡−10 / ✨+2）。
+ * ★3 の 2つめの ロールは 小さい まるで そえる。ぬし（4つ ぜんぶ）は 絵を 4つ ならべる。
+ * 色は ロールごとに きまっている（こうげき＝だいだい・たいりょく＝ピンク・ぼうぎょ＝あお・ひっさつ＝きいろ）。
+ */
+export function PowerBadge({ roles, size = 18 }: { roles: Role[]; size?: number }) {
+  const unit = useGame((s) => unitOf(s.save.currentDan));
+  if (roles.length === 0) return null;
+  if (roles.length > 2) {
+    return (
+      <span className="power-badge power-badge-all" aria-label="ぜんぶの ちからを もっている">
+        {roles.map((r) => (
+          <RoleIcon key={r.kind} kind={r.kind} size={size - 3} />
+        ))}
+      </span>
+    );
+  }
+  const [main, sub] = roles;
+  const text = roleShort(main, unit);
+  return (
+    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${roleShort(sub, unit)}` : ''}`}>
+      <RoleIcon kind={main.kind} size={size} />
+      <b>{text}</b>
+      {sub && (
+        <span className={`power-badge-sub power-badge-sub-${sub.kind}`}>
+          <RoleIcon kind={sub.kind} size={size - 4} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** ロールの せつめい（1ぎょうずつ）。 */
 export function RoleList({ roles, size = 26 }: { roles: Role[]; size?: number }) {
   const unit = useGame((s) => unitOf(s.save.currentDan));

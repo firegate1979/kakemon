@@ -8,6 +8,7 @@ import { applyDrops, markSeen, type DropResult } from '../engine/drops';
 import { fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
+import { questCleared } from '../engine/quest';
 import { joinParty, leaveParty, normalizeParty, PARTY_POOL, recommendParty, swapIn, type Party } from '../engine/party';
 import { resultsByDan, type Difficulty } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
@@ -15,7 +16,7 @@ import { freshSave, introSeen, masteryOf, mergeSave, openDans, partyMine, stageP
 
 export { freshSave, type PlayRecord, type SaveData };
 
-export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
+export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
@@ -229,9 +230,12 @@ export const useGame = create<GameStore>()(
           partnerEvolved,
           review,
         };
-        const stages = {
+        // ぼうけんマップの コマ: すすんだ マスは おぼえておく（ほうせきが うすく なっても もどらない）
+        const bossUnlocked = stage.bossUnlocked || unlockedNow;
+        const questBest = questCleared(after, bossUnlocked, stage.questBest);
+        const stages: SaveData['stages'] = {
           ...save.stages,
-          [dan]: { unlocked: true, bossUnlocked: stage.bossUnlocked || unlockedNow, bossDefeated: stage.bossDefeated || isBoss },
+          [dan]: { unlocked: true, bossUnlocked, bossDefeated: stage.bossDefeated || isBoss, ...(questBest > 0 ? { questBest } : {}) },
         };
         if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         set({

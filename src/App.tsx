@@ -10,6 +10,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { IntroScreen } from './screens/IntroScreen';
 import { MapScreen } from './screens/MapScreen';
 import { PartyScreen } from './screens/PartyScreen';
+import { QuestScreen } from './screens/QuestScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { ZukanScreen } from './screens/ZukanScreen';
@@ -29,6 +30,8 @@ function CurrentScreen() {
       return <HomeScreen />;
     case 'map':
       return <MapScreen />;
+    case 'quest':
+      return <QuestScreen />;
     case 'battle':
       return <BattleScreen key={battleKey} />;
     case 'result':

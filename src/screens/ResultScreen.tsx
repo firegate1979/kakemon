@@ -272,8 +272,8 @@ export function ResultScreen() {
             つぎの しまへ！
           </button>
         ) : (
-          <button className="btn btn-primary btn-big" onClick={() => startBattle('adventure')}>
-            もういちど ぼうけん
+          <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
+            ぼうけんマップへ
           </button>
         )}
         <button className="btn btn-big" onClick={() => go('home')}>
