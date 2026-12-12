@@ -240,7 +240,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             <div className="parent-row">
               <div>
                 <b>かべの スリル</b>
-                <p>かべバトル中、18秒ごとにリーダーが力をためます（「やりごたえ」で自動ON）。やさしいでも、ONにすると誤答でモヤモヤ玉が進みます。</p>
+                <p>かべバトル中、18秒ごとにリーダーが力をためます（「やりごたえ」で自動ON）。誤答でモヤモヤ玉が進むのは、すべての難しさで共通です。</p>
               </div>
               <button className={`toggle${save.wallThrill ? ' toggle-on' : ''}`} onClick={() => setWallThrill(!save.wallThrill)} aria-pressed={save.wallThrill}>
                 <span className="toggle-knob" />

@@ -520,11 +520,11 @@ describe('かべの スリル（じかん＆まちがい）', () => {
     expect(hit(s).event.attack).toMatchObject({ raw: 12, chargeBonus: 4 });
   });
 
-  it('さいごの 問題・ふらふらの 時は ためない・すすまない（さいごまで こたえられる）', () => {
+  it('さいごの 問題は ためない。ふらふらの 時は ためず 誤答でも すすまない', () => {
     let s = createBattle('boss', planWith(wallPlan(3, { thrill: true }), { hp: 99999, attack: 0 }), SOLO_TEAM);
     while (!isLastQuestion(s)) s = hit(s).state;
     expect(canCharge(s)).toBe(false);
-    expect(miss(s).event.orbAdvanced).toBe(false);
+    expect(miss(s).event.orbAdvanced).toBe(true);
     let d = createBattle('boss', planWith(wallPlan(3, { thrill: true }), { hp: 5, attack: 20 }), SOLO_TEAM);
     d = hit(d).state;
     expect(d.dizzy).toBe(true);

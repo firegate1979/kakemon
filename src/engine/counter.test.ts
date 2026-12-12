@@ -72,7 +72,9 @@ describe('S2: カウンター・てったい・リベンジ', () => {
     expect(blocked.state.barrier).toBe(0);
     expect(miss({ ...base, barrierHalf: 1 }).event.counter).toMatchObject({ damage: 5, barrierHalved: true });
     expect(answer(base, 20, { encounter: true, elapsedMs: 600 }).state.partyHp).toBe(100);
-    expect(miss({ ...base, difficulty: 'easy' }, 600).event.counter).toBeUndefined();
+    const easy = miss({ ...base, difficulty: 'easy' }, 600);
+    expect(easy.event.counter).toBeUndefined();
+    expect(easy.event.orbAdvanced).toBe(true);
   });
 
   it('カウンターでの復活と負けで終わった問題の記録', () => {

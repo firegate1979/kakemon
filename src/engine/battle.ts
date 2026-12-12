@@ -713,8 +713,7 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
   const leader = field[0];
   const every = Math.max(1, leader.attackEvery ?? s.attackEvery);
   const orbs = enemyOrbsLit(s);
-  const orbAdvanced = !s.missOrb && !s.dizzy && !isLastQuestion(s) && leader.hp > 0 && orbs < every
-    && (s.difficulty !== 'easy' || s.wall?.thrill === true);
+  const orbAdvanced = !s.missOrb && !s.dizzy && leader.hp > 0 && orbs < every;
   if (orbAdvanced) field[0] = { ...leader, orbs: orbs + 1 };
   const state: BattleState = {
     ...s,
