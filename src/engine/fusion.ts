@@ -56,6 +56,16 @@ export function canBeBase(id: string): boolean {
   return isWild(id) && rarityOf(id) <= 3 && evolvesTo(id) !== null;
 }
 
+/**
+ * がったい画面を ひらいた時の さいしょの ベース。
+ * なかま画面から 特定の子を 指定して 来た時（requestedBase あり）だけ その子を ベースにする。
+ * ふつうに ひらいた時（requestedBase が null）は 自動で えらばず 未選択（null）から はじめる。
+ */
+export function initialFusionBase(collection: Collection, requestedBase: string | null): string | null {
+  if (requestedBase && canBeBase(requestedBase) && countOf(collection, requestedBase) > 0) return requestedBase;
+  return null;
+}
+
 /** いま たまっている ポイント。 */
 export function pointsOf(evoPoints: EvoPoints, id: string): number {
   const v = evoPoints[id];

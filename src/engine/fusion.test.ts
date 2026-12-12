@@ -8,6 +8,7 @@ import {
   EVO_NEED,
   fuse,
   fusionError,
+  initialFusionBase,
   materialChoices,
   materialPoints,
   MATERIAL_POINTS,
@@ -317,6 +318,22 @@ describe('がったい画面の てつだい（そざい候補・おすすめ・
     expect(evolvableBases(own({ ryusei: 3 }), {})).toEqual(['ryusei']);
     expect(canFuseAny(own({ gurenoh: 3 }))).toBe(false);
     expect(canFuseAny({})).toBe(false);
+  });
+
+  it('さいしょの ベース: ふつうに ひらいた時は 未選択（null）。なかま画面から 指定した子だけ ベースに 入る', () => {
+    const c = own({ hitoden: 3, ryusei: 2, gurenoh: 1, gotchi: 1, homuri: 1 });
+    // ふつうに ひらいた時（requestedBase = null）は いますぐ しんか できる子が いても 未選択
+    expect(initialFusionBase(c, null)).toBeNull();
+    // なかま画面から 特定の子を 指定して ひらいた時だけ その子をベースにする
+    expect(initialFusionBase(c, 'hitoden')).toBe('hitoden');
+    expect(initialFusionBase(c, 'ryusei')).toBe('ryusei');
+    // 未所持・存在しないID・ベース不可（★4でんせつ・ぬし・あいぼう）は null
+    expect(initialFusionBase(c, 'hanago')).toBeNull();
+    expect(initialFusionBase(own({ hitoden: 0 }), 'hitoden')).toBeNull();
+    expect(initialFusionBase(c, 'unknown-mon')).toBeNull();
+    expect(initialFusionBase(c, 'gurenoh')).toBeNull();
+    expect(initialFusionBase(c, 'gotchi')).toBeNull();
+    expect(initialFusionBase(c, 'homuri')).toBeNull();
   });
 });
 

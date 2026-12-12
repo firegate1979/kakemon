@@ -21,6 +21,7 @@ export function ResultScreen() {
   const save = useGame((s) => s.save);
   const summary = useGame((s) => s.summary);
   const go = useGame((s) => s.go);
+  const setFusionBase = useGame((s) => s.setFusionBase);
   const [shownMedals, setShownMedals] = useState(0);
   const [gemStep, setGemStep] = useState(0); // 何こ目の ほうせきまで 新しい色を見せたか
   const { portrait, h: stageH } = useStage();
@@ -382,7 +383,13 @@ export function ResultScreen() {
 
       {wallLost ? (
         <div className="result-buttons result-buttons-retreat">
-          <button className={`btn btn-fusion btn-big${canEvolve ? ' btn-ready' : ''}`} onClick={() => go('fusion')}>
+          <button
+            className={`btn btn-fusion btn-big${canEvolve ? ' btn-ready' : ''}`}
+            onClick={() => {
+              setFusionBase(null);
+              go('fusion');
+            }}
+          >
             がったい
             <small>{canEvolve ? 'しんか できる！' : 'つよく する'}</small>
           </button>

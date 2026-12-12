@@ -13,6 +13,7 @@ import {
   evolvableBases,
   EVO_NEED,
   fusionError,
+  initialFusionBase,
   materialPoints,
   MAX_MATERIALS,
   isSameType,
@@ -57,21 +58,27 @@ export function FusionScreen() {
   const { collection, evoPoints } = save;
   const ids = WILD_IDS as readonly string[];
 
-  // さいしょ: なかま画面から えらばれた子、なければ いますぐ しんか できる子と おすすめの そざいを ならべておく
-  const [baseId, setBaseId] = useState<string | null>(() => {
-    if (fusionBase && canBeBase(fusionBase) && (collection[fusionBase]?.count ?? 0) > 0) return fusionBase;
-    return evolvableBases(collection, evoPoints)[0] ?? null;
-  });
+  const evolvable = evolvableBases(collection, evoPoints);
+  const evolvableSet = new Set(evolvable);
+
+  // さいしょ: なかま画面から えらばれた子（fusionBase）がある時だけ ベースに 入れる。ふつうに ひらいた時は 未選択から
+  const [baseId, setBaseId] = useState<string | null>(() => initialFusionBase(collection, fusionBase));
   const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId) : []));
   useEffect(() => () => setFusionBase(null), [setFusionBase]);
-  // しまの タブ: ひらいた しま（と、もう 子が いる しま）。ベースの子の しまから はじまる
+  // しまの タブ: ひらいた しま（と、もう 子が いる しま）。ベースの子の しま、未選択なら ベース候補がいる しまから はじまる
   const dans = PLAYABLE_DANS.filter((d) => stageProgress(save, d).unlocked || stageOf(d).wildIds.some((id) => (collection[id]?.count ?? 0) > 0));
+  const hasBaseIn = (d: number) => stageOf(d).wildIds.some((id) => canBeBase(id) && (collection[id]?.count ?? 0) > 0);
   const [islandTab, setIslandTab] = useState<number>(() => {
     const home = baseId ? homeDanOf(baseId) : null;
-    return home !== null && dans.includes(home) ? home : dans.includes(save.currentDan) ? save.currentDan : (dans[0] ?? save.currentDan);
+    if (home !== null && dans.includes(home)) return home;
+    if (dans.includes(save.currentDan) && hasBaseIn(save.currentDan)) return save.currentDan;
+    const evolveDan = evolvable.map(homeDanOf).find((d): d is number => d !== null && dans.includes(d));
+    if (evolveDan !== undefined) return evolveDan;
+    const ownDan = dans.find(hasBaseIn);
+    if (ownDan !== undefined) return ownDan;
+    return dans.includes(save.currentDan) ? save.currentDan : (dans[0] ?? save.currentDan);
   });
   const rosterIds = stageOf(islandTab).wildIds;
-  const evolvable = evolvableBases(collection, evoPoints);
   const [hold, setHold] = useState(0); // 0〜1
   const [played, setPlayed] = useState<Played | null>(null);
   const holdRef = useRef<{ raf: number; start: number } | null>(null);
@@ -170,7 +177,7 @@ export function FusionScreen() {
   const guide = !anyBase
     ? 'ぼうけんで なかまを あつめよう！'
     : !baseId
-      ? 'しんか させたい子を えらぼう'
+      ? 'だれを しんか させる？ ベースを えらんでね！'
       : !anySpare
         ? 'おなじ子が 2ひき いると そざいに できるよ'
         : materials.length === 0
@@ -203,16 +210,27 @@ export function FusionScreen() {
 
         {/* ベース ＋ そざい → しんか後 */}
         <section className="fusion-bench">
-          <button className={`fusion-slot fusion-slot-base${baseId ? '' : ' fusion-slot-empty'}`} onClick={clearBase} disabled={!baseId} aria-label={baseId ? `ベース ${MONS[baseId].name}（かえる）` : 'ベース'}>
+          <button
+            className={`fusion-slot fusion-slot-base${baseId ? '' : ` fusion-slot-empty${anyBase ? ' fusion-slot-pick' : ''}`}`}
+            onClick={clearBase}
+            disabled={!baseId || !!played}
+            aria-label={baseId ? `ベース ${MONS[baseId].name}（えらびなおす）` : 'ベース（みせんたく）'}
+          >
             <span className="fusion-slot-label">ベース</span>
             {baseId ? (
               <>
+                <span className="fusion-slot-clear" aria-hidden="true">
+                  ×
+                </span>
                 <Mon id={baseId} size={slotSize} shiny={!!collection[baseId]?.shiny} bob />
                 <span className="fusion-slot-name">{MONS[baseId].name}</span>
                 <span className="fusion-slot-sub">へらないよ</span>
               </>
             ) : (
-              <span className="fusion-slot-plus">？</span>
+              <>
+                <span className="fusion-slot-plus">？</span>
+                {anyBase && <span className="fusion-slot-hint">したから えらぶ</span>}
+              </>
             )}
           </button>
           <span className="fusion-sign">＋</span>
@@ -223,7 +241,7 @@ export function FusionScreen() {
                 key={slot}
                 className={`fusion-slot fusion-slot-mat${id ? '' : ' fusion-slot-empty'}`}
                 onClick={() => id && removeMaterial(slot)}
-                disabled={!id}
+                disabled={!id || !!played}
                 aria-label={id ? `そざい ${MONS[id].name}（はずす）` : `そざい ${slot + 1}`}
               >
                 <span className="fusion-slot-label">そざい {slot + 1}</span>
@@ -271,7 +289,7 @@ export function FusionScreen() {
           </span>
           <span className="fusion-gauge-result">
             {!preview || preview.gain === 0 ? (
-              baseId ? `あと ${EVO_NEED - before} pt` : ''
+              baseId ? `あと ${EVO_NEED - before} pt` : `${EVO_NEED}pt で しんか`
             ) : willEvolve ? (
               <b className="fusion-gauge-evolve">
                 +{preview.gain} しんか！
@@ -300,11 +318,16 @@ export function FusionScreen() {
                 className={`party-card fusion-card party-card-r${rarityOf(id)}${owned ? '' : ' party-card-unknown'}${enabled ? '' : ' fusion-card-off'}${baseId === id ? ' fusion-card-base' : ''}`}
                 onClick={() => onCard(id)}
                 disabled={!enabled}
+                aria-label={owned ? `${MONS[id].name}（×${have}）` : 'まだ あっていない子'}
               >
                 <Mon id={id} size={portrait ? 52 : 62} silhouette={!owned} shiny={owned && !!collection[id]?.shiny} />
                 <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 13} />
                 {owned && <span className="fusion-card-count">×{have}</span>}
                 {owned && asBase && !canBeBase(id) && <span className="fusion-card-tag fusion-card-max">さいきょう</span>}
+                {owned && asBase && canBeBase(id) && evolvableSet.has(id) && <span className="fusion-card-tag fusion-card-evolve">▲しんか</span>}
+                {owned && asBase && canBeBase(id) && !evolvableSet.has(id) && pointsOf(evoPoints, id) > 0 && (
+                  <span className="fusion-card-tag fusion-card-pt">{pointsOf(evoPoints, id)}pt</span>
+                )}
                 {owned && baseId && left > 0 && (
                   <span className={`fusion-card-tag${isSameType(baseId, id) ? ' fusion-card-same' : ''}`}>
                     {isSameType(baseId, id) ? '◎' : ''}+{pts}
@@ -320,7 +343,12 @@ export function FusionScreen() {
           どの子も <b>さいごの 1ぴき</b>は ぜったいに へらないよ　<span>◎ おなじ ぞくせいは +{baseId ? sameTypeBonus(baseId) : SAME_TYPE_BONUS}pt</span>
         </p>
 
-        <footer className="fusion-buttons">
+        <footer className={`fusion-buttons${baseId ? ' fusion-buttons-picked' : ''}`}>
+          {baseId && (
+            <button className="btn btn-big fusion-reset" onClick={clearBase} disabled={!!played}>
+              えらびなおす
+            </button>
+          )}
           <button className="btn btn-big fusion-auto" onClick={onAuto} disabled={!anyBase || !anySpare || !!played}>
             おすすめ
           </button>
@@ -335,7 +363,9 @@ export function FusionScreen() {
             aria-label="ながおしで がったい"
           >
             <span className="fusion-go-fill" style={{ width: `${hold * 100}%` }} />
-            <span className="fusion-go-text">{hold > 0 ? 'そのまま…！' : willEvolve ? (toLegend ? 'ながおしで でんせつへ！' : 'ながおしで しんか！') : 'ながおしで がったい！'}</span>
+            <span className="fusion-go-text">
+              {hold > 0 ? 'そのまま…！' : !baseId && anyBase ? 'ベースを えらんでね' : willEvolve ? (toLegend ? 'ながおしで でんせつへ！' : 'ながおしで しんか！') : 'ながおしで がったい！'}
+            </span>
           </button>
         </footer>
       </div>

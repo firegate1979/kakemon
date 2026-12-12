@@ -20,6 +20,7 @@ import { useToday } from '../store/useToday';
 export function HomeScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
+  const setFusionBase = useGame((s) => s.setFusionBase);
   const startBattle = useGame((s) => s.startBattle);
 
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
@@ -161,7 +162,13 @@ export function HomeScreen() {
             <span className="btn-main">なかま</span>
             <span className="btn-sub">{ownedWild === 0 ? 'あいに いこう' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
           </button>
-          <button className={`btn btn-fusion${canEvolve ? ' btn-ready' : ''}`} onClick={() => go('fusion')}>
+          <button
+            className={`btn btn-fusion${canEvolve ? ' btn-ready' : ''}`}
+            onClick={() => {
+              setFusionBase(null);
+              go('fusion');
+            }}
+          >
             {canFuse && (
               <span className={`fusion-badge${canEvolve ? ' fusion-badge-evolve' : ''}`} aria-label={canEvolve ? 'しんか できる' : 'がったい できる'}>
                 ！
