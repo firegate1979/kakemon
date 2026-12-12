@@ -1,6 +1,7 @@
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
-import { MULTIPLIERS, type MasteryMap, type Question } from './types';
+import type { MonType } from '../data/monsters';
+import { DAN, MULTIPLIERS, type MasteryMap, type Question } from './types';
 
 /** ぼうけん1回の問題数（かならず 12問 出る）。 */
 export const SESSION_LENGTH = 12;
@@ -16,6 +17,14 @@ export interface EnemyPlan {
   hp: number;
   /** モヤモヤだまの つよさ */
   attack: number;
+  /** だれか（ドロップで なかまに なる子）。わたさない時は ドロップなし */
+  id?: string;
+  /** ぞくせい（3すくみ）。わたさない時は ふつう */
+  type?: MonType;
+  /** レア度（ドロップの 確率） */
+  rarity?: 1 | 2 | 3;
+  /** ドロップの 乱数（0以上1未満・はじめに ふっておく）。小さいほど なかまに なりやすい */
+  dropRoll?: number;
 }
 
 /**
@@ -123,10 +132,28 @@ export function buildOrder(mastery: MasteryMap, rng: Rng): number[] {
   return order;
 }
 
+/** 出てくる てき 1体ぶんの 正体（ドロップ・3すくみ用）。 */
+export interface EnemyInfo {
+  id: string;
+  type?: MonType;
+  rarity?: 1 | 2 | 3;
+}
+
 export interface PlanOptions {
   /** 出てくる てきの レア度（順番どおり）。たりない分は ★1 */
   rarities?: readonly (1 | 2 | 3)[];
   difficulty?: Difficulty;
+  /** しまの だん（わたさない時は 5のだん）。問題の 作りかた・問題数は どの だんでも 同じ */
+  dan?: number;
+  /** 出てくる てきの 正体（順番どおり）。わたすと ドロップと 3すくみが はたらく。出題には 関係しない */
+  enemyInfo?: readonly EnemyInfo[];
+}
+
+/** だんに 合わせた つよさ（いまの 数字は ぜんぶ「5 × ○」なので、だん ÷ 5 ばい・5のだんは そのまま）。 */
+export function scaleForDan(e: EnemyPlan, dan: number): EnemyPlan {
+  if (dan === DAN) return { ...e };
+  const k = dan / DAN;
+  return { ...e, hp: Math.max(dan, Math.round(e.hp * k)), attack: Math.max(1, Math.round(e.attack * k)) };
 }
 
 /**
@@ -135,18 +162,30 @@ export interface PlanOptions {
  */
 export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions = {}): BattlePlan {
   const difficulty = opts.difficulty ?? 'normal';
+  const dan = opts.dan ?? DAN;
   const first = isFirstEver(mastery);
-  const questions = buildOrder(mastery, rng).map((b) => makeQuestion(b, ADVENTURE_CHOICES, rng));
+  const questions = buildOrder(mastery, rng).map((b) => makeQuestion(b, ADVENTURE_CHOICES, rng, dan));
   const enemies = questions.map((_, i) => {
-    const e = scaleEnemy(ENEMY_STATS[opts.rarities?.[i] ?? 1], difficulty);
-    // はじめての ぼうけんは、5とびの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
-    return first && i < FIRST_ADVENTURE_HP.length ? { ...e, hp: FIRST_ADVENTURE_HP[i] } : e;
+    const info = opts.enemyInfo?.[i];
+    const rarity = info?.rarity ?? opts.rarities?.[i] ?? 1;
+    const e = scaleEnemy(scaleForDan(ENEMY_STATS[rarity], dan), difficulty);
+    // はじめての ぼうけんは、とびかぞえの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
+    return first && i < FIRST_ADVENTURE_HP.length ? { ...e, hp: (FIRST_ADVENTURE_HP[i] / DAN) * dan } : e;
   });
-  return { questions, enemies, attackEvery: ADVENTURE_ATTACK_EVERY };
+  // ドロップの 乱数は 出題の 乱数を ぜんぶ つかった あとに ふる（出題は てきの 正体に よらず 同じ）
+  const named = opts.enemyInfo ? enemies.map((e, i) => withInfo(e, opts.enemyInfo?.[i], rng)) : enemies;
+  return { questions, enemies: named, attackEvery: ADVENTURE_ATTACK_EVERY };
 }
 
-/** ぬしバトル: 5×1〜5×9 を1回ずつ（ばらばら）。ゴッチ 1体。 */
+function withInfo(e: EnemyPlan, info: EnemyInfo | undefined, rng: Rng): EnemyPlan {
+  return info ? { ...e, id: info.id, type: info.type, rarity: info.rarity ?? 1, dropRoll: rng() } : e;
+}
+
+/** ぬしバトル: だん×1〜だん×9 を1回ずつ（ばらばら）。ぬし 1体。ドロップは ない（たおすと なかまに なる）。 */
 export function buildBoss(rng: Rng, opts: PlanOptions = {}): BattlePlan {
-  const questions = shuffle(rng, MULTIPLIERS).map((b) => makeQuestion(b, BOSS_CHOICES, rng));
-  return { questions, enemies: [scaleEnemy(BOSS_STATS, opts.difficulty ?? 'normal')], attackEvery: BOSS_ATTACK_EVERY };
+  const dan = opts.dan ?? DAN;
+  const questions = shuffle(rng, MULTIPLIERS).map((b) => makeQuestion(b, BOSS_CHOICES, rng, dan));
+  const boss = scaleEnemy(scaleForDan(BOSS_STATS, dan), opts.difficulty ?? 'normal');
+  const info = opts.enemyInfo?.[0];
+  return { questions, enemies: [info ? { ...boss, id: info.id, type: info.type } : boss], attackEvery: BOSS_ATTACK_EVERY };
 }

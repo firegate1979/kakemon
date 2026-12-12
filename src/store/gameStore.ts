@@ -1,18 +1,21 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { rarityOf, WILD_IDS, type PartnerKey } from '../data/monsters';
+import { PARTNERS, rarityOf, WILD_IDS, type PartnerKey } from '../data/monsters';
+import { nextPlayableDan } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
+import { applyDrops, markSeen, type DropResult } from '../engine/drops';
+import { fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
-import { joinParty, leaveParty, normalizeParty, PARTY_POOL, partyCollection, recommendParty, swapIn, type Party } from '../engine/party';
+import { joinParty, leaveParty, normalizeParty, PARTY_POOL, recommendParty, swapIn, type Party } from '../engine/party';
 import type { Difficulty } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
-import { freshSave, mergeSave, type PlayRecord, type SaveData } from './saveData';
+import { freshSave, masteryOf, mergeSave, partyMine, stageProgress, type PlayRecord, type SaveData, type SavedData } from './saveData';
 
 export { freshSave, type PlayRecord, type SaveData };
 
-export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party';
+export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
@@ -42,6 +45,10 @@ export interface SessionSummary {
   daily: DailyGrant;
   /** クリアした あとの 通算スタンプ */
   stamps: number;
+  /** どの しま（だん）の バトルだったか */
+  dan: number;
+  /** きょうの なかま（ぼうけんで バッグに 入った子・3びきまで）。リザルトで まとめて あける */
+  drops: DropResult[];
 }
 
 /** ガチャ1回の結果（チケットで タダだったか・いろちがい かくていを つかったか も わかる）。 */
@@ -79,7 +86,20 @@ interface GameStore {
   setPendingJoin: (id: string | null) => void;
   setReducedFx: (on: boolean) => void;
   setDifficulty: (difficulty: Difficulty) => void;
+  /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
+  fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
+  /** 保護者メニュー: さいごの がったいを もどす（1回分）。もどせたら true */
+  undoLastFusion: () => boolean;
+  /** 保護者メニュー: バックアップを 読みこんで いまの セーブと 入れかえる */
+  importSave: (save: SaveData) => void;
   resetAll: () => void;
+}
+
+/** おすすめ編成（あいぼうの ぞくせいも 見て、3すくみが かぶらない子を えらびやすくする）。 */
+export function recommendFor(save: SaveData): Party {
+  return recommendParty(partyMine(save), PARTY_POOL, undefined, undefined, {
+    partnerType: save.partner ? PARTNERS[save.partner].type : undefined,
+  });
 }
 
 export const useGame = create<GameStore>()(
@@ -111,14 +131,21 @@ export const useGame = create<GameStore>()(
 
       completeBattle: (battle, seconds) => {
         const { save } = get();
+        const dan = save.currentDan;
         const sessionId = save.sessionCount + 1;
-        const after = applyResults(save.mastery, battle.results, sessionId);
+        const before = masteryOf(save, dan);
+        const stage = stageProgress(save, dan);
+        const after = applyResults(before, battle.results, sessionId);
         const firstTry = battle.results.filter((r) => r.firstTryCorrect).length;
         const unlockedNow = allMastered(after);
-        const bossFirstDefeat = battle.mode === 'boss' && !save.bossDefeated;
+        const isBoss = battle.mode === 'boss';
+        const bossFirstDefeat = isBoss && !stage.bossDefeated;
         // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
         const { state: daily, grant } = grantDaily(save, dayKey(new Date()));
         const gained = battle.medalsEarned + grant.medalBonus;
+        // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
+        const met = battle.enemies.slice(0, battle.enemyIndex + 1).flatMap((e) => (e.id && !isBoss ? [e.id] : []));
+        const { collection, results: drops } = applyDrops(markSeen(save.collection, met), isBoss ? [] : battle.drops);
         const record: PlayRecord = {
           at: Date.now(),
           mode: battle.mode,
@@ -127,6 +154,7 @@ export const useGame = create<GameStore>()(
           medals: battle.medalsEarned,
           maxCombo: battle.maxCombo,
           seconds: Math.round(seconds),
+          dan,
         };
         const summary: SessionSummary = {
           mode: battle.mode,
@@ -134,9 +162,9 @@ export const useGame = create<GameStore>()(
           firstTry,
           medals: battle.medalsEarned,
           maxCombo: battle.maxCombo,
-          before: save.mastery,
+          before,
           after,
-          bossJustUnlocked: !save.bossUnlocked && unlockedNow,
+          bossJustUnlocked: !stage.bossUnlocked && unlockedNow,
           bossFirstDefeat,
           party: save.party,
           cleared: battle.cleared,
@@ -147,13 +175,24 @@ export const useGame = create<GameStore>()(
           specials: battle.specials,
           daily: grant,
           stamps: daily.stamps,
+          dan,
+          drops,
         };
+        const stages = {
+          ...save.stages,
+          [dan]: { unlocked: true, bossUnlocked: stage.bossUnlocked || unlockedNow, bossDefeated: stage.bossDefeated || isBoss },
+        };
+        // ぬしを たおすと、順番で 次の「あそべる」しまが ひらく（いまは 5のしま だけなので まだ ない）
+        const next = isBoss ? nextPlayableDan(dan) : null;
+        if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         set({
           summary,
           screen: bossFirstDefeat ? 'evolve' : 'result',
           save: {
             ...save,
-            mastery: after,
+            masteryByDan: { ...save.masteryByDan, [dan]: after },
+            stages,
+            collection,
             sessionCount: sessionId,
             medals: save.medals + gained,
             totalMedals: save.totalMedals + gained,
@@ -161,8 +200,6 @@ export const useGame = create<GameStore>()(
             dailyTickets: daily.dailyTickets,
             stamps: daily.stamps,
             shinyBoost: daily.shinyBoost,
-            bossUnlocked: save.bossUnlocked || unlockedNow,
-            bossDefeated: save.bossDefeated || battle.mode === 'boss',
             partnerStage: bossFirstDefeat ? 2 : save.partnerStage,
             log: [...save.log, record].slice(-LOG_LIMIT),
           },
@@ -194,7 +231,7 @@ export const useGame = create<GameStore>()(
 
       joinParty: (id) => {
         const { save } = get();
-        if ((partyCollection(save.collection, save.bossDefeated)[id]?.count ?? 0) === 0) return false;
+        if ((partyMine(save)[id]?.count ?? 0) === 0) return false;
         const party = joinParty(save.party, id);
         if (!party.includes(id)) return false;
         set({ save: { ...save, party } });
@@ -206,7 +243,7 @@ export const useGame = create<GameStore>()(
           pendingJoin: null,
           save: {
             ...s.save,
-            party: normalizeParty(swapIn(s.save.party, slot, id), partyCollection(s.save.collection, s.save.bossDefeated), PARTY_POOL),
+            party: normalizeParty(swapIn(s.save.party, slot, id), partyMine(s.save), PARTY_POOL),
           },
         })),
 
@@ -215,7 +252,7 @@ export const useGame = create<GameStore>()(
       autoParty: () =>
         set((s) => ({
           pendingJoin: null,
-          save: { ...s.save, party: recommendParty(partyCollection(s.save.collection, s.save.bossDefeated), PARTY_POOL) },
+          save: { ...s.save, party: recommendFor(s.save) },
         })),
 
       setPendingJoin: (id) => set({ pendingJoin: id }),
@@ -224,14 +261,39 @@ export const useGame = create<GameStore>()(
 
       setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty } })),
 
+      fuseMons: (baseId, materials) => {
+        const { save } = get();
+        try {
+          const { collection, evoPoints, record } = fuse({ collection: save.collection, evoPoints: save.evoPoints }, baseId, materials);
+          set({ save: { ...save, collection, evoPoints, lastFusion: record } });
+          return record;
+        } catch {
+          return null;
+        }
+      },
+
+      undoLastFusion: () => {
+        const { save } = get();
+        const record = save.lastFusion;
+        if (!record) return false;
+        const { collection, evoPoints } = undoFusion({ collection: save.collection, evoPoints: save.evoPoints }, record);
+        const next = { ...save, collection, evoPoints, lastFusion: null };
+        // しんか後の子が いなくなった時は、パーティからも 外れる（ほかの子は そのまま）
+        set({ save: { ...next, party: normalizeParty(next.party, partyMine(next), PARTY_POOL) } });
+        return true;
+      },
+
+      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null }),
+
       resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null }),
     }),
     {
       name: 'kakemon-phase0-save',
+      // セーブの かたちの ちがいは mergeSave が 見る（persist の version は かえない: かえると 古いセーブが すてられる）
       version: 1,
       partialize: (s) => ({ save: s.save }),
       merge: (persisted, current) => {
-        const saved = (persisted as { save?: Partial<SaveData> } | undefined)?.save;
+        const saved = (persisted as { save?: SavedData } | undefined)?.save;
         return { ...current, save: mergeSave(saved) };
       },
     },

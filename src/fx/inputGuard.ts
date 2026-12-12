@@ -14,6 +14,15 @@ export function installInputGuard(): () => void {
     e.stopPropagation();
   };
   const prevent = (e: Event) => e.preventDefault();
+  const inside = (e: Event, selector: string) => e.target instanceof Element && e.target.closest(selector) !== null;
+  /** 保護者メニューの 文字入力（バックアップの はりつけ）では、えらぶ・はりつけるを 止めない。 */
+  const preventUnlessEditable = (e: Event) => {
+    if (!inside(e, 'textarea, input')) e.preventDefault();
+  };
+  /** たてに スクロールできる所（保護者メニュー）では、ゆびの うごきを 止めない。 */
+  const preventUnlessScrollable = (e: Event) => {
+    if (!inside(e, '[data-scroll], textarea')) e.preventDefault();
+  };
 
   const onTouchStart = (e: TouchEvent) => {
     if (e.touches.length > 1) stop(e);
@@ -55,13 +64,13 @@ export function installInputGuard(): () => void {
 
   const listeners: [EventTarget, string, EventListener][] = [
     [document, 'touchstart', onTouchStart as EventListener],
-    [document, 'touchmove', prevent],
+    [document, 'touchmove', preventUnlessScrollable],
     [document, 'gesturestart', prevent],
     [document, 'gesturechange', prevent],
     [document, 'gestureend', prevent],
     [document, 'dblclick', prevent],
-    [document, 'contextmenu', prevent],
-    [document, 'selectstart', prevent],
+    [document, 'contextmenu', preventUnlessEditable],
+    [document, 'selectstart', preventUnlessEditable],
     [document, 'dragstart', prevent],
     [document, 'wheel', onWheel as EventListener],
     [document, 'keydown', onKey as EventListener],

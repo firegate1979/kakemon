@@ -19,10 +19,13 @@ export const RARE_PITY = 5;
 export const SUPER_PITY = 10;
 
 export interface CollectionEntry {
+  /** いま いる数（ガチャ・ドロップで ふえ、がったいの そざいに すると へる。さいごの 1ぴきは へらない） */
   count: number;
   /** かぶるたびに上がる キズナ（0〜5） */
   kizuna: number;
   shiny: boolean;
+  /** ぼうけんで であった（まだ なかまに なっていなくても ずかんに かげが のる）。むかしのセーブには ない */
+  seen?: boolean;
 }
 
 export type Collection = Record<string, CollectionEntry>;
@@ -234,7 +237,7 @@ export function draw(
   const isNew = prev.count === 0;
   const newShiny = shiny && !prev.shiny;
   const kizuna = isNew ? prev.kizuna : Math.min(MAX_KIZUNA, prev.kizuna + 1);
-  const entry: CollectionEntry = { count: prev.count + 1, kizuna, shiny: prev.shiny || shiny };
+  const entry: CollectionEntry = { ...prev, count: prev.count + 1, kizuna, shiny: prev.shiny || shiny, seen: true };
 
   return {
     state: {

@@ -1,10 +1,11 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { StampCard } from '../components/daily';
-import { Backdrop, CrownIcon, Gem, HeartIcon, MedalCounter, MedalIcon } from '../components/ui';
-import { BOSS_ID, partnerMonId } from '../data/monsters';
+import { Backdrop, BagIcon, CrownIcon, Gem, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
+import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
+import { stageOf } from '../data/stages';
 import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
-import { DAN, MULTIPLIERS } from '../engine/types';
+import { MULTIPLIERS } from '../engine/types';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
@@ -22,6 +23,27 @@ export function ResultScreen() {
   const gemsRef = useRef<HTMLDivElement>(null);
 
   const earned = summary?.medals ?? 0;
+  // きょうの なかま（バッグの中）: さいしょに まとめて あける。あけおわってから メダルを 数える
+  const drops = summary?.drops ?? [];
+  const [opened, setOpened] = useState(0);
+  const [dropsDone, setDropsDone] = useState(drops.length === 0);
+  const dropRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const allOpen = opened >= drops.length;
+
+  useEffect(() => {
+    if (dropsDone || allOpen) return;
+    // 1ぴきずつ ポンッと あく（タップで ぜんぶ あく）
+    const timer = window.setTimeout(() => setOpened((n) => n + 1), opened === 0 ? 650 : 520);
+    return () => window.clearTimeout(timer);
+  }, [dropsDone, allOpen, opened]);
+
+  useEffect(() => {
+    if (dropsDone || opened === 0) return;
+    const d = drops[opened - 1];
+    const at = stagePoint(dropRefs.current[opened - 1], 0.5, 0.4);
+    if (at && d) fx()?.stars(at[0], at[1], d.isNew ? 14 : 8, d.isNew ? 0.9 : 0.6, d.isNew ? ['#ffe066', '#ffffff', '#ff8fb4', '#6ac6ff'] : ['#ffe066', '#ffffff']);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, dropsDone]);
   const daily = summary?.daily;
   // きょうの スタンプを ポンッと おすのは、メダルを 数えた あと
   const [stamped, setStamped] = useState(false);
@@ -30,7 +52,7 @@ export function ResultScreen() {
   const stampNo = daily?.stampNo ?? 0;
 
   useEffect(() => {
-    if (!freshStamp) return;
+    if (!freshStamp || !dropsDone) return;
     const timer = window.setTimeout(() => {
       setStamped(true);
       const cell = stampRef.current?.querySelectorAll('.stamp-cell')[stampNo - 1];
@@ -38,9 +60,10 @@ export function ResultScreen() {
       if (at) fx()?.stars(at[0], at[1], 8, 0.6, ['#ff8f7a', '#ffd23f', '#ffffff']);
     }, 1250);
     return () => window.clearTimeout(timer);
-  }, [freshStamp, stampNo]);
+  }, [freshStamp, stampNo, dropsDone]);
 
   useEffect(() => {
+    if (!dropsDone) return;
     fx()?.confetti(80);
     const proxy = { v: 0 };
     const tween = gsap.to(proxy, {
@@ -55,7 +78,7 @@ export function ResultScreen() {
       tween.kill();
       window.clearInterval(timer);
     };
-  }, [earned]);
+  }, [earned, dropsDone]);
 
   useEffect(() => {
     if (!summary || gemStep === 0 || gemStep > 9) return;
@@ -84,6 +107,9 @@ export function ResultScreen() {
   const canGacha = canDrawNext(save);
   const freeGacha = save.dailyTickets > 0;
   const isBoss = summary.mode === 'boss';
+  const dan = summary.dan;
+  const bossId = stageOf(dan).bossId ?? BOSS_ID;
+  const dupDrop = drops.some((d) => d.count > 1);
   const stampBonus = summary.daily.medalBonus;
   // いま おした スタンプは、おす前の カードから 見せる
   const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
@@ -178,7 +204,7 @@ export function ResultScreen() {
         </div>
         {isBoss && (
           <div className="result-mon">
-            <Mon id={BOSS_ID} size={portrait ? monSize : 210} bob gems={9} />
+            <Mon id={bossId} size={portrait ? monSize : 210} bob gems={9} />
           </div>
         )}
       </div>
@@ -193,7 +219,7 @@ export function ResultScreen() {
             <span key={b} className={`home-gem${up ? ' gem-up' : ''}`}>
               <Gem index={i} level={shown} size={portrait ? 44 : 50} />
               <span className="home-gem-text">
-                {DAN}×{b}
+                {dan}×{b}
               </span>
               {up && <span className="gem-up-mark">UP!</span>}
             </span>
@@ -201,7 +227,7 @@ export function ResultScreen() {
         })}
       </div>
 
-      {summary.bossJustUnlocked && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの ゴッチが めを さました…！</p>}
+      {summary.bossJustUnlocked && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの {MONS[bossId].name}が めを さました…！</p>}
 
       {stampFull && <p className="result-notice result-notice-stamp">スタンプが 7こ そろった！ つぎの きょうの ガチャは いろちがい かくてい！</p>}
 
@@ -231,6 +257,51 @@ export function ResultScreen() {
           ホームへ
         </button>
       </div>
+
+      {/* きょうの なかま: バッグに 入った子を まとめて あける */}
+      {!dropsDone && (
+        <div className="overlay drops-overlay" onPointerDown={() => !allOpen && setOpened(drops.length)}>
+          <div className="dialog drops-dialog">
+            <p className="dialog-title drops-title">
+              <BagIcon size={46} />
+              きょうの なかま
+            </p>
+            <ul className={`drops-list drops-list-${drops.length}`}>
+              {drops.map((d, i) => {
+                const open = i < opened;
+                return (
+                  <li
+                    key={`${d.id}-${i}`}
+                    className={`drop-card drop-card-r${rarityOf(d.id)}${open ? ' drop-card-open' : ''}`}
+                    ref={(el) => {
+                      dropRefs.current[i] = el;
+                    }}
+                  >
+                    {open ? (
+                      <>
+                        <Mon id={d.id} size={portrait ? 104 : 128} shiny={false} aura bob className="pop-in" />
+                        <span className="drop-card-name">{MONS[d.id].name}</span>
+                        <RarityStars rarity={rarityOf(d.id)} size={portrait ? 16 : 20} />
+                        <span className={`drop-card-tag${d.isNew ? ' drop-card-new' : ''}`}>{d.isNew ? 'NEW!' : `いま ${d.count}ひき`}</span>
+                      </>
+                    ) : (
+                      <span className="drop-card-bag">
+                        <BagIcon size={portrait ? 76 : 92} />
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="drops-note">{allOpen ? (dupDrop ? 'あまりの子は「がったい」の そざいに なるよ！' : '「なかま」で いっしょに いく子を えらべるよ！') : 'だれが 入っているかな…？'}</p>
+            <div className="dialog-buttons">
+              <button className="btn btn-primary btn-big" onClick={() => setDropsDone(true)} disabled={!allOpen}>
+                やったね！
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

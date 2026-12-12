@@ -1,18 +1,53 @@
 import { describe, expect, it } from 'vitest';
+import { STAGE_ORDER } from '../data/stages';
 import { initialMastery } from '../engine/mastery';
-import { freshSave, hasSaveData, mergeSave, type SaveData } from './saveData';
+import type { MasteryMap } from '../engine/types';
+import { defeatedBossIds, freshSave, hasSaveData, masteryOf, mergeSave, partyMine, SAVE_VERSION, stageProgress, type SavedData, type SaveData } from './saveData';
 
 const entry = (kizuna = 0) => ({ count: 1, kizuna, shiny: false });
+/** 読みこんだ あとの 1ぴきぶん（もっている子には「であった」しるしが つく）。 */
+const loaded = (kizuna = 0, count = 1, shiny = false) => ({ count, kizuna, shiny, seen: true });
 
-/** Phase 0 のころの セーブ（party・天井カウンターが まだない）。 */
-function phase0Save(collection: SaveData['collection']): Partial<SaveData> {
-  const { party: _party, sinceRare: _r, sinceSuper: _s, dailyDay: _d, dailyTickets: _t, stamps: _st, shinyBoost: _b, ...old } = freshSave();
+/**
+ * しまごとに なる前（v1）の セーブ そのまま: おぼえ度は mastery ひとつ、ぬしは bossUnlocked / bossDefeated。
+ * masteryByDan・stages・currentDan・evoPoints・lastFusion・seen は まだ ない。
+ */
+function v1Fresh() {
+  return {
+    partner: null as SaveData['partner'],
+    partnerStage: 1 as const,
+    introDone: false,
+    mastery: initialMastery(),
+    sessionCount: 0,
+    medals: 0,
+    totalMedals: 0,
+    collection: {} as SaveData['collection'],
+    dupStreak: 0,
+    gachaCount: 0,
+    bossUnlocked: false,
+    bossDefeated: false,
+    reducedFx: false,
+    log: [] as SaveData['log'],
+    party: [] as string[],
+    difficulty: 'normal' as const,
+    sinceRare: 0,
+    sinceSuper: 0,
+    dailyDay: '',
+    dailyTickets: 0,
+    stamps: 0,
+    shinyBoost: false,
+  };
+}
+
+/** Phase 0 のころの セーブ（party・天井カウンター・きょうの ガチャが まだない）。 */
+function phase0Save(collection: SaveData['collection']): SavedData {
+  const { party: _party, sinceRare: _r, sinceSuper: _s, dailyDay: _d, dailyTickets: _t, stamps: _st, shinyBoost: _b, difficulty: _df, ...old } = v1Fresh();
   return { ...old, partner: 'fire', introDone: true, sessionCount: 4, medals: 35, totalMedals: 120, collection, dupStreak: 1, gachaCount: 3 };
 }
 
 /** きょうの ガチャが 入る前（Phase 0.5）の セーブ。 */
-function phase05Save(): Partial<SaveData> {
-  const { dailyDay: _d, dailyTickets: _t, stamps: _s, shinyBoost: _b, ...old } = freshSave();
+function phase05Save(): SavedData {
+  const { dailyDay: _d, dailyTickets: _t, stamps: _s, shinyBoost: _b, ...old } = v1Fresh();
   return {
     ...old,
     partner: 'water',
@@ -31,6 +66,185 @@ function phase05Save(): Partial<SaveData> {
     bossDefeated: true,
   };
 }
+
+/** がんばって すすめた v1 の セーブ（RPGバトル v1 まで あそんだ 子）。 */
+function v1Played(): SavedData {
+  const mastery: MasteryMap = initialMastery();
+  for (let b = 1; b <= 9; b++) mastery[b] = { level: b <= 6 ? 2 : 1, levelSession: b, seen: 10 + b, correct: 8 + b, wrong: b % 3 };
+  return {
+    ...v1Fresh(),
+    partner: 'grass',
+    partnerStage: 2,
+    introDone: true,
+    mastery,
+    sessionCount: 31,
+    medals: 64,
+    totalMedals: 512,
+    collection: {
+      hitoden: { count: 4, kizuna: 3, shiny: true },
+      hanago: { count: 2, kizuna: 1, shiny: false },
+      koinobon: { count: 1, kizuna: 0, shiny: false },
+      ryusei: { count: 1, kizuna: 0, shiny: true },
+    },
+    dupStreak: 1,
+    gachaCount: 22,
+    bossUnlocked: true,
+    bossDefeated: true,
+    reducedFx: true,
+    log: [{ at: 1765500000000, mode: 'adventure', total: 12, firstTry: 11, medals: 19, maxCombo: 9, seconds: 141 }],
+    party: ['gotchi', 'ryusei'],
+    difficulty: 'easy',
+    sinceRare: 2,
+    sinceSuper: 6,
+    dailyDay: '2026-12-11',
+    dailyTickets: 2,
+    stamps: 13,
+    shinyBoost: true,
+  };
+}
+
+describe('しまごとの セーブ（1A）: むかしのセーブを なにも へらさずに うつす', () => {
+  it('まっさらな データ: 10この しまが 順番どおり あり、5のしまだけ ひらいている', () => {
+    const save = freshSave();
+    expect(save.saveVersion).toBe(SAVE_VERSION);
+    expect(save.currentDan).toBe(5);
+    expect(Object.keys(save.stages).map(Number).sort((a, b) => a - b)).toEqual([...STAGE_ORDER].sort((a, b) => a - b));
+    for (const dan of STAGE_ORDER) {
+      expect(save.stages[dan]).toEqual({ unlocked: dan === 5, bossUnlocked: false, bossDefeated: false });
+      expect(save.masteryByDan[dan]).toEqual(initialMastery());
+    }
+    expect(save.evoPoints).toEqual({});
+    expect(save.lastFusion).toBeNull();
+  });
+
+  it('v1 の セーブ: おぼえ度は 5のだんへ、ぬしの 記録は 5のしまへ（1つも かわらない）', () => {
+    const old = v1Played();
+    const save = mergeSave(old);
+    // おぼえ度 9問ぶんが そのまま 5のだんに
+    expect(save.masteryByDan[5]).toEqual(old.mastery);
+    expect(masteryOf(save)).toEqual(old.mastery);
+    // 5のしまは ひらいていて、ぬしは たおした まま
+    expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
+    expect(stageProgress(save)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
+    expect(save.currentDan).toBe(5);
+    expect(defeatedBossIds(save)).toEqual(['gotchi']);
+    // ほかの しまは まっさら（まだ ひらいていない）
+    for (const dan of STAGE_ORDER.filter((d) => d !== 5)) {
+      expect(save.stages[dan]).toEqual({ unlocked: false, bossUnlocked: false, bossDefeated: false });
+      expect(save.masteryByDan[dan]).toEqual(initialMastery());
+    }
+  });
+
+  it('v1 の セーブ: メダル・ガチャ・スタンプ・設定・記録・なかまは そのまま', () => {
+    const old = v1Played();
+    const save = mergeSave(old);
+    expect(save).toMatchObject({
+      partner: 'grass',
+      partnerStage: 2,
+      introDone: true,
+      sessionCount: 31,
+      medals: 64,
+      totalMedals: 512,
+      dupStreak: 1,
+      gachaCount: 22,
+      reducedFx: true,
+      difficulty: 'easy',
+      sinceRare: 2,
+      sinceSuper: 6,
+      dailyDay: '2026-12-11',
+      dailyTickets: 2,
+      stamps: 13,
+      shinyBoost: true,
+      party: ['gotchi', 'ryusei'],
+    });
+    expect(save.log).toEqual(old.log);
+  });
+
+  it('v1 の セーブ: かぶりの数（count）・キズナ・いろちがいは そのまま（かぶり分は がったいの そざいに なる）', () => {
+    const save = mergeSave(v1Played());
+    expect(save.collection).toEqual({
+      hitoden: loaded(3, 4, true),
+      hanago: loaded(1, 2),
+      koinobon: loaded(),
+      ryusei: loaded(0, 1, true),
+    });
+    // ぬしは コレクションには 足さない（たおした しるしで なかまに できる）
+    expect(partyMine(save).gotchi?.count).toBe(1);
+    expect(save.collection.gotchi).toBeUndefined();
+  });
+
+  it('v1 の 項目（mastery・bossUnlocked・bossDefeated）は 新しい セーブには のこさない', () => {
+    const save = mergeSave(v1Played()) as unknown as Record<string, unknown>;
+    expect('mastery' in save).toBe(false);
+    expect('bossUnlocked' in save).toBe(false);
+    expect('bossDefeated' in save).toBe(false);
+  });
+
+  it('うつした あと もういちど 読んでも かわらない（なんど ひらいても 同じ）', () => {
+    const once = mergeSave(v1Played());
+    expect(mergeSave(once)).toEqual(once);
+    expect(mergeSave(JSON.parse(JSON.stringify(once)) as SavedData)).toEqual(once);
+  });
+
+  it('ぬしが まだの v1 セーブ: 5のしまは ひらいていて、ぬしは とじた まま', () => {
+    const save = mergeSave({ ...v1Fresh(), partner: 'fire', introDone: true, sessionCount: 2 });
+    expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+    const unlocked = mergeSave({ ...v1Fresh(), partner: 'fire', bossUnlocked: true });
+    expect(unlocked.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false });
+  });
+
+  it('いまの セーブ: しまごとの おぼえ度・すすみぐあい・がったいポイントは そのまま', () => {
+    const now = freshSave();
+    now.partner = 'water';
+    now.masteryByDan[5][3] = { level: 2, levelSession: 4, seen: 6, correct: 5, wrong: 1 };
+    now.masteryByDan[2][7] = { level: 1, levelSession: 9, seen: 2, correct: 1, wrong: 1 };
+    now.stages[5] = { unlocked: true, bossUnlocked: true, bossDefeated: true };
+    now.stages[2] = { unlocked: true, bossUnlocked: false, bossDefeated: false };
+    now.collection = { hitoden: { count: 3, kizuna: 1, shiny: false, seen: true }, tentogo: { count: 0, kizuna: 0, shiny: false, seen: true } };
+    now.evoPoints = { hitoden: 60 };
+    now.lastFusion = { baseId: 'hitoden', materials: ['hitoden'], targetId: 'koinobon', pointsBefore: 0, pointsAfter: 60, evolutions: 0, targetWasNew: false };
+    const save = mergeSave(now);
+    expect(save.masteryByDan).toEqual(now.masteryByDan);
+    expect(save.stages).toEqual(now.stages);
+    expect(save.collection).toEqual(now.collection);
+    expect(save.evoPoints).toEqual({ hitoden: 60 });
+    expect(save.lastFusion).toEqual(now.lastFusion);
+  });
+
+  it('こわれた 値は きれいにする（しま・だん・ポイント・であった しるし）', () => {
+    const fix = (over: Record<string, unknown>) => mergeSave({ ...freshSave(), ...(over as SavedData) });
+    // あそべない しま・知らない だんに いたら 5のしまへ
+    expect(fix({ currentDan: 2 }).currentDan).toBe(5);
+    expect(fix({ currentDan: 11 }).currentDan).toBe(5);
+    expect(fix({ currentDan: '5' }).currentDan).toBe(5);
+    // 5のしまは かならず ひらいている
+    expect(fix({ stages: { 5: { unlocked: false } } }).stages[5].unlocked).toBe(true);
+    // たおした ぬしは ひらいている ことに なる
+    expect(fix({ stages: { 5: { bossDefeated: true } } }).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
+    expect(Object.keys(fix({ stages: null }).stages)).toHaveLength(10);
+    expect(Object.keys(fix({ masteryByDan: 'x' }).masteryByDan)).toHaveLength(10);
+    // ポイントは 0〜99・ベースに できる子だけ
+    expect(fix({ evoPoints: { hitoden: 250, koinobon: 40.7, ryusei: 50, gotchi: 10, nazo: 5, hanago: -3 } }).evoPoints).toEqual({ hitoden: 99, koinobon: 40 });
+    expect(fix({ evoPoints: null }).evoPoints).toEqual({});
+    expect(fix({ lastFusion: { baseId: 1 } }).lastFusion).toBeNull();
+    expect(fix({ lastFusion: 'x' }).lastFusion).toBeNull();
+    // 数が こわれていても とまらない
+    expect(fix({ collection: { hitoden: { count: -2, kizuna: 'a', shiny: 1 }, hanago: 7 } }).collection).toEqual({ hitoden: { count: 0, kizuna: 0, shiny: false } });
+    expect(fix({ log: null }).log).toEqual([]);
+  });
+
+  it('おぼえ度は 足りない 問題を うめる（v1 の mastery・いまの masteryByDan の どちらでも）', () => {
+    const fact = { level: 2 as const, levelSession: 2, seen: 3, correct: 3, wrong: 0 };
+    const old = mergeSave({ ...v1Fresh(), mastery: { 3: fact } as MasteryMap });
+    expect(old.masteryByDan[5][3]).toEqual(fact);
+    expect(Object.keys(old.masteryByDan[5])).toHaveLength(9);
+    expect(old.masteryByDan[5][7]).toEqual(initialMastery()[7]);
+    const now = mergeSave({ ...freshSave(), masteryByDan: { 5: { 3: fact } } as SaveData['masteryByDan'] });
+    expect(now.masteryByDan[5][3]).toEqual(fact);
+    expect(Object.keys(now.masteryByDan[5])).toHaveLength(9);
+    expect(Object.keys(now.masteryByDan)).toHaveLength(10);
+  });
+});
 
 describe('きょうの ガチャ: むかしのセーブとの 互換', () => {
   it('まっさらな データ: チケット0・スタンプ0・いろちがい かくてい なし', () => {
@@ -52,9 +266,9 @@ describe('きょうの ガチャ: むかしのセーブとの 互換', () => {
       gachaCount: 9,
       sinceRare: 3,
       sinceSuper: 8,
-      bossDefeated: true,
     });
-    expect(save.collection).toEqual(old.collection);
+    expect(save.stages[5].bossDefeated).toBe(true);
+    expect(save.collection).toEqual({ hitoden: loaded(1), hanago: loaded(1, 2, true) });
     expect(save).toMatchObject({ dailyDay: '', dailyTickets: 0, stamps: 0, shinyBoost: false });
   });
 
@@ -95,7 +309,7 @@ describe('セーブデータの後方互換', () => {
   it('むかしのセーブ: すすみ具合は そのまま、もっている子から おすすめの なかまが ならぶ', () => {
     const save = mergeSave(phase0Save({ hitoden: entry(), hanago: entry(2), tebukuron: entry() }));
     expect(save).toMatchObject({ partner: 'fire', introDone: true, sessionCount: 4, medals: 35, totalMedals: 120, dupStreak: 1, gachaCount: 3 });
-    expect(save.collection).toEqual({ hitoden: entry(), hanago: entry(2), tebukuron: entry() });
+    expect(save.collection).toEqual({ hitoden: loaded(), hanago: loaded(2), tebukuron: loaded() });
     // キズナが高い ハナゴ（❤）→ ちがう ロールの子
     expect(save.party).toEqual(['hanago', 'hitoden']);
     expect(save.sinceRare).toBe(0);
@@ -126,11 +340,18 @@ describe('セーブデータの後方互換', () => {
 
   it('ぬしは たおした あとだけ なかまに できる（たおす前の セーブに いたら 外す）', () => {
     const collection = { hitoden: entry(), hanago: entry() };
-    const load = (bossDefeated: boolean) => mergeSave({ ...freshSave(), collection, bossDefeated, party: ['gotchi', 'hanago'] }).party;
-    expect(load(true)).toEqual(['gotchi', 'hanago']);
-    expect(load(false)).toEqual(['hanago']);
+    // v1 の かたち（bossDefeated）でも、いまの かたち（stages）でも 同じ
+    const loadV1 = (bossDefeated: boolean) => mergeSave({ ...v1Fresh(), collection, bossDefeated, party: ['gotchi', 'hanago'] }).party;
+    expect(loadV1(true)).toEqual(['gotchi', 'hanago']);
+    expect(loadV1(false)).toEqual(['hanago']);
+    const loadNow = (bossDefeated: boolean) => {
+      const s = freshSave();
+      return mergeSave({ ...s, collection, stages: { ...s.stages, 5: { unlocked: true, bossUnlocked: true, bossDefeated } }, party: ['gotchi', 'hanago'] }).party;
+    };
+    expect(loadNow(true)).toEqual(['gotchi', 'hanago']);
+    expect(loadNow(false)).toEqual(['hanago']);
     // ガチャの コレクションには ぬしを 足さない
-    expect(mergeSave({ ...freshSave(), collection, bossDefeated: true }).collection).toEqual(collection);
+    expect(mergeSave({ ...v1Fresh(), collection, bossDefeated: true }).collection).toEqual({ hitoden: loaded(), hanago: loaded() });
   });
 
   it('てきの つよさ: むかしのセーブ・こわれた 値は「ふつう」', () => {
@@ -149,39 +370,32 @@ describe('セーブデータの後方互換', () => {
     expect(mergeSave({ ...freshSave(), sinceRare: '4' as unknown as number }).sinceRare).toBe(0);
   });
 
-  it('おぼえ度は 足りない だんを うめる', () => {
-    const mastery = initialMastery();
-    mastery[3] = { level: 2, levelSession: 2, seen: 3, correct: 3, wrong: 0 };
-    const partial = { 3: mastery[3] } as SaveData['mastery'];
-    const save = mergeSave({ ...freshSave(), mastery: partial });
-    expect(save.mastery[3].level).toBe(2);
-    expect(Object.keys(save.mastery)).toHaveLength(9);
-    expect(save.mastery[7]).toEqual(initialMastery()[7]);
-  });
-
   it('個人情報の項目は ふえていない（端末の外に出すものは ない）', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
-        'bossDefeated',
-        'bossUnlocked',
         'collection',
+        'currentDan',
         'dailyDay',
         'dailyTickets',
         'difficulty',
         'dupStreak',
+        'evoPoints',
         'gachaCount',
         'introDone',
+        'lastFusion',
         'log',
-        'mastery',
+        'masteryByDan',
         'medals',
         'partner',
         'partnerStage',
         'party',
         'reducedFx',
+        'saveVersion',
         'sessionCount',
         'shinyBoost',
         'sinceRare',
         'sinceSuper',
+        'stages',
         'stamps',
         'totalMedals',
       ].sort(),

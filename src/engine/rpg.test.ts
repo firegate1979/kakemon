@@ -339,7 +339,7 @@ describe('ステップ2: みかたの げんき（HP）と てきの こうげ�
     expect(hpAfter(teamStats(['mikazukin']))).toBe(120 - 15);
     expect(hpAfter(teamStats(['mikazukin', 'gokakun']))).toBe(120 - 15);
     const hit = play(createBattle('adventure', p, teamStats(['gokakun']))).hits[2];
-    expect(hit.attack).toEqual({ raw: 20, damage: 10, blocked: 10, hpAfter: 90, down: false, hpRevived: 90 });
+    expect(hit.attack).toEqual({ raw: 20, scaled: 20, guard: false, guardSlot: null, exposed: false, damage: 10, blocked: 10, hpAfter: 90, down: false, hpRevived: 90 });
   });
 
   it('げんきが 0 に なっても 負けない: その場で はんぶん ふっかつ（ダウン +1）', () => {

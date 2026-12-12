@@ -1,15 +1,18 @@
 import { DailyCapsule, StampCard } from '../components/daily';
 import { Backdrop, Gem, MedalCounter } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { stageOf } from '../data/stages';
 import { canDrawNext, clearedToday, dailyPhase, MAX_DAILY_TICKETS } from '../engine/daily';
+import { canFuseAny, evolvableBases } from '../engine/fusion';
 import { GACHA_COST, ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
 import { PARTY_SIZE } from '../engine/party';
-import { DAN, MULTIPLIERS } from '../engine/types';
+import { MULTIPLIERS } from '../engine/types';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { masteryOf, stageProgress } from '../store/saveData';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -25,8 +28,17 @@ export function HomeScreen() {
   const cleared = clearedToday(save, today);
   const tickets = save.dailyTickets;
   const canGacha = canDrawNext(save);
-  const found = ownedCount(save.collection, WILD_IDS) + 1 + (save.bossDefeated ? 1 : 0);
-  const lit = masteredCount(save.mastery);
+  // いまの しま（だん）
+  const dan = save.currentDan;
+  const island = stageOf(dan);
+  const progress = stageProgress(save, dan);
+  const mastery = masteryOf(save, dan);
+  const bossId = island.bossId ?? BOSS_ID;
+  const found = ownedCount(save.collection, WILD_IDS) + 1 + (progress.bossDefeated ? 1 : 0);
+  const lit = masteredCount(mastery);
+  // がったい: いますぐ しんか できる / ポイントを ためられる
+  const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
+  const canFuse = canFuseAny(save.collection);
   const stage = useStage();
   // たてむきは、画面の高さに合わせて あいぼうの大きさを変える
   const partnerSize = stage.portrait ? Math.round(clamp(stage.h - 760, 170, 300)) : 300;
@@ -41,7 +53,7 @@ export function HomeScreen() {
       <Backdrop variant="day" />
       <header className="home-head">
         <button className="home-title outlined" onClick={() => go('title')}>
-          5のしま
+          {island.name}
         </button>
         <MedalCounter value={save.medals} />
       </header>
@@ -75,17 +87,17 @@ export function HomeScreen() {
           )}
         </button>
 
-        {save.bossUnlocked ? (
+        {progress.bossUnlocked ? (
           <button className="btn btn-boss" onClick={() => startBattle('boss')}>
-            <Mon id={BOSS_ID} size={76} gems={9} />
+            <Mon id={bossId} size={76} gems={9} />
             <span>
               <span className="btn-main">ぬしバトル</span>
-              <span className="btn-sub">{save.bossDefeated ? 'ゴッチと もういちど' : 'ゴッチが まっている！'}</span>
+              <span className="btn-sub">{progress.bossDefeated ? `${MONS[bossId].name}と もういちど` : `${MONS[bossId].name}が まっている！`}</span>
             </span>
           </button>
         ) : (
           <div className="btn btn-boss btn-locked">
-            <Mon id={BOSS_ID} size={76} silhouette />
+            <Mon id={bossId} size={76} silhouette />
             <span>
               <span className="btn-main">ぬしバトル</span>
               <span className="btn-sub">ほうせきを 9こ ひからせよう（{lit}/9）</span>
@@ -93,7 +105,7 @@ export function HomeScreen() {
           </div>
         )}
 
-        <div className="home-row">
+        <div className="home-row home-row-5">
           <button className={`btn btn-gacha${canGacha ? ' btn-ready' : ''}${tickets > 0 ? ' btn-gacha-free' : ''}`} onClick={() => go('gacha')}>
             {tickets > 0 && (
               <span className="daily-badge">
@@ -106,7 +118,16 @@ export function HomeScreen() {
           </button>
           <button className={`btn btn-party${partyHint ? ' btn-ready' : ''}`} onClick={() => go('party')}>
             <span className="btn-main">なかま</span>
-            <span className="btn-sub">{ownedWild === 0 ? 'ガチャで あえる' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
+            <span className="btn-sub">{ownedWild === 0 ? 'ぼうけんで あえる' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
+          </button>
+          <button className={`btn btn-fusion${canEvolve ? ' btn-ready' : ''}`} onClick={() => go('fusion')}>
+            {canFuse && (
+              <span className={`fusion-badge${canEvolve ? ' fusion-badge-evolve' : ''}`} aria-label={canEvolve ? 'しんか できる' : 'がったい できる'}>
+                ！
+              </span>
+            )}
+            <span className="btn-main">がったい</span>
+            <span className="btn-sub">{canEvolve ? 'しんか できる！' : canFuse ? 'できるよ！' : 'あまりの子で'}</span>
           </button>
           <button className="btn btn-zukan" onClick={() => go('zukan')}>
             <span className="btn-main">ずかん</span>
@@ -129,9 +150,9 @@ export function HomeScreen() {
         </span>
         {MULTIPLIERS.map((b, i) => (
           <span key={b} className="home-gem">
-            <Gem index={i} level={save.mastery[b]?.level ?? 0} size={stage.portrait ? 40 : 46} />
+            <Gem index={i} level={mastery[b]?.level ?? 0} size={stage.portrait ? 40 : 46} />
             <span className="home-gem-text">
-              {DAN}×{b}
+              {dan}×{b}
             </span>
           </span>
         ))}

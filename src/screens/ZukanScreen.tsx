@@ -4,7 +4,9 @@ import { BOSS_ID, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, WILD_IDS, typ
 import { useStage } from '../layout/StageContext';
 import { tallness } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
+import { isSeen } from '../engine/drops';
 import { useGame } from '../store/gameStore';
+import { defeatedBossIds } from '../store/saveData';
 
 interface Entry {
   key: string;
@@ -12,6 +14,10 @@ interface Entry {
   monId: string;
   label: string;
   found: boolean;
+  /** ぼうけんで であった（まだ なかまでは ない）: うすい すがたと なまえが 見える */
+  seen: boolean;
+  /** いま いる数（やせいだけ） */
+  count: number;
   hasShiny: boolean;
   kizuna: number | null;
   /** レア度（やせいだけ） */
@@ -34,17 +40,20 @@ export function ZukanScreen() {
     ? ({ '--z-cell-h': `${cellH}px`, '--z-detail-top': `${86 + cellH * 3 + 10 * 2 + 20}px`, '--z-art': `${artSize}px` } as CSSProperties)
     : undefined;
 
+  const bossFound = defeatedBossIds(save).includes(BOSS_ID);
   const entries: Entry[] = [
     {
       key: 'partner',
       monId: line.forms[save.partnerStage - 1],
       label: 'あいぼう',
       found: true,
+      seen: true,
+      count: 0,
       hasShiny: false,
       kizuna: null,
       forms: save.partnerStage === 2 ? line.forms : undefined,
     },
-    { key: BOSS_ID, monId: BOSS_ID, label: 'ぬし', found: save.bossDefeated, hasShiny: false, kizuna: null },
+    { key: BOSS_ID, monId: BOSS_ID, label: 'ぬし', found: bossFound, seen: bossFound, count: 0, hasShiny: false, kizuna: null },
     ...WILD_IDS.map((id) => {
       const c = save.collection[id];
       const rarity = rarityOf(id);
@@ -53,6 +62,8 @@ export function ZukanScreen() {
         monId: id,
         label: `★${rarity} ${RARITY_LABEL[rarity]}`,
         found: (c?.count ?? 0) > 0,
+        seen: isSeen(save.collection, id),
+        count: c?.count ?? 0,
         hasShiny: !!c?.shiny,
         kizuna: c?.kizuna ?? 0,
         rarity,
@@ -89,12 +100,13 @@ export function ZukanScreen() {
         {entries.map((e, i) => (
           <button
             key={e.key}
-            className={`zukan-cell${selected === e.key ? ' zukan-cell-on' : ''}${e.found ? '' : ' zukan-cell-unknown'}${e.rarity ? ` zukan-cell-r${e.rarity}` : ''}`}
+            className={`zukan-cell${selected === e.key ? ' zukan-cell-on' : ''}${e.found ? '' : ' zukan-cell-unknown'}${!e.found && e.seen ? ' zukan-cell-seen' : ''}${e.rarity ? ` zukan-cell-r${e.rarity}` : ''}`}
             onClick={() => select(e.key)}
           >
             <span className="zukan-no">No.{i + 1}</span>
-            <Mon id={e.monId} size={portrait ? Math.round(58 + 26 * k) : 88} silhouette={!e.found} gems={9} />
-            <span className="zukan-cell-name">{e.found ? MONS[e.monId].name : '？？？'}</span>
+            <Mon id={e.monId} size={portrait ? Math.round(58 + 26 * k) : 88} silhouette={!e.seen} gems={9} className={!e.found && e.seen ? 'mon-seen' : undefined} />
+            <span className="zukan-cell-name">{e.seen ? MONS[e.monId].name : '？？？'}</span>
+            {e.count > 1 && <span className="zukan-cell-count">×{e.count}</span>}
             {e.rarity && (
               <span className="zukan-cell-stars">
                 <RarityStars rarity={e.rarity} size={portrait ? 12 : 15} />
@@ -110,7 +122,7 @@ export function ZukanScreen() {
           {entry.rarity ? <RarityStars rarity={entry.rarity} size={18} label /> : entry.label}
         </span>
         <div className="zukan-art">
-          <Mon key={`${viewId}-${showShiny}`} id={viewId} size={portrait ? artSize - 16 : 220} silhouette={!entry.found} shiny={showShiny} bob={entry.found} gems={9} aura className="pop-in" />
+          <Mon key={`${viewId}-${showShiny}`} id={viewId} size={portrait ? artSize - 16 : 220} silhouette={!entry.seen} shiny={showShiny} bob={entry.found} gems={9} aura className={`pop-in${!entry.found && entry.seen ? ' mon-seen' : ''}`} />
         </div>
         {entry.found ? (
           <>
@@ -131,6 +143,7 @@ export function ZukanScreen() {
             {entry.kizuna !== null && (
               <p className="zukan-kizuna">
                 キズナ <Hearts count={entry.kizuna} size={portrait ? 20 : 22} />
+                <span className="zukan-have">いま {entry.count}ひき</span>
               </p>
             )}
             <div className="zukan-toggles">
@@ -148,15 +161,17 @@ export function ZukanScreen() {
           </>
         ) : (
           <>
-            <p className="zukan-name">？？？</p>
+            <p className="zukan-name">{entry.seen ? mon.name : '？？？'}</p>
             <p className="zukan-desc">
-              {entry.key === BOSS_ID
+              {entry.seen
+                ? 'ぼうけんで であった！ モヤを はらすと なかまに なって くれるかも。'
+                : entry.key === BOSS_ID
                 ? '5のしまの どこかに いる ぬし。ほうせきを ぜんぶ ひからせると…？'
                 : entry.rarity === 3
                   ? 'でんせつの かけモン。メダルガチャを つづけると かならず あえる！'
                   : entry.rarity === 2
-                    ? 'めずらしい かけモン。メダルガチャで あえるかも！'
-                    : 'まだ であっていない。メダルガチャで あえるかも！'}
+                    ? 'めずらしい かけモン。ぼうけんや ガチャで あえるかも！'
+                    : 'まだ であっていない。ぼうけんや ガチャで あえるかも！'}
             </p>
           </>
         )}

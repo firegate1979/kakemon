@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { MONS, partnerMonId } from '../data/monsters';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
 import { ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
-import { DAN, MULTIPLIERS } from '../engine/types';
-import { WILD_IDS } from '../data/monsters';
+import { MULTIPLIERS } from '../engine/types';
+import { BACKUP_ERROR_TEXT, backupFileName, exportBackup, parseBackup } from '../store/backup';
 import { useGame } from '../store/gameStore';
+import { masteryOf, stageProgress, type SaveData } from '../store/saveData';
 
 function formatDate(ms: number): string {
   const d = new Date(ms);
@@ -18,7 +19,68 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const setReducedFx = useGame((s) => s.setReducedFx);
   const setDifficulty = useGame((s) => s.setDifficulty);
   const resetAll = useGame((s) => s.resetAll);
+  const undoLastFusion = useGame((s) => s.undoLastFusion);
+  const importSave = useGame((s) => s.importSave);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  // バックアップ: 書き出した JSON（コピー用）・読みこむ JSON（はりつけ）・読みこみ前の かくにん
+  const [exported, setExported] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [pending, setPending] = useState<SaveData | null>(null);
+  const [backupNote, setBackupNote] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const dan = save.currentDan;
+  const mastery = masteryOf(save, dan);
+  const progress = stageProgress(save, dan);
+  const lastFusion = save.lastFusion;
+
+  /** 書き出し: JSON ファイルを ダウンロード（できない端末のために 文字でも 出す）。どこにも 送信しない。 */
+  const onExport = () => {
+    const now = new Date();
+    const text = exportBackup(save, now);
+    setExported(text);
+    setImporting(false);
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = backupFileName(now);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupNote(`${backupFileName(now)} を保存しました。保存できない端末では、上の文字をコピーしてメモ帳などに残してください。`);
+    } catch {
+      setBackupNote('上の文字をコピーして、メモ帳などに残してください。');
+    }
+  };
+
+  const onCopy = () => {
+    void navigator.clipboard?.writeText(exported).then(
+      () => setBackupNote('コピーしました。'),
+      () => setBackupNote('コピーできませんでした。文字を長押しして選択してください。'),
+    );
+  };
+
+  const tryImport = (text: string) => {
+    const result = parseBackup(text);
+    if (!result.ok) {
+      setPending(null);
+      setBackupNote(BACKUP_ERROR_TEXT[result.error]);
+      return;
+    }
+    setPending(result.save);
+    setBackupNote('');
+  };
+
+  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    void file.text().then(tryImport, () => setBackupNote('ファイルを読めませんでした。'));
+  };
   const [tab, setTab] = useState<0 | 1>(0); // たてむきだけ: 2つの列をタブで切りかえる
 
   const recent = save.log.slice(-6).reverse();
@@ -44,8 +106,8 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        <div className={`parent-body parent-tab-${tab}`}>
-          <section className="parent-col">
+        <div className={`parent-body parent-tab-${tab}`} data-scroll>
+          <section className="parent-col" data-scroll>
             <h3>プレイ記録</h3>
             <ul className="parent-stats">
               <li>
@@ -62,7 +124,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
               </li>
               <li>
                 <span>おぼえた問題（おぼえ度2）</span>
-                <b>{masteredCount(save.mastery)} / 9</b>
+                <b>{masteredCount(mastery)} / 9</b>
               </li>
               <li>
                 <span>メダル（所持 / 累計）</span>
@@ -79,7 +141,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
               <li>
                 <span>あいぼう / ぬし</span>
                 <b>
-                  {partnerName} / {save.bossDefeated ? '撃破ずみ' : save.bossUnlocked ? '解放ずみ' : '未解放'}
+                  {partnerName} / {progress.bossDefeated ? '撃破ずみ' : progress.bossUnlocked ? '解放ずみ' : '未解放'}
                 </b>
               </li>
             </ul>
@@ -115,8 +177,8 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             )}
           </section>
 
-          <section className="parent-col">
-            <h3>{DAN}の段の定着</h3>
+          <section className="parent-col" data-scroll>
+            <h3>{dan}の段の定着</h3>
             <table className="parent-table">
               <thead>
                 <tr>
@@ -128,11 +190,11 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
               </thead>
               <tbody>
                 {MULTIPLIERS.map((b) => {
-                  const f = save.mastery[b];
+                  const f = mastery[b];
                   return (
                     <tr key={b}>
                       <td>
-                        {DAN} × {b} = {DAN * b}
+                        {dan} × {b} = {dan * b}
                       </td>
                       <td>{'★'.repeat(f.level) + '☆'.repeat(2 - f.level)}</td>
                       <td>{f.correct}</td>
@@ -168,6 +230,113 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 </button>
               </span>
             </div>
+            <div className="parent-row">
+              <div>
+                <b>さいごの がったいを もどす</b>
+                <p>
+                  {lastFusion
+                    ? `${MONS[lastFusion.baseId]?.name ?? '？'} ＋ ${lastFusion.materials.map((m) => MONS[m]?.name ?? '？').join('・')}（1回分だけ戻せます）`
+                    : '戻せる合体はありません（直前の1回分だけ戻せます）。'}
+                </p>
+              </div>
+              {confirmUndo && lastFusion ? (
+                <span className="parent-confirm">
+                  <button
+                    className="btn btn-small btn-danger"
+                    onClick={() => {
+                      undoLastFusion();
+                      setConfirmUndo(false);
+                    }}
+                  >
+                    戻す
+                  </button>
+                  <button className="btn btn-small" onClick={() => setConfirmUndo(false)}>
+                    やめる
+                  </button>
+                </span>
+              ) : (
+                <button className="btn btn-small" onClick={() => setConfirmUndo(true)} disabled={!lastFusion}>
+                  もどす
+                </button>
+              )}
+            </div>
+            <div className="parent-row parent-row-backup">
+              <div>
+                <b>セーブの 書き出し／読み込み</b>
+                <p>JSONファイルでバックアップ。機種変更や万一のときに元に戻せます。</p>
+              </div>
+              <span className="parent-confirm">
+                <button className="btn btn-small" onClick={onExport} disabled={!save.partner}>
+                  書き出し
+                </button>
+                <button
+                  className={`btn btn-small${importing ? ' btn-on' : ''}`}
+                  onClick={() => {
+                    setImporting(!importing);
+                    setExported('');
+                    setPending(null);
+                    setBackupNote('');
+                  }}
+                >
+                  読み込み
+                </button>
+              </span>
+            </div>
+            {exported !== '' && (
+              <div className="parent-backup">
+                <textarea className="parent-backup-text" readOnly value={exported} onFocus={(e) => e.currentTarget.select()} aria-label="バックアップの内容" />
+                <button className="btn btn-small" onClick={onCopy}>
+                  コピー
+                </button>
+              </div>
+            )}
+            {importing && (
+              <div className="parent-backup">
+                <input ref={fileRef} type="file" accept=".json,application/json,text/plain" className="parent-backup-file" onChange={onFile} aria-label="バックアップファイル" />
+                <span className="parent-confirm">
+                  <button className="btn btn-small" onClick={() => fileRef.current?.click()}>
+                    ファイルを選ぶ
+                  </button>
+                  <button className="btn btn-small" onClick={() => tryImport(importText)} disabled={importText.trim() === ''}>
+                    貼り付けた文字を読む
+                  </button>
+                </span>
+                <textarea
+                  className="parent-backup-text"
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder="または、書き出した文字をここに貼り付け"
+                  aria-label="バックアップの貼り付け"
+                />
+                {pending && (
+                  <div className="parent-backup-confirm">
+                    <p>
+                      <b>このバックアップに入れ替えます。</b>
+                      <br />
+                      あいぼう {pending.partner ? MONS[partnerMonId(pending.partner, pending.partnerStage)].name : '？'} ／ セッション {pending.sessionCount} 回 ／ やせいモン{' '}
+                      {ownedCount(pending.collection, WILD_IDS)} ひき ／ スタンプ {pending.stamps} 日
+                      <br />
+                      いまのデータ（セッション {save.sessionCount} 回）は上書きされます。
+                    </p>
+                    <span className="parent-confirm">
+                      <button
+                        className="btn btn-small btn-danger"
+                        onClick={() => {
+                          importSave(pending);
+                          onClose();
+                        }}
+                      >
+                        入れ替える
+                      </button>
+                      <button className="btn btn-small" onClick={() => setPending(null)}>
+                        やめる
+                      </button>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+            {backupNote !== '' && <p className="parent-backup-note">{backupNote}</p>}
             <div className="parent-row">
               <div>
                 <b>データをリセット</b>

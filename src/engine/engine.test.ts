@@ -447,7 +447,7 @@ describe('メダルガチャ', () => {
     const { state, result } = draw(fresh(50), POOL, scripted([0.9, 0.0]));
     expect(state.medals).toBe(30);
     expect(result).toMatchObject({ id: 'a', isNew: true, shiny: false, kizuna: 0, light: 'blue', pity: false });
-    expect(state.collection.a).toEqual({ count: 1, kizuna: 0, shiny: false });
+    expect(state.collection.a).toEqual({ count: 1, kizuna: 0, shiny: false, seen: true });
     expect(state.dupStreak).toBe(0);
   });
 

@@ -272,3 +272,31 @@ export const GEM_COLORS = ['#ff5d5d', '#ff9f43', '#ffd23f', '#7bd86a', '#3fd0c9'
 export function partnerMonId(key: PartnerKey, stage: 1 | 2): string {
   return PARTNERS[key].forms[stage - 1];
 }
+
+export function typeOf(id: string): MonType {
+  return MONS[id]?.type ?? 'ひかり';
+}
+
+/**
+ * がったい しんかの 行き先（ベース → しんか後）。★1 → ★2 → ★3。
+ * ★3 と ぬしは これ以上 しんかしない。
+ * - そらを とぶ子: テントゴ・ヒトデン → コイノボン → リュウセイ（こいが たきを のぼって りゅうに なる）
+ * - はなの子: ハナゴ → サクコン → ニジペガ
+ * - よるの子: テブクロン → ゴカクン → ミカヅキン
+ * - ひかりの子: チクタン → ゴエンニャ → ニジペガ
+ */
+export const EVOLVES_TO: Readonly<Record<string, string>> = {
+  hitoden: 'koinobon',
+  tentogo: 'koinobon',
+  hanago: 'sakukon',
+  tebukuron: 'gokakun',
+  chikutan: 'goennya',
+  koinobon: 'ryusei',
+  sakukon: 'nijipega',
+  goennya: 'nijipega',
+  gokakun: 'mikazukin',
+};
+
+export function evolvesTo(id: string): string | null {
+  return EVOLVES_TO[id] ?? null;
+}

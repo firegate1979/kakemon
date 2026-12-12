@@ -7,6 +7,7 @@ import './styles-portrait.css';
 import './styles-party.css';
 import './styles-daily.css';
 import './styles-rpg.css';
+import './styles-phase1.css';
 
 installInputGuard();
 

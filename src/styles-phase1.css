@@ -1,0 +1,1275 @@
+/* かけモン Phase 1: バトルドロップ・がったい しんか・3すくみ・バックアップ。
+   音は 一切 使わない（見た目だけ）。たてむき（.is-portrait）の 上書きも ここに 置く。 */
+
+/* ───────── バトル: 3すくみの しるし（◎ とくい / △ にがて） ───────── */
+
+.affinity-mark {
+  position: absolute;
+  left: -6px;
+  top: -8px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 3px 0 var(--ink);
+  pointer-events: none;
+  animation: pop-in 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.affinity-partner {
+  left: 6px;
+  top: 4px;
+  width: 42px;
+  height: 42px;
+  font-size: 27px;
+}
+
+.affinity-mark.affinity-good {
+  background: #ffe066;
+  color: #c2410c;
+}
+
+.affinity-mark.affinity-bad {
+  background: #dfe6f5;
+  color: #5b6b8c;
+}
+
+.is-portrait .affinity-mark {
+  width: 28px;
+  height: 28px;
+  border-width: 2.5px;
+  font-size: 18px;
+}
+
+.is-portrait .affinity-partner {
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+}
+
+.pop-batsugun {
+  position: absolute;
+  z-index: 8;
+  width: 180px;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffe066;
+  text-shadow: var(--outline-3);
+}
+
+.is-portrait .pop-batsugun {
+  font-size: 26px;
+}
+
+/* ───────── バトル: バッグ（なかまに なった子が とびこむ） ───────── */
+
+.drop-bag {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.drop-bag-on {
+  opacity: 1;
+}
+
+.drop-bag .bag-icon {
+  filter: drop-shadow(0 3px 0 rgba(36, 20, 69, 0.35));
+}
+
+.drop-bag-count {
+  position: absolute;
+  right: -8px;
+  top: -6px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 16px;
+  line-height: 20px;
+  text-align: center;
+  animation: pop-in 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.is-portrait .drop-bag-count {
+  right: -10px;
+  top: -8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-width: 2.5px;
+  font-size: 13px;
+  line-height: 17px;
+}
+
+/* ───────── リザルト: きょうの なかま（バッグを まとめて あける） ───────── */
+
+.drops-overlay {
+  z-index: 62;
+}
+
+.drops-dialog {
+  min-width: 520px;
+  padding: 26px 34px 34px;
+}
+
+.drops-title {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 40px;
+}
+
+.drops-list {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drop-card {
+  position: relative;
+  width: 178px;
+  height: 232px;
+  padding: 10px 4px 8px;
+  border: 5px solid var(--ink);
+  border-radius: 28px;
+  background: linear-gradient(#efecf6, #d6d0e4);
+  box-shadow: 0 7px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.drop-card-open {
+  background: linear-gradient(#ffffff, #e6f4ff);
+  animation: pop-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.drop-card-open.drop-card-r2 {
+  background: linear-gradient(#fffdf0, #ffeeb0);
+}
+
+.drop-card-open.drop-card-r3 {
+  background: linear-gradient(135deg, #ffe3ef, #fff6c9 40%, #dff6ff 70%, #eadcff);
+}
+
+.drop-card-bag {
+  animation: bag-wiggle 0.5s ease-in-out infinite;
+}
+
+@keyframes bag-wiggle {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+.reduced-fx .drop-card-bag {
+  animation: none;
+}
+
+.drop-card-name {
+  font-size: 22px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.drop-card-tag {
+  padding: 1px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 16px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.drop-card-new {
+  background: var(--pink);
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+
+.drops-note {
+  margin: 16px 0 18px;
+  font-size: 21px;
+  line-height: 1.3;
+}
+
+.is-portrait .drops-dialog {
+  min-width: 0;
+  width: 512px;
+  padding: 22px 12px 28px;
+}
+
+.is-portrait .drops-title {
+  font-size: 34px;
+}
+
+.is-portrait .drops-list {
+  gap: 9px;
+}
+
+.is-portrait .drop-card {
+  width: 154px;
+  height: 204px;
+  border-width: 4px;
+  border-radius: 24px;
+}
+
+.is-portrait .drop-card-name {
+  font-size: 19px;
+}
+
+.is-portrait .drop-card-tag {
+  font-size: 14px;
+}
+
+.is-portrait .drops-note {
+  font-size: 19px;
+  word-break: keep-all;
+}
+
+/* ───────── ホーム: 「がったい」ボタン（5つ ならぶ） ───────── */
+
+.home-row-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 9px;
+}
+
+.home-row-5 .btn-main {
+  font-size: 24px;
+  white-space: nowrap;
+}
+
+.home-row-5 .btn-sub {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.btn-fusion {
+  position: relative;
+  background: linear-gradient(#f1e4ff, #c7a6ff);
+}
+
+.fusion-badge {
+  position: absolute;
+  right: -8px;
+  top: -12px;
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 28px;
+  text-align: center;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.fusion-badge-evolve {
+  background: var(--pink);
+  color: #fff;
+  animation: badge-bounce 0.9s ease-in-out infinite;
+}
+
+@keyframes badge-bounce {
+  50% {
+    transform: translateY(-5px) scale(1.1);
+  }
+}
+
+.reduced-fx .fusion-badge-evolve {
+  animation: none;
+}
+
+.is-portrait .home-row-5 {
+  gap: 6px;
+}
+
+.is-portrait .home-row-5 .btn {
+  padding: 6px 1px;
+  border-radius: 20px;
+}
+
+.is-portrait .home-row-5 .btn-main {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.is-portrait .home-row-5 .btn-sub {
+  font-size: 11.5px;
+  letter-spacing: -0.03em;
+}
+
+.is-portrait .fusion-badge {
+  right: -5px;
+  top: -12px;
+  width: 30px;
+  height: 30px;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+/* ───────── なかま画面: 3すくみ（あいての ぞくせいごとの ◎／△ と 図） ───────── */
+
+.type-dot {
+  flex: none;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+}
+
+.affinity-pill {
+  height: 54px;
+  padding: 0 10px 0 16px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 0 var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.affinity-pill-label {
+  font-size: 17px;
+}
+
+.affinity-pill-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.affinity-pill-item b {
+  width: 24px;
+  font-size: 25px;
+  line-height: 1;
+  text-align: center;
+  color: #b9b3c9;
+}
+
+.affinity-pill-good b {
+  color: #e8590c;
+}
+
+.affinity-pill-bad b {
+  color: #5b6b8c;
+}
+
+.affinity-pill-help {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--grape);
+  color: #fff;
+  font-size: 18px;
+  line-height: 30px;
+  text-align: center;
+}
+
+.party-detail-affinity {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.affinity-good {
+  color: #d9480f;
+}
+
+.affinity-bad {
+  color: #5b6b8c;
+}
+
+.affinity-even {
+  color: #7a718f;
+}
+
+.affinity-dialog {
+  min-width: 560px;
+  padding: 24px 34px 32px;
+}
+
+.affinity-dialog .dialog-title {
+  margin-bottom: 6px;
+  font-size: 36px;
+}
+
+.affinity-chart {
+  position: relative;
+  width: 300px;
+  height: 250px;
+  margin: 0 auto 8px;
+}
+
+.affinity-chart-arrows {
+  position: absolute;
+  inset: 0;
+  width: 300px;
+  height: 250px;
+}
+
+.affinity-chart-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.affinity-chart-node .type-dot {
+  border-width: 5px;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+/* ほのお（上）→ くさ（右下）→ みず（左下）→ ほのお */
+.affinity-chart-node-0 {
+  left: 150px;
+  top: 46px;
+}
+
+.affinity-chart-node-1 {
+  left: 248px;
+  top: 196px;
+}
+
+.affinity-chart-node-2 {
+  left: 52px;
+  top: 196px;
+}
+
+.affinity-chart-word {
+  position: absolute;
+  left: 150px;
+  top: 150px;
+  transform: translate(-50%, -50%);
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  color: #5d4f84;
+}
+
+.affinity-rules {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.affinity-rules li {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  border-radius: 16px;
+  background: rgba(122, 92, 214, 0.1);
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+.affinity-rules b {
+  font-size: 20px;
+  white-space: nowrap;
+}
+
+.is-portrait .affinity-pill {
+  height: 48px;
+  padding: 0 7px 0 10px;
+  gap: 5px;
+  border-width: 3px;
+}
+
+.is-portrait .affinity-pill-label {
+  font-size: 14px;
+}
+
+.is-portrait .affinity-pill-item b {
+  width: 20px;
+  font-size: 21px;
+}
+
+.is-portrait .affinity-pill-help {
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.is-portrait .party-detail-affinity {
+  justify-content: flex-start;
+  font-size: 14px;
+}
+
+.is-portrait .affinity-dialog {
+  min-width: 0;
+  width: 500px;
+  padding: 22px 18px 28px;
+}
+
+.is-portrait .affinity-rules li {
+  grid-template-columns: 110px 1fr;
+  font-size: 16px;
+  word-break: keep-all;
+}
+
+/* ───────── ずかん: であった子（うすい すがた）・いま いる数 ───────── */
+
+.mon-seen .mon-body {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.5;
+}
+
+.zukan-cell-seen .zukan-cell-name {
+  opacity: 0.7;
+}
+
+.zukan-cell-count,
+.fusion-card-count {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  min-width: 30px;
+  padding: 0 6px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.zukan-have {
+  margin-left: 12px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(122, 92, 214, 0.14);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.is-portrait .zukan-cell-count {
+  right: -5px;
+  bottom: -5px;
+  min-width: 24px;
+  padding: 0 4px;
+  border-width: 2.5px;
+  font-size: 12px;
+}
+
+/* ───────── がったい画面 ───────── */
+
+.fusion-body {
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  top: 84px;
+  bottom: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fusion-guide {
+  flex: none;
+  margin: 0;
+  height: 40px;
+  border-radius: 999px;
+  background: rgba(36, 20, 69, 0.82);
+  color: #ffe066;
+  font-size: 23px;
+  line-height: 40px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.fusion-bench {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fusion-slot {
+  position: relative;
+  flex: none;
+  width: 196px;
+  height: 204px;
+  padding: 28px 4px 6px;
+  border: 5px solid var(--ink);
+  border-radius: 28px;
+  background: linear-gradient(#ffffff, #e6f4ff);
+  box-shadow: 0 7px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.fusion-slot:disabled {
+  opacity: 1;
+  filter: none;
+  cursor: default;
+}
+
+.fusion-slot-base {
+  background: linear-gradient(#fffbe0, #ffe98a);
+}
+
+.fusion-slot-target {
+  background: linear-gradient(#f1e4ff, #d7c2ff);
+}
+
+.fusion-slot-empty {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: none;
+}
+
+.fusion-slot-glow {
+  box-shadow: 0 7px 0 var(--ink), 0 0 0 6px #ffe066, 0 0 26px 10px rgba(255, 224, 102, 0.8);
+  animation: slot-glow 0.9s ease-in-out infinite;
+}
+
+@keyframes slot-glow {
+  50% {
+    box-shadow: 0 7px 0 var(--ink), 0 0 0 9px #fff3b0, 0 0 34px 14px rgba(255, 224, 102, 0.95);
+  }
+}
+
+.reduced-fx .fusion-slot-glow {
+  animation: none;
+}
+
+.fusion-slot-label {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.fusion-slot-name {
+  font-size: 20px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.fusion-slot-sub {
+  font-size: 14px;
+  line-height: 1.2;
+  color: #7a5200;
+  white-space: nowrap;
+}
+
+.fusion-slot-pt {
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fusion-slot-plus {
+  font-size: 54px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: var(--outline-3);
+}
+
+.fusion-sign {
+  flex: none;
+  width: 30px;
+  font-size: 34px;
+  line-height: 1;
+  text-align: center;
+  color: #fff;
+  text-shadow: var(--outline-3);
+}
+
+.fusion-gauge {
+  flex: none;
+  height: 54px;
+  padding: 0 18px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: 0 5px 0 var(--ink);
+  display: grid;
+  grid-template-columns: 210px 1fr 250px;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.fusion-gauge-text {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fusion-gauge-text b {
+  font-size: 30px;
+}
+
+.fusion-gauge-bar {
+  position: relative;
+  height: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #e4def2;
+  overflow: hidden;
+}
+
+.fusion-gauge-fill,
+.fusion-gauge-gain {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  transition: width 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.fusion-gauge-fill {
+  background: var(--grape);
+}
+
+.fusion-gauge-gain {
+  background: repeating-linear-gradient(-45deg, #ff9ec4 0 8px, #ffd0e4 8px 16px);
+}
+
+.fusion-gauge-full .fusion-gauge-gain {
+  background: repeating-linear-gradient(-45deg, #ffd23f 0 8px, #fff3b0 8px 16px);
+}
+
+.fusion-gauge-result {
+  font-size: 19px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fusion-gauge-evolve {
+  color: #d9480f;
+  font-size: 22px;
+}
+
+.fusion-gauge-evolve small {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.fusion-roster {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px 12px;
+  padding: 0 4px;
+}
+
+.fusion-card {
+  height: 96px;
+  padding: 2px 0;
+}
+
+.fusion-card:disabled {
+  opacity: 1;
+  filter: none;
+}
+
+.fusion-card-off {
+  cursor: default;
+}
+
+.fusion-card-off .mon,
+.fusion-card-off .rarity {
+  opacity: 0.4;
+}
+
+.fusion-card-base {
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 5px #ffe066;
+}
+
+.fusion-card-tag {
+  position: absolute;
+  left: -6px;
+  top: -9px;
+  padding: 0 8px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fusion-card-same {
+  background: #e8590c;
+}
+
+.fusion-card-keep,
+.fusion-card-max {
+  background: #8b84a3;
+}
+
+.fusion-rule {
+  flex: none;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.2;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(36, 20, 69, 0.8);
+  white-space: nowrap;
+}
+
+.fusion-rule b {
+  color: #ffe066;
+}
+
+.fusion-rule span {
+  margin-left: 14px;
+  opacity: 0.9;
+}
+
+.fusion-buttons {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.fusion-buttons .btn-big {
+  height: 80px;
+  padding: 0 26px;
+  font-size: 30px;
+  white-space: nowrap;
+}
+
+.fusion-auto {
+  width: 250px;
+}
+
+.fusion-go {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.fusion-go-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+.fusion-go-text {
+  position: relative;
+  pointer-events: none;
+}
+
+.fusion-go-holding {
+  transform: translateY(3px) scale(0.99);
+}
+
+.is-portrait .fusion-body {
+  left: 14px;
+  right: 14px;
+  top: 78px;
+  bottom: 26px;
+  gap: 9px;
+}
+
+.is-portrait .fusion-guide {
+  height: 38px;
+  font-size: 19px;
+  line-height: 38px;
+}
+
+.is-portrait .fusion-bench {
+  gap: 3px;
+}
+
+.is-portrait .fusion-slot {
+  width: 112px;
+  height: 152px;
+  padding: 24px 1px 4px;
+  border-width: 4px;
+  border-radius: 20px;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.is-portrait .fusion-slot-empty {
+  box-shadow: none;
+}
+
+.is-portrait .fusion-slot-label {
+  top: 4px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.is-portrait .fusion-slot-name {
+  font-size: 14px;
+  letter-spacing: -0.04em;
+}
+
+.is-portrait .fusion-slot-sub {
+  font-size: 11px;
+}
+
+.is-portrait .fusion-slot-pt {
+  padding: 0 7px;
+  font-size: 13px;
+}
+
+.is-portrait .fusion-slot-plus {
+  font-size: 40px;
+}
+
+.is-portrait .fusion-sign {
+  width: 16px;
+  font-size: 20px;
+}
+
+.is-portrait .fusion-gauge {
+  height: auto;
+  padding: 8px 16px;
+  border-radius: 26px;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  gap: 6px 10px;
+}
+
+.is-portrait .fusion-gauge-bar {
+  grid-column: 1 / 3;
+  grid-row: 2;
+}
+
+.is-portrait .fusion-gauge-text {
+  font-size: 19px;
+}
+
+.is-portrait .fusion-gauge-text b {
+  font-size: 26px;
+}
+
+.is-portrait .fusion-gauge-result {
+  font-size: 17px;
+}
+
+.is-portrait .fusion-gauge-evolve {
+  font-size: 19px;
+}
+
+.is-portrait .fusion-roster {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px 12px;
+  padding: 4px 4px 0;
+}
+
+.is-portrait .fusion-card {
+  height: 92px;
+}
+
+.is-portrait .fusion-rule {
+  font-size: 15px;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.is-portrait .fusion-rule span {
+  display: block;
+  margin-left: 0;
+}
+
+.is-portrait .fusion-buttons {
+  gap: 10px;
+}
+
+.is-portrait .fusion-buttons .btn-big {
+  height: 78px;
+  padding: 0 8px;
+  font-size: 23px;
+}
+
+.is-portrait .fusion-auto {
+  width: 150px;
+}
+
+/* がったいの えんしゅつ（無音・タップで スキップ） */
+
+.fusion-anim {
+  z-index: 64;
+  flex-direction: column;
+  gap: 16px;
+  background: rgba(24, 14, 52, 0.9);
+}
+
+.fusion-anim-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #fff3b0 35%, rgba(255, 224, 102, 0) 72%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fusion-anim-stage {
+  position: relative;
+  width: 760px;
+  height: 300px;
+}
+
+.fusion-anim-base,
+.fusion-anim-target {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.fusion-anim-mat {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.fusion-anim-mat-0 {
+  left: 40px;
+}
+
+.fusion-anim-mat-1 {
+  right: 40px;
+}
+
+.fusion-anim-gauge {
+  width: 520px;
+  grid-template-columns: 170px 1fr;
+}
+
+.fusion-anim-text {
+  margin: 0;
+  min-height: 84px;
+  font-size: 38px;
+  line-height: 1.25;
+  text-align: center;
+  color: #fff;
+  text-shadow: var(--outline-3);
+  white-space: nowrap;
+}
+
+.fusion-anim-text b {
+  color: #ffe066;
+}
+
+.fusion-anim-text small {
+  display: block;
+  font-size: 19px;
+  text-shadow: 0 2px 0 rgba(36, 20, 69, 0.9);
+}
+
+.fusion-anim-tag {
+  margin-left: 10px;
+  padding: 0 12px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 22px;
+  text-shadow: none;
+  vertical-align: middle;
+}
+
+.fusion-anim-new {
+  background: var(--pink);
+  color: #fff;
+}
+
+.fusion-anim-ok {
+  min-width: 300px;
+  animation: pop-in 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.is-portrait .fusion-anim-stage {
+  width: 520px;
+  height: 420px;
+}
+
+.is-portrait .fusion-anim-mat {
+  top: auto;
+  bottom: 10px;
+  translate: 0 0;
+}
+
+.is-portrait .fusion-anim-base,
+.is-portrait .fusion-anim-target {
+  top: 38%;
+}
+
+.is-portrait .fusion-anim-mat-0 {
+  left: 70px;
+}
+
+.is-portrait .fusion-anim-mat-1 {
+  right: 70px;
+}
+
+.is-portrait .fusion-anim-gauge {
+  width: 470px;
+  grid-template-rows: auto;
+  grid-template-columns: 150px 1fr;
+}
+
+.is-portrait .fusion-anim-gauge .fusion-gauge-bar {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.is-portrait .fusion-anim-text {
+  font-size: 30px;
+}
+
+.is-portrait .fusion-anim-text small {
+  font-size: 17px;
+}
+
+/* ───────── 保護者メニュー: がったいを もどす・バックアップ ───────── */
+
+.btn-small:disabled {
+  opacity: 0.45;
+}
+
+.parent-row .btn-small,
+.parent-backup .btn-small {
+  flex: none;
+  white-space: nowrap;
+}
+
+.parent-row .parent-confirm,
+.parent-backup .parent-confirm {
+  flex: none;
+}
+
+.parent-col {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 6px;
+}
+
+.is-portrait .parent-body {
+  touch-action: pan-y;
+}
+
+.parent-backup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 0 10px;
+}
+
+.parent-backup-file {
+  display: none;
+}
+
+.parent-backup-text {
+  width: 100%;
+  height: 92px;
+  padding: 8px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: 500 12px/1.4 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  resize: none;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: auto;
+}
+
+.parent-backup-confirm {
+  width: 100%;
+  padding: 10px 12px;
+  border: 3px solid #d9455f;
+  border-radius: 14px;
+  background: #fff1f1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.parent-backup-confirm p {
+  width: 100%;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.parent-backup-note {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #5d4f84;
+}

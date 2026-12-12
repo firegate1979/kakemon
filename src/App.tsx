@@ -4,6 +4,7 @@ import { StageProvider, useStageFit } from './layout/StageContext';
 import { BattleScreen } from './screens/BattleScreen';
 import { ChooseScreen } from './screens/ChooseScreen';
 import { EvolveScreen } from './screens/EvolveScreen';
+import { FusionScreen } from './screens/FusionScreen';
 import { GachaScreen } from './screens/GachaScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { IntroScreen } from './screens/IntroScreen';
@@ -37,6 +38,8 @@ function CurrentScreen() {
       return <ZukanScreen />;
     case 'party':
       return <PartyScreen />;
+    case 'fusion':
+      return <FusionScreen />;
   }
 }
 

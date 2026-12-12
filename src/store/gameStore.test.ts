@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
 import { SOLO_TEAM } from '../engine/party';
 import { useGame } from './gameStore';
-import { freshSave } from './saveData';
+import { freshSave, stageProgress, type SaveData } from './saveData';
+
+/** ぬしバトルが ひらいた 5のしま。 */
+const bossOpen = (s: SaveData, bossDefeated = false): SaveData => ({ ...s, stages: { ...s.stages, 5: { unlocked: true, bossUnlocked: true, bossDefeated } } });
 
 describe('タイトルからの画面遷移と はじめから リセット', () => {
   beforeEach(() => {
@@ -97,6 +100,7 @@ function clearedBattle(medals = 14, mode: BattleState['mode'] = 'adventure', ove
     dizzy: false,
     pursuitDamage: 0,
     genkiBonus: 2,
+    drops: [],
     ...over,
   };
 }
@@ -151,7 +155,7 @@ describe('きょうの ガチャ と スタンプカード（ストア）', () =
   });
 
   it('ぬしバトルの クリアでも もらえる', () => {
-    useGame.setState({ save: { ...save(), bossUnlocked: true, bossDefeated: true } });
+    useGame.setState({ save: bossOpen(save(), true) });
     clear(20, 'boss');
     expect(save()).toMatchObject({ dailyTickets: 1, stamps: 1 });
   });
@@ -251,9 +255,9 @@ describe('RPGバトルの まとめ と ぬしの なかま入り（ストア）
   it('ぬしは たおす前は なかまに できない。たおした あとは 編成できる', () => {
     expect(useGame.getState().joinParty('gotchi')).toBe(false);
     expect(save().party).toEqual([]);
-    useGame.setState({ save: { ...save(), bossUnlocked: true } });
+    useGame.setState({ save: bossOpen(save()) });
     useGame.getState().completeBattle(clearedBattle(20, 'boss'), 60);
-    expect(save().bossDefeated).toBe(true);
+    expect(stageProgress(save(), 5).bossDefeated).toBe(true);
     expect(useGame.getState().joinParty('gotchi')).toBe(true);
     expect(save().party).toEqual(['gotchi']);
     expect(useGame.getState().joinParty('hitoden')).toBe(true);
@@ -271,5 +275,104 @@ describe('RPGバトルの まとめ と ぬしの なかま入り（ストア）
     expect(save().difficulty).toBe('easy');
     useGame.getState().resetAll();
     expect(save().difficulty).toBe('normal');
+  });
+});
+
+describe('Phase 1: バトルドロップ・がったい しんか・バックアップ（ストア）', () => {
+  const save = () => useGame.getState().save;
+  const enemy = (id: string) => ({ maxHp: 50, hp: 0, attack: 10, id, rarity: 1 as const, dropRoll: 1 });
+  const has = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, { count, kizuna: 0, shiny: false, seen: true }]));
+
+  beforeEach(() => {
+    useGame.setState({
+      save: { ...freshSave(), partner: 'fire', introDone: true },
+      screen: 'home',
+      battleMode: 'adventure',
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+    });
+  });
+
+  it('バッグの子は リザルトで なかまに なる（はじめての子は NEW・いる子は 数が ふえる）。であった子には「みた」しるし', () => {
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1 }) } });
+    const battle = clearedBattle(14, 'adventure', {
+      enemies: [enemy('hitoden'), enemy('hanago'), enemy('tebukuron'), enemy('chikutan')],
+      enemyIndex: 2,
+      drops: ['hitoden', 'hanago'],
+    });
+    useGame.getState().completeBattle(battle, 60);
+    expect(useGame.getState().summary?.drops).toEqual([
+      { id: 'hitoden', isNew: false, count: 2 },
+      { id: 'hanago', isNew: true, count: 1 },
+    ]);
+    expect(save().collection.hitoden).toMatchObject({ count: 2, seen: true });
+    expect(save().collection.hanago).toMatchObject({ count: 1, seen: true });
+    // であったけど なかまに ならなかった子: みた しるしだけ（数は 0）
+    expect(save().collection.tebukuron).toMatchObject({ count: 0, seen: true });
+    // まだ 出てきていない子（enemyIndex より 先）は しるしなし
+    expect(save().collection.chikutan).toBeUndefined();
+    // メダル・おぼえ度の きろくは ドロップに よらない
+    expect(save().medals).toBe(14);
+    expect(useGame.getState().summary).toMatchObject({ dan: 5, total: 12, firstTry: 12 });
+  });
+
+  it('ぬしバトルでは ドロップなし', () => {
+    useGame.setState({ save: bossOpen(save()) });
+    useGame.getState().completeBattle(clearedBattle(20, 'boss', { enemies: [{ maxHp: 300, hp: 0, attack: 20, id: 'gotchi' }], drops: ['gotchi'] }), 60);
+    expect(useGame.getState().summary?.drops).toEqual([]);
+    expect(save().collection.gotchi).toBeUndefined();
+  });
+
+  it('がったい: ポイントが たまり、100pt で しんか。さいごの 1ぴきは へらない', () => {
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, tebukuron: 3 }) } });
+    const a = useGame.getState().fuseMons('hitoden', ['tebukuron']);
+    expect(a).toMatchObject({ evolutions: 0, pointsAfter: 50 });
+    expect(save().evoPoints).toEqual({ hitoden: 50 });
+    expect(save().lastFusion).toEqual(a);
+    const b = useGame.getState().fuseMons('hitoden', ['tebukuron']);
+    expect(b).toMatchObject({ evolutions: 1, targetId: 'koinobon', targetWasNew: true });
+    expect(save().collection).toMatchObject({ hitoden: { count: 1 }, tebukuron: { count: 1 }, koinobon: { count: 1, seen: true } });
+    // あまりが ない子は そざいに できない（なにも かわらない）
+    const before = save();
+    expect(useGame.getState().fuseMons('hitoden', ['tebukuron'])).toBeNull();
+    expect(useGame.getState().fuseMons('koinobon', ['hitoden'])).toBeNull();
+    expect(useGame.getState().fuseMons('gotchi', ['tebukuron'])).toBeNull();
+    expect(save()).toBe(before);
+    // メダル・おぼえ度には さわらない
+    expect(save().medals).toBe(0);
+    expect(save().masteryByDan).toEqual(freshSave().masteryByDan);
+  });
+
+  it('さいごの がったいを もどす（1回分）: そざい・ポイントが もどり、しんか後の子は パーティからも 外れる', () => {
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 3, tebukuron: 1 }), party: ['tebukuron'] } });
+    expect(useGame.getState().undoLastFusion()).toBe(false);
+    useGame.getState().fuseMons('hitoden', ['hitoden', 'hitoden']);
+    expect(useGame.getState().joinParty('koinobon')).toBe(true);
+    expect(save().party).toEqual(['tebukuron', 'koinobon']);
+    expect(useGame.getState().undoLastFusion()).toBe(true);
+    expect(save().collection.hitoden.count).toBe(3);
+    expect(save().collection.koinobon.count).toBe(0);
+    expect(save().evoPoints.hitoden ?? 0).toBe(0);
+    expect(save().party).toEqual(['tebukuron']);
+    expect(save().lastFusion).toBeNull();
+    // もどせるのは 1回だけ
+    expect(useGame.getState().undoLastFusion()).toBe(false);
+  });
+
+  it('おすすめ へんせいは あいぼうの ぞくせいも 見る（3しょく そろえる）', () => {
+    useGame.setState({ save: { ...save(), collection: has({ tebukuron: 1, chikutan: 1, tentogo: 1, hitoden: 1, hanago: 1 }) } });
+    useGame.getState().autoParty();
+    expect(save().party.slice().sort()).toEqual(['hanago', 'hitoden']);
+  });
+
+  it('バックアップの 読みこみ: いまの セーブと 入れかえて タイトルへ（こわれた ところは 直して 読む）', () => {
+    const backup = { ...freshSave(), partner: 'water' as const, introDone: true, medals: 77, collection: has({ ryusei: 2 }), evoPoints: { hitoden: 250 } };
+    useGame.setState({ save: { ...save(), medals: 5 }, screen: 'home' });
+    useGame.getState().importSave(backup);
+    expect(useGame.getState().screen).toBe('title');
+    expect(save()).toMatchObject({ partner: 'water', medals: 77 });
+    expect(save().collection.ryusei.count).toBe(2);
+    expect(save().evoPoints.hitoden).toBeLessThan(100);
   });
 });

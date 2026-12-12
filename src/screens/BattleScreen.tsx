@@ -1,8 +1,10 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BlockDiagram } from '../components/BlockDiagram';
-import { Backdrop, HeartIcon, MedalCounter, RoleIcon, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId, rarityOf, TYPE_COLOR, WILD_IDS } from '../data/monsters';
+import { Backdrop, BagIcon, HeartIcon, MedalCounter, RoleIcon, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
+import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
+import { stageOf } from '../data/stages';
+import { MATCHUP_MARK, teamMatchup, type Matchup } from '../engine/affinity';
 import {
   answer,
   armSpecial,
@@ -18,7 +20,7 @@ import {
   type MissEvent,
 } from '../engine/battle';
 import { needsAutoHint } from '../engine/mastery';
-import { CHEERS, PARTY_SIZE, pickLineup, roleOwners, teamStats } from '../engine/party';
+import { adventureLineup, CHEERS, PARTY_SIZE, roleOwners, teamStats } from '../engine/party';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
 import { buildAdventure, buildBoss, isFirstEver, type BattlePlan } from '../engine/session';
@@ -28,6 +30,7 @@ import { battleLayout, orbsWidth } from '../layout/battleLayout';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { masteryOf } from '../store/saveData';
 
 /** tip: ぬし戦前の ひとこと / enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる */
 type Phase = 'tip' | 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
@@ -41,6 +44,9 @@ const RELEASE_AT = IMPACT_AT + HITSTOP;
 const SPECIAL_SECONDS = 2.0;
 /** てきの こうげき（モヤモヤだま）は 0.9 秒、げんきを わける ふっかつは 1.2 秒。 */
 const ATTACK_SECONDS = 0.9;
+/** なかまに なった子が バッグに とびこむ（0.4秒だけ。モヤが はれる 1.3秒の中）。 */
+const BAG_FLY_AT = 0.84;
+const BAG_FLY_SECONDS = 0.4;
 const REVIVE_SECONDS = 1.2;
 /** 答えたタップで演出を飛ばしてしまわないための猶予（ミリ秒）。 */
 const SKIP_GRACE_MS = 160;
@@ -88,21 +94,30 @@ export function BattleScreen() {
 
   // なかま（あいぼうの足もとに ならぶ2体）。ロールで パーティを 強くする
   const [allies] = useState<string[]>(() => (save.party ?? []).filter((id) => MONS[id]).slice(0, PARTY_SIZE));
-  const [team] = useState(() => teamStats(allies, save.partnerStage === 2));
-  // パーティにいる子は てきに ならない。はじめての ぼうけんは ★1 の子だけ
+  // いまの しま（だん）。出題・おぼえ度は この だんの もの
+  const dan = save.currentDan;
+  const island = stageOf(dan);
+  const mastery = masteryOf(save, dan);
+  const bossId = island.bossId ?? BOSS_ID;
+  // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
+  const [team] = useState(() => teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type));
+  // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
   const [enemyIds] = useState<string[]>(() => {
-    if (isBoss) return [BOSS_ID];
-    const pool = isFirstEver(save.mastery) ? WILD_IDS.filter((id) => rarityOf(id) === 1) : WILD_IDS;
-    return pickLineup(Math.random, pool, allies, 12);
+    if (isBoss) return [bossId];
+    return adventureLineup(Math.random, island.wildIds, isFirstEver(mastery), 12);
   });
   const [initial] = useState<BattleState>(() => {
-    const opts = { difficulty: save.difficulty, rarities: enemyIds.map((id) => rarityOf(id)) };
-    const plan = isBoss ? buildBoss(Math.random, opts) : buildAdventure(save.mastery, Math.random, opts);
+    const opts = {
+      difficulty: save.difficulty,
+      dan,
+      enemyInfo: enemyIds.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
+    };
+    const plan = isBoss ? buildBoss(Math.random, opts) : buildAdventure(mastery, Math.random, opts);
     return createBattle(mode, devAttack(plan), team);
   });
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ぬしを なかまに して ぬしに いどむ時は、モヤが つくった かげ（いろちがい）が あいて
-  const shadowBoss = isBoss && allies.includes(BOSS_ID);
+  const shadowBoss = isBoss && allies.includes(bossId);
 
   const battleRef = useRef<BattleState>(initial);
   const phaseRef = useRef<Phase>(isBoss ? 'tip' : 'enter');
@@ -132,6 +147,9 @@ export function BattleScreen() {
   const shieldRef = useRef<HTMLDivElement>(null);
   const kakinRef = useRef<HTMLDivElement>(null);
   const lossRef = useRef<HTMLDivElement>(null);
+  const partnerPursuitRef = useRef<HTMLDivElement>(null);
+  const batsugunRef = useRef<HTMLDivElement>(null);
+  const bagRef = useRef<HTMLDivElement>(null);
   const cutinRef = useRef<HTMLDivElement>(null);
   const dimRef = useRef<HTMLDivElement>(null);
   const calloutKey = useRef(0);
@@ -157,7 +175,11 @@ export function BattleScreen() {
   const [labels, setLabels] = useState(false);
   const [ready, setReady] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
-  const [pop, setPop] = useState({ word: '', damage: 0, pursuit: [] as number[], hits: 0 });
+  const [pop, setPop] = useState({ word: '', damage: 0, pursuit: [] as number[], matchups: [] as Matchup[], partnerPursuit: 0, hits: 0 });
+  /** バッグの中（この ぼうけんで なかまに なった数） */
+  const [bag, setBag] = useState(0);
+  /** てきの こうげきを はじいた時の ことば（🛡ロール: カキン！ / 3すくみの とくい: ガード！） */
+  const [guardWord, setGuardWord] = useState<'カキン！' | 'ガード！'>('カキン！');
   const [combo, setCombo] = useState(0);
   const [medals, setMedals] = useState(0);
   const [medalPulse, setMedalPulse] = useState(0);
@@ -186,6 +208,10 @@ export function BattleScreen() {
   const total = totalQuestions(initial);
   const attackEvery = initial.attackEvery;
   const lastQuestion = answered.length === total - 1;
+
+  // いまの てきに たいする あいしょう（◎ とくい / △ にがて）
+  const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], typeOf(enemyId));
+  const bagCenter: [number, number] = [L.bag.left + L.bag.width / 2, L.bag.top + L.bag.height / 2];
 
   const allyEls = () => allies.map((_, i) => allyRefs.current[i]).filter((el): el is HTMLDivElement => !!el);
   const allyCenter = (slot: number): [number, number] => [L.allyBoxes[slot].left + L.allySize / 2, L.allyBoxes[slot].top + L.allySize / 2];
@@ -221,7 +247,7 @@ export function BattleScreen() {
     const question = retryQuestion ?? currentQuestion(s);
     if (!retryQuestion) {
       // であい: おぼえ度0の問題は、ブロック図を最初から見せる
-      const auto = !isBoss && needsAutoHint(save.mastery[question.b]);
+      const auto = !isBoss && needsAutoHint(mastery[question.b]);
       if (auto) s = markHint(s);
       battleRef.current = s;
       setHintOpen(auto);
@@ -246,11 +272,11 @@ export function BattleScreen() {
     setPhase('enter');
     const rarity = rarityOf(id);
     const kind = rarity === 3 ? 'でんせつの' : rarity === 2 ? 'レアな' : 'やせいの';
-    setBanner(isBoss ? `5のしまの ぬし ${name}！` : `${kind} ${name}が あらわれた！`);
+    setBanner(isBoss ? `${island.name}の ぬし ${name}！` : `${kind} ${name}が あらわれた！`);
     const E = enemyRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
-    tl.set(E, { x: L.enterX, y: 0, opacity: 0, rotation: 0, scaleX: 1, scaleY: 1 }, 0)
+    tl.set(E, { x: L.enterX, y: 0, opacity: 0, rotation: 0, scale: 1, scaleX: 1, scaleY: 1 }, 0)
       .to(E, { x: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.4)' }, 0.05)
       .fromTo(Bn, { opacity: 0, y: 18, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.1)
       .to(Bn, { opacity: 0, duration: 0.15 }, isBoss ? 1.3 : 0.95);
@@ -276,6 +302,21 @@ export function BattleScreen() {
   /** なかまの ついげき: 全員が とびかかり、小さな数字（+5 / +15）が 出る。時間は 足さない。 */
   const playPursuit = (tl: gsap.core.Timeline, event: HitEvent, at: number) => {
     const [ex, ey] = enemyCenter;
+    // 3すくみ: とくいな子が いる時は「ばつぐん！」。あいぼうが とくいなら 小さな ついげき（+5）
+    const good = event.partnerPursuit > 0 || event.pursuitMatchups.includes('good');
+    if (good) {
+      const Bt = batsugunRef.current;
+      tl.fromTo(Bt, { opacity: 0, scale: 0.4, y: 8 }, { opacity: 1, scale: 1.08, y: 0, duration: 0.14, ease: 'back.out(3)' }, at + 0.1)
+        .to(Bt, { scale: 1, duration: 0.3, ease: 'none' }, at + 0.24)
+        .to(Bt, { opacity: 0, y: -10, duration: 0.12 }, at + 0.56);
+    }
+    if (event.partnerPursuit > 0) {
+      const num = partnerPursuitRef.current;
+      tl.call(() => fx()?.stars(ex + enemySize * 0.1, ey + enemySize * 0.2, 6, 0.7, [TYPE_COLOR[MONS[partnerId].type], '#ffffff']), [], at + 0.1)
+        .fromTo(num, { opacity: 0, scale: 0.3, y: 10 }, { opacity: 1, scale: 1.15, y: -8, duration: 0.12, ease: 'back.out(2.5)' }, at + 0.1)
+        .to(num, { scale: 1, y: -34, duration: 0.42, ease: 'power1.out' }, at + 0.22)
+        .to(num, { opacity: 0, duration: 0.12 }, at + 0.55);
+    }
     allies.forEach((id, i) => {
       const el = allyRefs.current[i];
       if (!el || event.pursuit[i] === undefined) return;
@@ -296,8 +337,8 @@ export function BattleScreen() {
           start + 0.13,
         )
         .to(el, { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.28, ease: 'back.out(1.8)' }, start + 0.2)
-        .fromTo(num, { opacity: 0, scale: 0.3, y: 10 }, { opacity: 1, scale: 1.15, y: -8, duration: 0.12, ease: 'back.out(2.5)' }, start + 0.13)
-        .to(num, { scale: 1, y: -34, duration: 0.42, ease: 'power1.out' }, start + 0.25)
+        .fromTo(num, { opacity: 0, scale: 0.3, y: 10 }, { opacity: 1, scale: event.pursuitMatchups[i] === 'good' ? 1.5 : 1.15, y: -8, duration: 0.12, ease: 'back.out(2.5)' }, start + 0.13)
+        .to(num, { scale: event.pursuitMatchups[i] === 'good' ? 1.25 : 1, y: -34, duration: 0.42, ease: 'power1.out' }, start + 0.25)
         .to(num, { opacity: 0, duration: 0.12 }, start + 0.58);
     });
   };
@@ -323,7 +364,7 @@ export function BattleScreen() {
       playSpecial(event, state, enemyMax);
       return;
     }
-    setPop({ word: event.word, damage: event.damage, pursuit: event.pursuit, hits: 0 });
+    setPop({ word: event.word, damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits: 0 });
     const P = partnerRef.current;
     const E = enemyRef.current;
     const S = shakeRef.current;
@@ -335,7 +376,7 @@ export function BattleScreen() {
     const wordScale = Math.min(power, L.wordScaleMax);
 
     const tl = gsap.timeline({ onComplete: () => afterHit(event, state) });
-    if (event.pursuit.length > 0) {
+    if (event.pursuit.length > 0 || event.partnerPursuit > 0) {
       // いっぱつ せいかい: なかま全員が ついげき（あいぼうの すぐ あとに 着弾）
       playPursuit(tl, event, RELEASE_AT + 0.1);
     } else {
@@ -414,7 +455,7 @@ export function BattleScreen() {
     const special = event.special!;
     const hits = Math.min(special.hits, MAX_MULTI);
     setCutin(special.kind);
-    setPop({ word: 'ドッカーン！', damage: event.damage, pursuit: event.pursuit, hits });
+    setPop({ word: 'ドッカーン！', damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits });
     setArmed(false);
     if (special.kind === 'special') setGauge(0); // つかった ゲージは すぐ からに
     const P = partnerRef.current;
@@ -461,7 +502,7 @@ export function BattleScreen() {
       if (!reduced) tl.to(S, { x: 7 * side, y: -4 * side, duration: 0.03, ease: 'none' }, t).to(S, { x: 0, y: 0, duration: 0.05, ease: 'none' }, t + 0.03);
     }
     // みんなで フィニッシュ: なかまも 1体ずつ とびこむ / ひっさつ: いっぱつ せいかいなら ついげき
-    if (event.pursuit.length > 0) playPursuit(tl, event, lastHit + 0.08);
+    if (event.pursuit.length > 0 || event.partnerPursuit > 0) playPursuit(tl, event, lastHit + 0.08);
     else if (special.kind === 'finish') {
       allyEls().forEach((el, i) => {
         tl.to(el, { y: -L.allySize * 0.3, duration: 0.11, ease: 'power2.out', yoyo: true, repeat: 3 }, first + i * 0.06);
@@ -541,13 +582,16 @@ export function BattleScreen() {
     const Ls = lossRef.current;
     const [ex, ey] = enemyCenter;
     const [px, py] = partnerCenter;
-    // 🛡の なかまが いれば 前に出て うけとめる
-    const guard = attack.blocked > 0 ? roleOwners(allies, 'def')[0] : undefined;
-    const guardSlot = guard ? allies.indexOf(guard) : -1;
+    // 3すくみで とくいな子が いれば「ガード！」（なかまが 前に出る。あいぼう自身が とくいなら その場で はじく）。
+    // いなければ 🛡の なかまが 前に出て うけとめる「カキン！」
+    const roleGuard = attack.blocked > 0 ? roleOwners(allies, 'def')[0] : undefined;
+    const guardSlot = attack.guard ? (attack.guardSlot ?? -1) : roleGuard ? allies.indexOf(roleGuard) : -1;
     const guardEl = guardSlot >= 0 ? allyRefs.current[guardSlot] : null;
+    const shielded = attack.guard || !!guardEl;
+    setGuardWord(attack.guard ? 'ガード！' : 'カキン！');
     // たまが 当たる場所: 盾が あれば あいぼうの 手前
-    const hitX = px + L.partnerSize * (guardEl ? 0.52 : 0.18);
-    const hitY = py + (guardEl ? L.partnerSize * 0.08 : 0);
+    const hitX = px + L.partnerSize * (shielded ? 0.52 : 0.18);
+    const hitY = py + (shielded ? L.partnerSize * 0.08 : 0);
     const impact = 0.5;
 
     const tl = gsap.timeline({
@@ -564,11 +608,17 @@ export function BattleScreen() {
       .to(E, { x: 0, duration: 0.2, ease: 'power2.out' }, 0.22)
       .set(B, { x: ex - px, y: ey - py, opacity: 1, scale: 0.4 }, 0.16)
       .to(B, { x: hitX - px, y: hitY - py, scale: 1, duration: impact - 0.18, ease: 'power1.in' }, 0.18);
-    if (guardEl) {
-      // 「カキン！」: 🛡の なかまが あいぼうの 前に とびだして はじく
-      const [ax, ay] = allyCenter(guardSlot);
-      tl.to(guardEl, { x: hitX - L.allySize * 0.5 - ax, y: hitY - ay, duration: 0.2, ease: 'power2.out' }, 0.2)
-        .set(Sh, { opacity: 1, scale: 0.4 }, 0.34)
+    if (shielded) {
+      // 「カキン！／ガード！」: なかまが あいぼうの 前に とびだして はじく（あいぼうが とくいな時は 盾だけ）
+      if (guardEl) {
+        const [ax, ay] = allyCenter(guardSlot);
+        tl.to(guardEl, { x: hitX - L.allySize * 0.5 - ax, y: hitY - ay, duration: 0.2, ease: 'power2.out' }, 0.2).to(
+          guardEl,
+          { x: 0, y: 0, duration: 0.2, ease: 'back.out(1.6)' },
+          ATTACK_SECONDS - 0.22,
+        );
+      }
+      tl.set(Sh, { opacity: 1, scale: 0.4 }, 0.34)
         .to(Sh, { scale: 1.15, duration: 0.12, ease: 'back.out(3)' }, 0.34)
         .call(
           () => {
@@ -581,13 +631,12 @@ export function BattleScreen() {
         .to(B, { x: hitX - px + 70, y: hitY - py - 90, scale: 0.3, opacity: 0, duration: 0.2, ease: 'power2.out' }, impact)
         .fromTo(K, { opacity: 0, scale: 0.3, rotation: -14 }, { opacity: 1, scale: 1.1, rotation: -6, duration: 0.12, ease: 'back.out(3)' }, impact)
         .to(K, { opacity: 0, y: -14, duration: 0.12 }, ATTACK_SECONDS - 0.14)
-        .to(Sh, { opacity: 0, duration: 0.12 }, ATTACK_SECONDS - 0.16)
-        .to(guardEl, { x: 0, y: 0, duration: 0.2, ease: 'back.out(1.6)' }, ATTACK_SECONDS - 0.22);
+        .to(Sh, { opacity: 0, duration: 0.12 }, ATTACK_SECONDS - 0.16);
     } else {
       tl.call(() => fx()?.ring(hitX, hitY, '#c9a7ff', 110), [], impact).to(B, { opacity: 0, scale: 1.6, duration: 0.1 }, impact);
     }
     // あいぼうが のけぞる（盾が あれば すこしだけ）
-    const recoil = guardEl ? 0.35 : 1;
+    const recoil = shielded ? 0.35 : 1;
     tl.to(P, { x: -18 * recoil, rotation: -9 * recoil, duration: 0.08, ease: 'power3.out' }, impact).to(P, { x: 0, rotation: 0, duration: 0.26, ease: 'elastic.out(1, 0.5)' }, impact + 0.08);
     // げんきが へる（小さな数字）
     tl.call(() => setTeamHit((n) => n + 1), [], impact)
@@ -661,11 +710,19 @@ export function BattleScreen() {
     setHintOpen(false);
     setHappy(true);
     setDizzy(false);
-    setBanner(isBoss ? `${enemyName}の モヤが はれた！` : event.attackPrevented ? 'こうげきの まえに モヤが はれた！' : 'モヤが はれた！');
+    setBanner(
+      isBoss
+        ? `${enemyName}の モヤが はれた！`
+        : event.drop
+          ? `${enemyName}が なかまに なった！`
+          : event.attackPrevented
+            ? 'こうげきの まえに モヤが はれた！'
+            : 'モヤが はれた！',
+    );
     const E = enemyRef.current;
     const Bn = bannerRef.current;
     const [ex, ey] = enemyCenter;
-    const end = isBoss ? 1.9 : 1.3;
+    const end = isBoss ? 1.9 : event.drop ? BAG_FLY_AT + BAG_FLY_SECONDS + 0.16 : 1.3;
     const tl = gsap.timeline({ onComplete: () => (event.finished ? finish(state) : nextEnemy(state)) });
     tl.call(
       () => {
@@ -685,10 +742,25 @@ export function BattleScreen() {
     });
     if (isBoss) {
       tl.call(() => fx()?.fountain(ex, ey + 80, 36), [], 0.7).call(() => fx()?.stars(ex - 60, ey - 40, 18, 1.2), [], 1.1);
+    } else if (event.drop) {
+      // なかまに なった: 0.4秒だけ バッグに とびこむ（あけるのは リザルト）
+      const [bx, by] = bagCenter;
+      tl.to(E, { x: bx - ex, y: by - ey, scale: 0.14, rotation: -24, duration: BAG_FLY_SECONDS, ease: 'power2.in' }, BAG_FLY_AT)
+        .set(E, { opacity: 0 }, BAG_FLY_AT + BAG_FLY_SECONDS)
+        .call(
+          () => {
+            setBag(state.drops.length);
+            fx()?.ring(bx, by, '#ffe066', 70);
+            fx()?.stars(bx, by, 8, 0.6, ['#ffe066', '#ffffff', '#ff8fb4']);
+          },
+          [],
+          BAG_FLY_AT + BAG_FLY_SECONDS,
+        )
+        .fromTo(bagRef.current, { scale: 1 }, { scale: 1.3, duration: 0.07, ease: 'power2.out', yoyo: true, repeat: 1 }, BAG_FLY_AT + BAG_FLY_SECONDS);
     } else {
       tl.to(E, { x: L.leaveX, opacity: 0, duration: 0.36, ease: 'power2.in' }, 0.84);
     }
-    tl.to(Bn, { opacity: 0, duration: 0.15 }, end - 0.15);
+    tl.to(Bn, { opacity: 0, duration: 0.15 }, end - 0.15).to({}, { duration: 0.01 }, end - 0.01);
     run(tl);
   };
 
@@ -935,6 +1007,11 @@ export function BattleScreen() {
 
         <div className={`battle-partner${armed ? ' is-armed' : ''}`} ref={partnerRef} style={L.partnerBox}>
           <Mon id={partnerId} size={L.partnerSize} bob={phase === 'ask'} />
+          {showQuestion && affinity.partner !== 'even' && (
+            <span className={`affinity-mark affinity-${affinity.partner} affinity-partner`} aria-label={affinity.partner === 'good' ? 'とくい' : 'にがて'}>
+              {MATCHUP_MARK[affinity.partner]}
+            </span>
+          )}
         </div>
 
         {allies.map((id, i) => (
@@ -956,8 +1033,25 @@ export function BattleScreen() {
               className="ally-in"
               style={{ animationDelay: `${0.15 + i * 0.12}s` }}
             />
+            {showQuestion && affinity.allies[i] !== 'even' && (
+              <span className={`affinity-mark affinity-${affinity.allies[i]}`} aria-label={affinity.allies[i] === 'good' ? 'とくい' : 'にがて'}>
+                {MATCHUP_MARK[affinity.allies[i]]}
+              </span>
+            )}
           </div>
         ))}
+
+        {/* バッグ: この ぼうけんで なかまに なった子が 入る（あけるのは リザルト）。ぬしバトルには ない */}
+        {!isBoss && (
+          <div className={`drop-bag${bag > 0 ? ' drop-bag-on' : ''}`} ref={bagRef} style={L.bag} aria-label={`バッグ ${bag}ひき`}>
+            <BagIcon size={L.bag.height} />
+            {bag > 0 && (
+              <b key={bag} className="drop-bag-count">
+                {bag}
+              </b>
+            )}
+          </div>
+        )}
 
         <div className={`battle-enemy${dizzy ? ' is-dizzy' : ''}`} ref={enemyRef} style={{ ...enemyBox, width: enemySize, height: enemySize }}>
           <div className="haze" style={{ opacity: hazeOpacity }} aria-hidden="true">
@@ -1049,6 +1143,13 @@ export function BattleScreen() {
             </div>
           );
         })}
+        {/* 3すくみ: あいぼうが とくいな時の 小さな ついげき と「ばつぐん！」（大きな数字は いつも 答え） */}
+        <div className="pop-pursuit" ref={partnerPursuitRef} style={{ left: cx + enemySize * 0.1 - 60, top: cy + enemySize * 0.2 - 22, color: TYPE_COLOR[MONS[partnerId].type] }}>
+          +{pop.partnerPursuit}
+        </div>
+        <div className="pop-batsugun" ref={batsugunRef} style={{ left: cx - enemySize * 0.42 - 90, top: cy + enemySize * 0.6 - 20 }}>
+          ばつぐん！
+        </div>
         <div className="pop-dodge" ref={dodgeRef} style={dodgePos}>
           ひらり
         </div>
@@ -1062,7 +1163,7 @@ export function BattleScreen() {
           <ShieldIcon size={68} />
         </div>
         <div className="pop-kakin" ref={kakinRef} style={{ left: partnerCenter[0] + L.partnerSize * 0.3, top: partnerCenter[1] - L.partnerSize * 0.42 }}>
-          カキン！
+          {guardWord}
         </div>
 
         {/* ひっさつの カットイン */}
@@ -1139,7 +1240,7 @@ export function BattleScreen() {
       {phase === 'tip' && (
         <div className="overlay boss-tip-overlay">
           <div className="dialog boss-tip">
-            <Mon id={BOSS_ID} size={pv ? 120 : 140} gems={9} shiny={shadowBoss} bob />
+            <Mon id={bossId} size={pv ? 120 : 140} gems={9} shiny={shadowBoss} bob />
             <p className="dialog-title">ぬしの {enemyName}に ちょうせん！</p>
             <p className="boss-tip-line">
               {enemyName}は <b>2もんごと</b>に モヤモヤだまを うってくる！

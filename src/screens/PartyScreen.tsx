@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Backdrop, Hearts, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId, rarityOf, ROLE_NAME, rolesOf } from '../data/monsters';
-import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, partyCollection, powerMeters, recommendParty, teamStats } from '../engine/party';
+import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
+import { coverage, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
+import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
-import { useGame } from '../store/gameStore';
+import { recommendFor, useGame } from '../store/gameStore';
+import { partyMine } from '../store/saveData';
 
 /**
  * なかま画面: あいぼう（固定）＋ なかま2体を えらぶ。
@@ -13,6 +15,31 @@ import { useGame } from '../store/gameStore';
  * 「パーティの ちから」4本メーター（⚔ついげき・❤げんき・🛡まもり・✨ひっさつ）で 編成の つよさが 見える。
  * ぬしの ゴッチは たおした あとに なかまに できる。
  */
+const sel0Type = (id: string | null): MonType | null => (id ? typeOf(id) : null);
+
+/** ぞくせいの まる（ほのお・みず・くさ）。 */
+/** 小さい まるの 中の しるし（ほのお＝ほのお・くさ＝はっぱ・みず＝しずく）。字が 入らない 大きさの時に つかう。 */
+const TYPE_ICON: Partial<Record<MonType, string>> = {
+  ほのお: 'M12.5 2c.8 3.6 5.5 6 5.5 11.2a6 6 0 0 1-12 0c0-2.4 1.1-4.2 2.4-5.4.2 1.9.9 3 2 3.3C10.200 7.800 10.700 4.900 12.500 2z',
+  くさ: 'M4.500 19.500C4.500 10.500 10.500 4.500 20 4.500c0 9.500-6 15-15.500 15zM7.500 16.500l6.500-6.500',
+  みず: 'M12 2.500c4.200 5 6.500 8.300 6.500 11.500a6.500 6.500 0 0 1-13 0c0-3.200 2.300-6.500 6.500-11.500z',
+};
+
+function TypeDot({ type, size = 30 }: { type: MonType; size?: number }) {
+  const icon = size < 44 ? TYPE_ICON[type] : undefined;
+  return (
+    <span className="type-dot" style={{ background: TYPE_COLOR[type], width: size, height: size, fontSize: Math.round(size * (type.length >= 3 ? 0.28 : 0.36)) }} aria-label={type}>
+      {icon ? (
+        <svg viewBox="0 0 24 24" width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} aria-hidden="true">
+          <path d={icon} fill="#fff" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round" fillRule="evenodd" />
+        </svg>
+      ) : (
+        type
+      )}
+    </span>
+  );
+}
+
 export function PartyScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
@@ -27,7 +54,8 @@ export function PartyScreen() {
 
   const party = save.party;
   // なかまに できる子: ガチャの12体 ＋ たおした あとの ぬし
-  const mine = partyCollection(save.collection, save.bossDefeated);
+  const mine = partyMine(save);
+  const [chartOpen, setChartOpen] = useState(false);
   const owned = PARTY_POOL.filter((id) => (mine[id]?.count ?? 0) > 0);
   const [selected, setSelected] = useState<string | null>(pendingJoin ?? party[0] ?? owned[0] ?? null);
   // こうたい相手を えらんでいる子（ガチャの「いっしょに いく！」から来た時は 最初から）
@@ -37,7 +65,13 @@ export function PartyScreen() {
 
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const meters = powerMeters(teamStats(party, save.partnerStage === 2));
-  const recommended = recommendParty(mine, PARTY_POOL);
+  // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
+  const recommended = recommendFor(save);
+  // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
+  const partnerType = PARTNERS[save.partner ?? 'fire'].type;
+  const cover = coverage(partnerType, party.map((id) => typeOf(id)));
+  const selStrong = sel0Type(selected) ? strongAgainst(sel0Type(selected)!) : null;
+  const selWeak = sel0Type(selected) ? weakAgainst(sel0Type(selected)!) : null;
   const isRecommended = recommended.length === party.length && recommended.every((id) => party.includes(id));
   const sel = selected ? MONS[selected] : null;
   const selIn = selected ? isInParty(party, selected) : false;
@@ -80,6 +114,17 @@ export function PartyScreen() {
       <Backdrop variant="day" />
       <header className="home-head">
         <h1 className="home-title outlined">なかま</h1>
+        {/* 3すくみ: あいての ぞくせいごとの あいしょう（タップで 図を ひらく） */}
+        <button className="affinity-pill" onClick={() => setChartOpen(true)} aria-label="あいしょうの 図を みる">
+          <span className="affinity-pill-label">あいて</span>
+          {cover.map((c) => (
+            <span key={c.enemy} className={`affinity-pill-item affinity-pill-${c.mark}`}>
+              <TypeDot type={c.enemy} size={portrait ? 30 : 34} />
+              <b>{c.mark === 'even' ? '・' : MATCHUP_MARK[c.mark]}</b>
+            </span>
+          ))}
+          <span className="affinity-pill-help">？</span>
+        </button>
         <button className="btn btn-small party-home" onClick={() => go('home')}>
           ホームへ
         </button>
@@ -183,6 +228,16 @@ export function PartyScreen() {
               <p className="party-detail-name">
                 {sel.name} <TypeBadge type={sel.type} />
               </p>
+              <p className="party-detail-affinity">
+                {selStrong && selWeak ? (
+                  <>
+                    <span className="affinity-good">◎ {selStrong}に つよい</span>
+                    <span className="affinity-bad">△ {selWeak}に にがて</span>
+                  </>
+                ) : (
+                  <span className="affinity-even">どの あいてにも ふつう</span>
+                )}
+              </p>
               {rolesOf(selected).length > 2 ? (
                 <RoleChips roles={rolesOf(selected)} size={portrait ? 17 : 22} />
               ) : (
@@ -206,7 +261,7 @@ export function PartyScreen() {
           <p className="party-empty">
             まだ なかまが いないよ。
             <br />
-            メダルガチャで みつけよう！
+            ぼうけんや ガチャで みつけよう！
           </p>
         )}
       </aside>
@@ -226,6 +281,56 @@ export function PartyScreen() {
           ぼうけんへ！
         </button>
       </footer>
+
+      {chartOpen && (
+        <div className="overlay" onClick={() => setChartOpen(false)}>
+          <div className="dialog affinity-dialog" onClick={(e) => e.stopPropagation()}>
+            <p className="dialog-title">あいしょう</p>
+            <div className="affinity-chart" aria-label="ほのおは くさに つよい。くさは みずに つよい。みずは ほのおに つよい。">
+              <svg viewBox="0 0 300 250" className="affinity-chart-arrows" aria-hidden="true">
+                <defs>
+                  <marker id="aff-arrow" viewBox="0 0 10 10" refX={8} refY={5} markerWidth={7} markerHeight={7} orient="auto-start-reverse">
+                    <path d="M0 0 L10 5 L0 10 Z" fill="#241445" />
+                  </marker>
+                </defs>
+                {/* ほのお（上）→ くさ（右下）→ みず（左下）→ ほのお */}
+                <path d="M183 82 L226 158" stroke="#241445" strokeWidth={7} strokeLinecap="round" markerEnd="url(#aff-arrow)" fill="none" />
+                <path d="M196 196 L104 196" stroke="#241445" strokeWidth={7} strokeLinecap="round" markerEnd="url(#aff-arrow)" fill="none" />
+                <path d="M74 158 L117 82" stroke="#241445" strokeWidth={7} strokeLinecap="round" markerEnd="url(#aff-arrow)" fill="none" />
+              </svg>
+              {TRIANGLE.map((t, i) => (
+                <span key={t} className={`affinity-chart-node affinity-chart-node-${i}`}>
+                  <TypeDot type={t} size={84} />
+                </span>
+              ))}
+              <span className="affinity-chart-word">
+                やじるしの
+                <br />
+                さきに つよい
+              </span>
+            </div>
+            <ul className="affinity-rules">
+              <li>
+                <b className="affinity-good">◎ とくい</b>
+                <span>なかまの ついげきが 2ばい！ てきの こうげきも ガード！</span>
+              </li>
+              <li>
+                <b className="affinity-bad">△ にがて</b>
+                <span>ついげきが ちいさくなる。とくいな子と いっしょに いこう</span>
+              </li>
+              <li>
+                <b className="affinity-even">ひかり・やみ</b>
+                <span>どの あいてにも ふつう</span>
+              </li>
+            </ul>
+            <div className="dialog-buttons">
+              <button className="btn btn-primary btn-big" onClick={() => setChartOpen(false)}>
+                わかった！
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,6 @@
+import type { MonType } from '../data/monsters';
+import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
+import { rollsDrop } from './drops';
 import { damageTaken, SOLO_TEAM, type TeamStats } from './party';
 import type { BattlePlan } from './session';
 import type { Question, QuestionResult } from './types';
@@ -20,6 +23,11 @@ export interface EnemyState {
   hp: number;
   /** モヤモヤだまの つよさ */
   attack: number;
+  /** だれか（ドロップ用）・ぞくせい（3すくみ用）・レア度・ドロップの 乱数。ない時は ドロップなし・ふつう */
+  id?: string;
+  type?: MonType;
+  rarity?: 1 | 2 | 3;
+  dropRoll?: number;
 }
 
 export interface BattleState {
@@ -63,6 +71,8 @@ export interface BattleState {
   pursuitDamage: number;
   /** おわった時の げんきボーナス（medalsEarned に ふくまれる） */
   genkiBonus: number;
+  /** この ぼうけんで なかまに なった子（バッグの中・3びきまで）。リザルトで まとめて あける */
+  drops: string[];
 }
 
 export type Onomatopoeia = 'ドン！' | 'ドドン！' | 'キラーン！' | 'ドッカーン！';
@@ -71,6 +81,14 @@ export type Onomatopoeia = 'ドン！' | 'ドドン！' | 'キラーン！' | '�
 export interface AttackEvent {
   /** てきの もとの つよさ */
   raw: number;
+  /** 3すくみを かけた あとの つよさ（ガード: はんぶん / あいぼうが にがて: 1.5ばい / ふつうは raw と 同じ） */
+  scaled: number;
+  /** とくいな子が まもった（「ガード！」） */
+  guard: boolean;
+  /** まもった子: なかまの スロット番号（あいぼうなら -1・ガードなしは null） */
+  guardSlot: number | null;
+  /** ガードが いなくて あいぼうが にがてだった（1.5ばい） */
+  exposed: boolean;
   /** じっさいに へった げんき */
   damage: number;
   /** 🛡が ふせいだ量 */
@@ -101,8 +119,14 @@ export interface HitEvent {
    * 答えの数が hits 回 れんぞくで 当たる。
    */
   special: null | { kind: 'special' | 'finish'; hits: number };
-  /** なかま 1体ずつの ついげき（小さな数字）。やり直し・なかまなしは 空 */
+  /** なかま 1体ずつの ついげき（小さな数字）。やり直し・なかまなしは 空。3すくみで 2ばい・はんぶんに なる */
   pursuit: number[];
+  /** なかま 1体ずつの あいしょう（pursuit と 同じ ならび） */
+  pursuitMatchups: Matchup[];
+  /** あいぼうが とくいな時の 小さな ついげき（+5）。ふつう・にがて・やり直しは 0 */
+  partnerPursuit: number;
+  /** この正解で はらした子が なかまに なった（バッグに とびこむ）。ならなければ null */
+  drop: string | null;
   /** この1問で へった モヤ（答え × ヒット数 ＋ ついげき。のこりより 多くは へらない） */
   total: number;
   hpBefore: number;
@@ -146,7 +170,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     mode,
     questions: plan.questions,
     questionIndex: 0,
-    enemies: plan.enemies.map((e) => ({ maxHp: e.hp, hp: e.hp, attack: e.attack })),
+    enemies: plan.enemies.map((e) => ({ maxHp: e.hp, hp: e.hp, attack: e.attack, id: e.id, type: e.type, rarity: e.rarity, dropRoll: e.dropRoll })),
     enemyIndex: 0,
     attackEvery: Math.max(1, plan.attackEvery),
     misses: 0,
@@ -157,7 +181,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     medalsEarned: 0,
     results: [],
     finished: false,
-    team: { ...team, pursuits: team.pursuits.slice() },
+    team: { ...team, pursuits: team.pursuits.slice(), allyTypes: team.allyTypes?.slice() },
     partyHp: team.maxHp,
     downs: 0,
     gauge: 0,
@@ -167,7 +191,13 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     dizzy: false,
     pursuitDamage: 0,
     genkiBonus: 0,
+    drops: [],
   };
+}
+
+/** いまの てきに たいする パーティの あいしょう（3すくみ）。ぞくせいを わたしていない時は ぜんぶ ふつう。 */
+export function currentMatchup(s: BattleState) {
+  return teamMatchup(s.team.partnerType, s.team.allyTypes ?? [], currentEnemy(s).type);
 }
 
 export function currentEnemy(s: BattleState): EnemyState {
@@ -267,10 +297,14 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     : s.armed
       ? { kind: 'special', hits: s.team.specialHits }
       : null;
-  const pursuit = retry ? [] : s.team.pursuits.slice();
-  const pursuitSum = pursuit.reduce((n, v) => n + v, 0);
-
   const enemy = currentEnemy(s);
+  // 3すくみ: かわるのは なかまの 小さな ついげき と、てきの こうげきの つよさ だけ（答えの数は そのまま）
+  const affinity = teamMatchup(s.team.partnerType, s.team.allyTypes ?? [], enemy.type);
+  const pursuitMatchups = retry ? [] : s.team.pursuits.map((_, i) => affinity.allies[i] ?? 'even');
+  const pursuit = retry ? [] : s.team.pursuits.map((v, i) => pursuitWith(v, pursuitMatchups[i]));
+  const partnerPursuit = !retry && affinity.partner === 'good' ? PARTNER_PURSUIT : 0;
+  const pursuitSum = pursuit.reduce((n, v) => n + v, 0) + partnerPursuit;
+
   const hpBefore = enemy.hp;
   const answerDamage = q.answer * (special ? special.hits : 1);
   let hpAfterAnswer = Math.max(0, hpBefore - answerDamage);
@@ -314,14 +348,35 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   let partyHp = s.partyHp;
   let downs = s.downs;
   if (attackDue && !prevented) {
-    const damage = damageTaken(enemy.attack, s.team.defense);
+    const scaled = enemyAttackWith(enemy.attack, affinity.guard, affinity.exposed);
+    const damage = damageTaken(scaled, s.team.defense);
     const hpLeft = Math.max(0, partyHp - damage);
     const down = hpLeft === 0;
     const hpRevived = down ? Math.ceil(s.team.maxHp / 2) : hpLeft;
-    attack = { raw: enemy.attack, damage, blocked: enemy.attack - damage, hpAfter: hpLeft, down, hpRevived };
+    attack = {
+      raw: enemy.attack,
+      scaled,
+      guard: affinity.guard,
+      guardSlot: affinity.guardSlot,
+      exposed: affinity.exposed,
+      damage,
+      blocked: scaled - damage,
+      hpAfter: hpLeft,
+      down,
+      hpRevived,
+    };
     partyHp = hpRevived;
     if (down) downs += 1;
   }
+
+  // ドロップ: ぼうけんで はらした子が ときどき なかまに なる（やり直しの正解でも 同じ・ぬしは なし）。
+  // 12問 やりきって まだ 0ひきなら、さいごに はらした子が かならず なかまに なる。
+  let drop: string | null = null;
+  if (enemyDefeated && !isBoss && enemy.id !== undefined) {
+    const lucky = rollsDrop(enemy.dropRoll ?? 1, enemy.rarity ?? 1, fever, s.drops.length);
+    if (lucky || (finished && s.drops.length === 0)) drop = enemy.id;
+  }
+  const drops = drop ? [...s.drops, drop] : s.drops;
 
   const bonus = finished ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
   const enemies = s.enemies.map((e, i) => (i === s.enemyIndex ? { ...e, hp: hpAfter } : e));
@@ -351,6 +406,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     dizzy,
     pursuitDamage: s.pursuitDamage + pursuitSum,
     genkiBonus: bonus,
+    drops,
   };
 
   const event: HitEvent = {
@@ -363,6 +419,9 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     feverStarted,
     special,
     pursuit,
+    pursuitMatchups,
+    partnerPursuit,
+    drop,
     total: hpBefore - hpAfter,
     hpBefore,
     hpAfterAnswer,

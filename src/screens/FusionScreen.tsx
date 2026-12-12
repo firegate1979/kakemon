@@ -1,0 +1,458 @@
+import gsap from 'gsap';
+import { useEffect, useRef, useState } from 'react';
+import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
+import { evolvesTo, MONS, rarityOf, WILD_IDS } from '../data/monsters';
+import { isSeen } from '../engine/drops';
+import {
+  bestMaterials,
+  canBeBase,
+  evolvableBases,
+  EVO_NEED,
+  fusionError,
+  materialPoints,
+  MAX_MATERIALS,
+  isSameType,
+  pointsOf,
+  previewFusion,
+  spareCount,
+  type FusionPreview,
+  type FusionRecord,
+} from '../engine/fusion';
+import { fx } from '../fx/particles';
+import { stagePoint, useStage } from '../layout/StageContext';
+import { Mon } from '../monsters/Mon';
+import { useGame } from '../store/gameStore';
+
+/** ながおしの 長さ（まちがって おしても がったい しない）。 */
+export const HOLD_MS = 1000;
+/** がったいの えんしゅつ（タップで スキップ）。 */
+const ANIM_SECONDS = 3;
+
+interface Played {
+  record: FusionRecord;
+  preview: FusionPreview;
+}
+
+/**
+ * がったい画面: ベース（しんか させたい子）＋ そざい（あまりの子 1〜2ひき）。
+ * - そざいに できるのは「あまり」だけ。どの子も さいごの 1ぴきは ぜったいに へらない。
+ * - ゲージ「いま ○○ / 100 pt」が 100 に なると しんか。とどかなくても ポイントは たまる（しっぱいなし）。
+ * - 「ながおし 1びょう」で がったい。えんしゅつは 無音・タップで スキップ。
+ */
+export function FusionScreen() {
+  const save = useGame((s) => s.save);
+  const go = useGame((s) => s.go);
+  const fuseMons = useGame((s) => s.fuseMons);
+  const { portrait } = useStage();
+  const reduced = save.reducedFx;
+  const { collection, evoPoints } = save;
+  const ids = WILD_IDS as readonly string[];
+
+  // さいしょ: いますぐ しんか できる子が いれば、その子と おすすめの そざいを ならべておく
+  const [baseId, setBaseId] = useState<string | null>(() => evolvableBases(collection, evoPoints)[0] ?? null);
+  const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId) : []));
+  const [hold, setHold] = useState(0); // 0〜1
+  const [played, setPlayed] = useState<Played | null>(null);
+  const holdRef = useRef<{ raf: number; start: number } | null>(null);
+
+  const countOf = (id: string) => collection[id]?.count ?? 0;
+  const used = (id: string) => materials.filter((m) => m === id).length;
+  const spareLeft = (id: string) => spareCount(collection, id) - used(id);
+  // そざいが 2ひき えらんである時に ほかの子を おすと、さいごの そざいと 入れかえる
+  const kept = materials.length < MAX_MATERIALS ? materials : materials.slice(0, -1);
+  const canAdd = (id: string) => spareCount(collection, id) - kept.filter((m) => m === id).length > 0;
+  const anySpare = ids.some((id) => spareCount(collection, id) > 0);
+  const anyBase = ids.some((id) => canBeBase(id) && countOf(id) > 0);
+
+  const preview = baseId ? previewFusion(evoPoints, baseId, materials) : null;
+  const ready = !!baseId && fusionError(collection, baseId, materials) === null;
+  const willEvolve = !!preview && preview.evolutions > 0;
+  const targetId = baseId ? evolvesTo(baseId) : null;
+  const before = baseId ? pointsOf(evoPoints, baseId) : 0;
+  const shownTotal = preview ? preview.total : before;
+
+  const stopHold = () => {
+    if (holdRef.current) cancelAnimationFrame(holdRef.current.raf);
+    holdRef.current = null;
+    setHold(0);
+  };
+
+  useEffect(() => () => {
+    if (holdRef.current) cancelAnimationFrame(holdRef.current.raf);
+  }, []);
+
+  const doFuse = () => {
+    if (!baseId || !preview) return;
+    const record = fuseMons(baseId, materials);
+    if (!record) return;
+    setPlayed({ record, preview });
+    setMaterials([]);
+  };
+
+  const startHold = () => {
+    if (!ready || played || holdRef.current) return;
+    const start = performance.now();
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - start) / HOLD_MS);
+      setHold(t);
+      if (t >= 1) {
+        holdRef.current = null;
+        setHold(0);
+        doFuse();
+        return;
+      }
+      holdRef.current = { raf: requestAnimationFrame(tick), start };
+    };
+    holdRef.current = { raf: requestAnimationFrame(tick), start };
+  };
+
+  const pickBase = (id: string) => {
+    stopHold();
+    setBaseId(id);
+    setMaterials([]);
+  };
+
+  const onCard = (id: string) => {
+    if (played) return;
+    stopHold();
+    if (!baseId) {
+      if (canBeBase(id) && countOf(id) > 0) pickBase(id);
+      return;
+    }
+    if (canAdd(id)) setMaterials([...kept, id]);
+  };
+
+  const removeMaterial = (slot: number) => {
+    stopHold();
+    setMaterials(materials.filter((_, i) => i !== slot));
+  };
+
+  const clearBase = () => {
+    stopHold();
+    setBaseId(null);
+    setMaterials([]);
+  };
+
+  /** おすすめ: しんか できる子（いなければ ポイントが いちばん 入る子）と そざいを ならべる。 */
+  const onAuto = () => {
+    stopHold();
+    const base = baseId ?? evolvableBases(collection, evoPoints)[0] ?? ids.find((id) => canBeBase(id) && countOf(id) > 0 && bestMaterials(collection, evoPoints, id).length > 0) ?? null;
+    if (!base) return;
+    setBaseId(base);
+    setMaterials(bestMaterials(collection, evoPoints, base));
+  };
+
+  const guide = !anyBase
+    ? 'ぼうけんで なかまを あつめよう！'
+    : !baseId
+      ? 'しんか させたい子を えらぼう'
+      : !anySpare
+        ? 'おなじ子が 2ひき いると そざいに できるよ'
+        : materials.length === 0
+          ? 'あわせる「あまり」の子を えらぼう（2ひきまで）'
+          : willEvolve
+            ? 'ながおしで しんか！'
+            : 'ながおしで ポイントを ためよう';
+
+  const slotSize = portrait ? 78 : 120;
+  const pct = (v: number) => `${Math.min(100, (v / EVO_NEED) * 100)}%`;
+
+  return (
+    <div className="screen fusion-screen">
+      <Backdrop variant="night" />
+      <header className="home-head">
+        <h1 className="home-title outlined">がったい</h1>
+        <button className="btn btn-small party-home" onClick={() => go('home')}>
+          ホームへ
+        </button>
+      </header>
+
+      <div className="fusion-body">
+        <p className="fusion-guide">{guide}</p>
+
+        {/* ベース ＋ そざい → しんか後 */}
+        <section className="fusion-bench">
+          <button className={`fusion-slot fusion-slot-base${baseId ? '' : ' fusion-slot-empty'}`} onClick={clearBase} disabled={!baseId} aria-label={baseId ? `ベース ${MONS[baseId].name}（かえる）` : 'ベース'}>
+            <span className="fusion-slot-label">ベース</span>
+            {baseId ? (
+              <>
+                <Mon id={baseId} size={slotSize} shiny={!!collection[baseId]?.shiny} bob />
+                <span className="fusion-slot-name">{MONS[baseId].name}</span>
+                <span className="fusion-slot-sub">へらないよ</span>
+              </>
+            ) : (
+              <span className="fusion-slot-plus">？</span>
+            )}
+          </button>
+          <span className="fusion-sign">＋</span>
+          {Array.from({ length: MAX_MATERIALS }, (_, slot) => {
+            const id = materials[slot];
+            return (
+              <button
+                key={slot}
+                className={`fusion-slot fusion-slot-mat${id ? '' : ' fusion-slot-empty'}`}
+                onClick={() => id && removeMaterial(slot)}
+                disabled={!id}
+                aria-label={id ? `そざい ${MONS[id].name}（はずす）` : `そざい ${slot + 1}`}
+              >
+                <span className="fusion-slot-label">そざい {slot + 1}</span>
+                {id && baseId ? (
+                  <>
+                    <Mon id={id} size={slotSize} shiny={!!collection[id]?.shiny} />
+                    <span className="fusion-slot-name">{MONS[id].name}</span>
+                    <span className="fusion-slot-sub fusion-slot-pt">+{materialPoints(baseId, id)}pt</span>
+                  </>
+                ) : (
+                  <span className="fusion-slot-plus">＋</span>
+                )}
+              </button>
+            );
+          })}
+          <span className="fusion-sign fusion-sign-arrow">▶</span>
+          <div className={`fusion-slot fusion-slot-target${willEvolve ? ' fusion-slot-glow' : ''}${targetId ? '' : ' fusion-slot-empty'}`}>
+            <span className="fusion-slot-label">しんか</span>
+            {targetId ? (
+              <>
+                <Mon id={targetId} size={slotSize} silhouette={!isSeen(collection, targetId)} className={isSeen(collection, targetId) && countOf(targetId) === 0 ? 'mon-seen' : undefined} />
+                <span className="fusion-slot-name">{isSeen(collection, targetId) ? MONS[targetId].name : '？？？'}</span>
+                <RarityStars rarity={rarityOf(targetId)} size={portrait ? 12 : 16} />
+              </>
+            ) : (
+              <span className="fusion-slot-plus">？</span>
+            )}
+          </div>
+        </section>
+
+        {/* ゲージ: いま ○○ / 100 pt */}
+        <div className={`fusion-gauge${willEvolve ? ' fusion-gauge-full' : ''}`} aria-label={`しんかポイント ${shownTotal} / ${EVO_NEED}`}>
+          <span className="fusion-gauge-text">
+            いま <b>{before}</b> / {EVO_NEED} pt
+          </span>
+          <span className="fusion-gauge-bar">
+            <span className="fusion-gauge-gain" style={{ width: pct(shownTotal) }} />
+            <span className="fusion-gauge-fill" style={{ width: pct(before) }} />
+          </span>
+          <span className="fusion-gauge-result">
+            {!preview || preview.gain === 0 ? (
+              baseId ? `あと ${EVO_NEED - before} pt` : ''
+            ) : willEvolve ? (
+              <b className="fusion-gauge-evolve">
+                +{preview.gain} しんか！
+                {preview.after > 0 && <small> あまり {preview.after}pt</small>}
+              </b>
+            ) : (
+              <b>
+                +{preview.gain} → {preview.total} pt
+              </b>
+            )}
+          </span>
+        </div>
+
+        {/* もっている子（×いま いる数）。そざいに できるのは「あまり」だけ */}
+        <section className="fusion-roster">
+          {ids.map((id) => {
+            const have = countOf(id);
+            const owned = have > 0;
+            const asBase = !baseId;
+            const left = spareLeft(id);
+            const enabled = !played && (asBase ? owned && canBeBase(id) : owned && canAdd(id));
+            const pts = baseId && owned ? materialPoints(baseId, id) : 0;
+            return (
+              <button
+                key={id}
+                className={`party-card fusion-card party-card-r${rarityOf(id)}${owned ? '' : ' party-card-unknown'}${enabled ? '' : ' fusion-card-off'}${baseId === id ? ' fusion-card-base' : ''}`}
+                onClick={() => onCard(id)}
+                disabled={!enabled}
+              >
+                <Mon id={id} size={portrait ? 52 : 62} silhouette={!owned} shiny={owned && !!collection[id]?.shiny} />
+                <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 13} />
+                {owned && <span className="fusion-card-count">×{have}</span>}
+                {owned && asBase && !canBeBase(id) && <span className="fusion-card-tag fusion-card-max">さいきょう</span>}
+                {owned && baseId && left > 0 && (
+                  <span className={`fusion-card-tag${isSameType(baseId, id) ? ' fusion-card-same' : ''}`}>
+                    {isSameType(baseId, id) ? '◎' : ''}+{pts}
+                  </span>
+                )}
+                {owned && !asBase && left <= 0 && <span className="fusion-card-tag fusion-card-keep">{used(id) > 0 ? 'えらんだ' : 'のこす'}</span>}
+              </button>
+            );
+          })}
+        </section>
+
+        <p className="fusion-rule">
+          どの子も <b>さいごの 1ぴき</b>は ぜったいに へらないよ　<span>◎ おなじ ぞくせいは +10pt</span>
+        </p>
+
+        <footer className="fusion-buttons">
+          <button className="btn btn-big fusion-auto" onClick={onAuto} disabled={!anyBase || !anySpare || !!played}>
+            おすすめ
+          </button>
+          <button
+            className={`btn btn-primary btn-big fusion-go${ready ? ' btn-ready' : ' btn-locked'}${hold > 0 ? ' fusion-go-holding' : ''}`}
+            disabled={!ready || !!played}
+            onPointerDown={startHold}
+            onPointerUp={stopHold}
+            onPointerLeave={stopHold}
+            onPointerCancel={stopHold}
+            onContextMenu={(e) => e.preventDefault()}
+            aria-label="ながおしで がったい"
+          >
+            <span className="fusion-go-fill" style={{ width: `${hold * 100}%` }} />
+            <span className="fusion-go-text">{hold > 0 ? 'そのまま…！' : willEvolve ? 'ながおしで しんか！' : 'ながおしで がったい！'}</span>
+          </button>
+        </footer>
+      </div>
+
+      {played && <FusionAnim played={played} reduced={reduced} portrait={portrait} onClose={() => setPlayed(null)} />}
+    </div>
+  );
+}
+
+/**
+ * がったいの えんしゅつ（無音・約3秒・タップで スキップ）。
+ * そざいが ベースに すいこまれる → ゲージが のびる → 100pt なら 光って しんか。
+ * 「演出ひかえめ」では ゆれ・光・紙ふぶきを 出さない。
+ */
+function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; reduced: boolean; portrait: boolean; onClose: () => void }) {
+  const { record, preview } = played;
+  const evolved = record.evolutions > 0;
+  const [done, setDone] = useState(false);
+  const [shownPt, setShownPt] = useState(preview.before);
+  const [revealed, setRevealed] = useState(false);
+  const tlRef = useRef<gsap.core.Timeline | null>(null);
+  const startedAt = useRef(performance.now());
+  const baseRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLDivElement>(null);
+  const flashRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const matRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const size = portrait ? 190 : 240;
+  const matSize = portrait ? 90 : 110;
+
+  useEffect(() => {
+    const B = baseRef.current;
+    const T = targetRef.current;
+    const F = flashRef.current;
+    const Tx = textRef.current;
+    const center = () => stagePoint(B, 0.5, 0.5) ?? [512, 330];
+    const proxy = { v: preview.before };
+    const goal = evolved ? EVO_NEED : preview.total;
+    const tl = gsap.timeline({ onComplete: () => setDone(true) });
+    tl.set(T, { opacity: 0, scale: 0.4 }, 0).set(Tx, { opacity: 0, y: 14 }, 0).set(F, { opacity: 0 }, 0);
+    // そざいが 1ぴきずつ すいこまれる
+    record.materials.forEach((_, i) => {
+      const el = matRefs.current[i];
+      const at = 0.25 + i * 0.3;
+      tl.to(el, { x: i === 0 ? (portrait ? 110 : 190) : portrait ? -110 : -190, y: portrait ? -150 : 30, scale: 0.2, rotation: i === 0 ? 200 : -200, opacity: 0, duration: 0.42, ease: 'power2.in' }, at)
+        .call(
+          () => {
+            const [x, y] = center();
+            fx()?.ring(x, y, '#ffe066', 120);
+            fx()?.stars(x, y, reduced ? 4 : 10, 0.8, ['#ffe066', '#ffffff', '#ff8fb4']);
+          },
+          [],
+          at + 0.42,
+        )
+        .to(B, { scale: 1.12, duration: 0.09, ease: 'power2.out', yoyo: true, repeat: 1 }, at + 0.42);
+    });
+    // ゲージが のびる
+    tl.to(proxy, { v: goal, duration: 0.6, ease: 'power1.out', onUpdate: () => setShownPt(Math.round(proxy.v)) }, 1.05);
+    if (evolved) {
+      // 光って しんか
+      if (!reduced) tl.to(B, { x: 6, duration: 0.05, ease: 'none', yoyo: true, repeat: 7 }, 1.7);
+      tl.to(F, { opacity: reduced ? 0.35 : 0.9, duration: 0.3, ease: 'power2.in' }, 1.8)
+        .set(B, { opacity: 0 }, 2.1)
+        .call(() => setRevealed(true), [], 2.1)
+        .set(T, { opacity: 1 }, 2.1)
+        .to(F, { opacity: 0, duration: 0.35, ease: 'power2.out' }, 2.12)
+        .to(T, { scale: 1, duration: 0.4, ease: 'back.out(2.2)' }, 2.1)
+        .call(
+          () => {
+            const [x, y] = center();
+            fx()?.ring(x, y, '#ffe066', 240);
+            fx()?.stars(x, y, reduced ? 8 : 26, 1.3);
+            if (!reduced) fx()?.confetti(80);
+          },
+          [],
+          2.14,
+        )
+        .to(Tx, { opacity: 1, y: 0, duration: 0.25, ease: 'back.out(2)' }, 2.35);
+    } else {
+      tl.call(() => setRevealed(true), [], 1.7)
+        .to(B, { y: -22, duration: 0.14, ease: 'power2.out', yoyo: true, repeat: 1 }, 1.7)
+        .to(Tx, { opacity: 1, y: 0, duration: 0.25, ease: 'back.out(2)' }, 1.75);
+    }
+    tl.to({}, { duration: 0.01 }, ANIM_SECONDS - 0.01);
+    tlRef.current = tl;
+    return () => {
+      tl.kill();
+      fx()?.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onTap = () => {
+    if (done) return;
+    // おした ゆびを はなした しゅんかんの タップで とばさない
+    if (performance.now() - startedAt.current < 350) return;
+    tlRef.current?.progress(1);
+  };
+
+  const finalPt = evolved ? preview.after : preview.total;
+  return (
+    <div className="overlay fusion-anim" onPointerDown={onTap}>
+      <div className="fusion-anim-flash" ref={flashRef} aria-hidden="true" />
+      <div className="fusion-anim-stage">
+        {record.materials.map((id, i) => (
+          <div
+            key={`${id}-${i}`}
+            className={`fusion-anim-mat fusion-anim-mat-${i}`}
+            ref={(el) => {
+              matRefs.current[i] = el;
+            }}
+          >
+            <Mon id={id} size={matSize} />
+          </div>
+        ))}
+        <div className="fusion-anim-base" ref={baseRef}>
+          <Mon id={record.baseId} size={size} bob={!evolved} />
+        </div>
+        <div className="fusion-anim-target" ref={targetRef}>
+          {evolved && <Mon id={record.targetId} size={size} aura bob />}
+        </div>
+      </div>
+      <div className={`fusion-gauge fusion-anim-gauge${evolved && revealed ? ' fusion-gauge-full' : ''}`}>
+        <span className="fusion-gauge-text">
+          <b>{revealed ? finalPt : shownPt}</b> / {EVO_NEED} pt
+        </span>
+        <span className="fusion-gauge-bar">
+          <span className="fusion-gauge-fill" style={{ width: `${Math.min(100, ((revealed ? finalPt : shownPt) / EVO_NEED) * 100)}%` }} />
+        </span>
+      </div>
+      <p className="fusion-anim-text" ref={textRef}>
+        {evolved ? (
+          <>
+            <b>{MONS[record.targetId].name}</b>に しんか！
+            {record.evolutions > 1 && <span className="fusion-anim-tag">×{record.evolutions}</span>}
+            {record.targetWasNew && <span className="fusion-anim-tag fusion-anim-new">NEW!</span>}
+            <small>
+              <TypeBadge type={MONS[record.targetId].type} /> {MONS[record.baseId].name}も いっしょだよ
+            </small>
+          </>
+        ) : (
+          <>
+            ポイントが たまった！
+            <small>
+              あと {EVO_NEED - preview.total} pt で しんか
+            </small>
+          </>
+        )}
+      </p>
+      {done && (
+        <button className="btn btn-primary btn-big fusion-anim-ok" onClick={onClose}>
+          やったね！
+        </button>
+      )}
+    </div>
+  );
+}

@@ -6,7 +6,8 @@
  *   大きく出る こうげきの数字は いつも「答えの数」。出題・おぼえ度の判定には いっさい さわらない。
  * - ★が高いほど ロールが強い（★1: 1 / ★2: 2 / ★3: 3 ＋ もう1つ）。
  */
-import { BOSS_ID, rarityOf, rolesOf, roleValue, WILD_IDS, type Rarity, type Role, type RoleKind } from '../data/monsters';
+import { BOSS_ID, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
+import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
 
@@ -51,6 +52,10 @@ export interface TeamStats {
   defense: number;
   /** ひっさつわざの ヒット数 */
   specialHits: number;
+  /** 3すくみ用: あいぼうの ぞくせい（わたさない時は ふつう） */
+  partnerType?: MonType;
+  /** 3すくみ用: なかまの ぞくせい（スロット順） */
+  allyTypes?: MonType[];
 }
 
 /** なかまなし・しんか前。 */
@@ -67,16 +72,17 @@ export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf): 
   return Math.max(BASE_PURSUIT, roleOf(id, 'atk', roles));
 }
 
-/** パーティの つよさ。ロールは たし算。 */
-export function teamStats(party: readonly string[], evolved = false, roles: (id: string) => Role[] = rolesOf): TeamStats {
+/** パーティの つよさ。ロールは たし算。partnerType を わたすと 3すくみ（ぞくせい）も はたらく。 */
+export function teamStats(party: readonly string[], evolved = false, roles: (id: string) => Role[] = rolesOf, partnerType?: MonType): TeamStats {
   const members = party.slice(0, PARTY_SIZE);
   const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles), 0);
-  return {
+  const stats: TeamStats = {
     maxHp: (evolved ? EVOLVED_HP : BASE_HP) + sum('hp'),
     pursuits: members.map((id) => pursuitOf(id, roles)),
     defense: sum('def'),
     specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
+  return partnerType ? { ...stats, partnerType, allyTypes: members.map((id) => typeOf(id)) } : stats;
 }
 
 /** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5）。 */
@@ -172,27 +178,43 @@ export function leaveParty(party: readonly string[], id: string): Party {
   return party.filter((p) => p !== id);
 }
 
+/** おすすめ編成の ぞくせいの 見かた。 */
+export interface RecommendOptions {
+  /** あいぼうの ぞくせい。わたすと 3すくみ（ほのお・みず・くさ）が かぶらない子を えらびやすくなる */
+  partnerType?: MonType;
+  typeOf?: (id: string) => MonType;
+}
+
 /**
  * おすすめ編成: もっている子から つよい順（ロールの レベル合計）に2体。
- * 同じ つよさなら、1体目と ちがう ロールの子 → キズナが高い子 → ずかん順。
+ * 同じ つよさなら、まだ パーティに いない 3すくみの ぞくせいの子（ガードできる あいてが ふえる）
+ * → 1体目と ちがう ロールの子 → キズナが高い子 → ずかん順。
+ * ぞくせいは「同じ つよさの中」でだけ 見る（★が 高い子が いつも 先）。
  */
 export function recommendParty(
   collection: Collection,
   pool: readonly string[],
   power: (id: string) => number = rolePower,
   roles: (id: string) => Role[] = rolesOf,
+  opts: RecommendOptions = {},
 ): Party {
+  const types = opts.typeOf ?? typeOf;
   const mine = pool.filter((id) => owned(collection, id));
-  const rank = (id: string) => power(id) * 100 + (collection[id]?.kizuna ?? 0);
-  const sorted = mine.slice().sort((x, y) => rank(y) - rank(x) || pool.indexOf(x) - pool.indexOf(y));
-  const first = sorted[0];
+  // まだ いない 3すくみの ぞくせいを もつ子か
+  const covers = (id: string, have: readonly MonType[]) => (opts.partnerType !== undefined && TRIANGLE.includes(types(id)) && !have.includes(types(id)) ? 1 : 0);
+  const rankWith = (have: readonly MonType[]) => (id: string) => power(id) * 1000 + covers(id, have) * 100 + (collection[id]?.kizuna ?? 0);
+  const sortBy = (ids: readonly string[], rank: (id: string) => number) => ids.slice().sort((x, y) => rank(y) - rank(x) || pool.indexOf(x) - pool.indexOf(y));
+  const team: MonType[] = opts.partnerType !== undefined ? [opts.partnerType] : [];
+  const first = sortBy(mine, rankWith(team))[0];
   if (!first) return [];
   const mainKind = roles(first)[0]?.kind;
-  const rest = sorted.slice(1);
+  const rank2 = rankWith([...team, types(first)]);
+  const rest = sortBy(mine.filter((id) => id !== first), rank2);
   const top = rest[0];
   if (!top) return [first];
-  // 同じ つよさの中に ちがう ロールの子が いれば、そちらを えらぶ
-  const second = rest.find((id) => power(id) === power(top) && roles(id)[0]?.kind !== mainKind) ?? top;
+  // 同じ つよさ（と 同じ ぞくせいの 見かた）の中に ちがう ロールの子が いれば、そちらを えらぶ
+  const tier = (id: string) => Math.floor(rank2(id) / 100);
+  const second = rest.find((id) => tier(id) === tier(top) && roles(id)[0]?.kind !== mainKind) ?? top;
   return [first, second];
 }
 
@@ -201,7 +223,7 @@ export function recommendParty(
 /** てきの 出やすさ（★が高いほど めずらしい）。 */
 export const ENEMY_WEIGHT: Record<Rarity, number> = { 1: 6, 2: 3, 3: 1 };
 
-/** パーティにいる子は てきに ならない。 */
+/** party に わたした子を のぞく（いまは パーティの子も てきに 出るので、ふつうは 空を わたす）。 */
 export function enemyPool(pool: readonly string[], party: readonly string[]): string[] {
   return pool.filter((id) => !party.includes(id));
 }
@@ -250,6 +272,16 @@ export function pickLineup(
     out.push(...round);
   }
   return out.slice(0, count);
+}
+
+/**
+ * ぼうけん1回ぶんの てきの ならび。
+ * パーティにいる子も てきに 出る（モヤを はらして なかまに すれば、がったいの そざいに なる）。
+ * はじめての ぼうけんは ★1 の子だけ。
+ */
+export function adventureLineup(rng: Rng, pool: readonly string[], firstEver: boolean, count: number, rarity: (id: string) => Rarity = rarityOf): string[] {
+  const from = firstEver ? pool.filter((id) => rarity(id) === 1) : pool;
+  return pickLineup(rng, from, [], count, rarity);
 }
 
 export const CHEERS = ['だいじょうぶ！', 'いっしょに かぞえよ！', 'つぎは いけるよ！'] as const;

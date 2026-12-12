@@ -148,6 +148,18 @@ export function CrownIcon({ size = 28 }: { size?: number }) {
   );
 }
 
+/** バッグ（ぼうけんで なかまに なった子が 入る）。 */
+export function BagIcon({ size = 44 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 44 44" width={size} height={size} aria-hidden="true" className="bag-icon">
+      <path d="M15 12 C15 4 29 4 29 12" fill="none" stroke="#241445" strokeWidth={3.5} strokeLinecap="round" />
+      <path d="M8 15 H36 L39 35 C39 39 36 41 32 41 H12 C8 41 5 39 5 35 Z" fill="#ffb86b" stroke="#241445" strokeWidth={3.5} strokeLinejoin="round" />
+      <path d="M8 15 H36 L36.800 21 H7.200 Z" fill="#ff8f5a" stroke="#241445" strokeWidth={3} strokeLinejoin="round" />
+      <path d="M22 26 L23.800 29.800 L28 30.300 L24.900 33.100 L25.800 37.200 L22 35.100 L18.200 37.200 L19.100 33.100 L16 30.300 L20.200 29.800 Z" fill="#fff6c2" stroke="#241445" strokeWidth={1.6} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function RoleIcon({ kind, size = 28 }: { kind: RoleKind; size?: number }) {
   if (kind === 'atk') return <SwordIcon size={size} />;
   if (kind === 'hp') return <HeartIcon size={size} />;

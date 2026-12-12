@@ -364,3 +364,82 @@ describe('九九RPGの部品（げんきゲージ・モヤモヤだま・ひっ�
     expect(boss.choiceGrid).toBe(true);
   });
 });
+
+describe('バッグ（ぼうけんで なかまに なった子が とびこむ）は どれとも 重ならない', () => {
+  interface R {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }
+  const of = (r: { left: number; top: number; width: number; height: number }): R => ({ left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height });
+  const sq = (b: { left: number; top: number }, size: number): R => ({ left: b.left, top: b.top, right: b.left + size, bottom: b.top + size });
+  const overlaps = (a: R, b: R) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  /** かずの ふだ（右上に はみ出す）も ふくめた バッグ。 */
+  const withBadge = (r: R): R => ({ left: r.left, top: r.top - 8, right: r.right + 10, bottom: r.bottom });
+
+  it('iPad よこむき（1024×768）: HUD の中の あき（もんだいの まる と メダルの あいだ）に 入る', () => {
+    const L = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
+    const bag = withBadge(of(L.bag));
+    // HUD（高さ 68）の中: ひとやすみ 20〜72 / もんだいの まる 12こ 258〜686 / メダル 872〜1004（styles.css と同じ数字）
+    const pause: R = { left: 20, top: 8, right: 72, bottom: 60 };
+    const pips: R = { left: 258, top: 8, right: 686, bottom: 60 };
+    const medal: R = { left: 872, top: 8, right: 1004, bottom: 65 };
+    expect(bag.top).toBeGreaterThanOrEqual(0);
+    expect(bag.bottom).toBeLessThanOrEqual(68);
+    for (const other of [pause, pips, medal]) expect(overlaps(bag, other)).toBe(false);
+    // なまえ・ゲージ・かけモン・式とは 高さが ちがう
+    const below = [of(L.teamHp), of(L.enemyRow), sq(L.partnerBox, L.partnerSize), sq(L.enemyBox, L.enemySize), ...L.allyBoxes.map((b) => sq(b, L.allySize))];
+    for (const other of below) expect(overlaps(bag, other)).toBe(false);
+    expect(overlaps(bag, { left: 322, top: 76, right: 702, bottom: 193 })).toBe(false);
+    expect(overlaps(bag, { left: 720, top: 84, right: 988, bottom: 135 })).toBe(false);
+    // 子どもが 見て わかる 大きさ
+    expect(L.bag.width).toBeGreaterThanOrEqual(44);
+  });
+
+  it('スマホ たてむき（高さ 900〜1200）: げんきゲージと てきの ぎょうの あいだ。なまえ・コンボ・かけモン・式と 重ならない', () => {
+    const heights = [1169];
+    for (let h = PORTRAIT_MIN_H; h <= PORTRAIT_MAX_H; h += 5) heights.push(h);
+    for (const h of heights) {
+      const L = battleLayout({ w: PORTRAIT_W, h, portrait: true }, false, 3);
+      const p = L.portrait!;
+      const tag = `h=${h}`;
+      const bag = withBadge(of(L.bag));
+      const fixed: R[] = [
+        { left: 0, top: 0, right: PORTRAIT_W, bottom: 64 },
+        // なまえの ふだ（66〜104）: あいぼうは 5もじまで（〜216）。てきは 右よせ（276〜）
+        { left: 14, top: 66, right: 216, bottom: 104 },
+        { left: 276, top: 66, right: 526, bottom: 104 },
+        of(L.teamHp),
+        of(L.enemyRow),
+        { left: L.combo.left, top: L.combo.top, right: L.combo.left + 150, bottom: L.combo.top + PORTRAIT_COMBO_H },
+        sq(L.partnerBox, L.partnerSize),
+        sq(L.enemyBox, L.enemySize),
+        ...L.allyBoxes.map((b) => sq(b, L.allySize)),
+        { left: 40, top: p.questionTop, right: 500, bottom: p.questionTop + p.questionHeight + 9 },
+        of(L.special),
+        of(L.specialGauge),
+      ];
+      expect(bag.left, tag).toBeGreaterThanOrEqual(0);
+      expect(bag.right, tag).toBeLessThanOrEqual(PORTRAIT_W);
+      for (const other of fixed) expect(overlaps(bag, other), `${tag} x ${JSON.stringify(other)}`).toBe(false);
+      expect(L.bag.width).toBeGreaterThanOrEqual(40);
+      // げんきゲージ（右はし 214）と てきの ぎょう（左はし 276）の あいだ
+      expect(bag.left, tag).toBeGreaterThanOrEqual(L.teamHp.left + L.teamHp.width);
+      expect(bag.right, tag).toBeLessThanOrEqual(L.enemyRow.left);
+    }
+  });
+
+  it('バッグを 足しても これまでの配置（あいぼう・てき・なかま・ゲージ・ひっさつ）は 1px も 変わらない', () => {
+    const wild = battleLayout({ w: 1024, h: 768, portrait: false }, false, 3);
+    expect(wild.partnerBox).toEqual({ left: 80, top: 236 });
+    expect(wild.enemyBox).toEqual({ left: 714, top: 236 });
+    expect(wild.allyBoxes).toEqual([{ left: 83, top: 480 }, { left: 207, top: 480 }]);
+    expect(wild.teamHp).toEqual({ left: 36, top: 134, width: 250, height: 30 });
+    expect(wild.enemyRow).toEqual({ left: 720, top: 136, width: 268, height: 30 });
+    expect(wild.special).toEqual({ left: 838, top: 488, width: 96, height: 96 });
+    const tall = battleLayout({ w: PORTRAIT_W, h: 1169, portrait: true }, false, 3);
+    expect(tall.teamHp).toEqual({ left: 14, top: 106, width: 200, height: 24 });
+    expect(tall.enemyRow).toEqual({ left: 276, top: 106, width: 250, height: 24 });
+  });
+});

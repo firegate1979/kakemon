@@ -40,6 +40,8 @@ export interface BattleLayout {
   /** ひっさつボタン（まるい）と ★5つの ゲージ。式・ヒント・選択肢・かけモンの どれとも 重ならない あき領域 */
   special: Rect;
   specialGauge: Rect;
+  /** バッグ（ぼうけんで なかまに なった子が とびこむ）。HUD・なまえ・ゲージ・かけモンの どれとも 重ならない あき領域 */
+  bag: Rect;
   /** 正解のとき あいぼうが突進する きょり */
   rushX: number;
   rushY: number;
@@ -125,6 +127,8 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
       // てき（下はし 466 / ぬし 478）と 選択肢（上はし 596）の間、ヒント（右はし 607）より右
       special: { left: 838, top: 488, width: 96, height: 96 },
       specialGauge: { left: 684, top: 519, width: 146, height: 34 },
+      // HUD の もんだいの まる（右はし 〜686）と メダル（左はし 872〜）の あいだ
+      bag: { left: 752, top: 8, width: 52, height: 52 },
       rushX: isBoss ? 340 : 380,
       rushY: 0,
       missRushX: 300,
@@ -221,6 +225,8 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     combo,
     special,
     specialGauge,
+    // げんきゲージ（右はし 214）と てきの ぎょう（左はし 276）の あいだ。なまえ（〜104）の 下の ぎょう
+    bag: { left: 222, top: PORTRAIT_BAR_TOP - 6, width: 40, height: 36 },
     rushX,
     rushY,
     missRushX: Math.round(rushX * 0.75),
