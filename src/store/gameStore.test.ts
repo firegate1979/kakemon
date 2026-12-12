@@ -367,13 +367,13 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
   });
 
   it('がったい: ポイントが たまり、100pt で しんか。さいごの 1ぴきは へらない', () => {
-    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, tebukuron: 3 }) } });
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, tebukuron: 4 }) } });
     const a = useGame.getState().fuseMons('hitoden', ['tebukuron']);
-    expect(a).toMatchObject({ evolutions: 0, pointsAfter: 50 });
-    expect(save().evoPoints).toEqual({ hitoden: 50 });
+    expect(a).toMatchObject({ evolutions: 0, pointsAfter: 40 });
+    expect(save().evoPoints).toEqual({ hitoden: 40 });
     expect(save().lastFusion).toEqual(a);
-    const b = useGame.getState().fuseMons('hitoden', ['tebukuron']);
-    expect(b).toMatchObject({ evolutions: 1, targetId: 'koinobon', targetWasNew: true });
+    const b = useGame.getState().fuseMons('hitoden', ['tebukuron', 'tebukuron']);
+    expect(b).toMatchObject({ evolutions: 1, pointsAfter: 20, targetId: 'koinobon', targetWasNew: true });
     expect(save().collection).toMatchObject({ hitoden: { count: 1 }, tebukuron: { count: 1 }, koinobon: { count: 1, seen: true } });
     // あまりが ない子は そざいに できない（なにも かわらない）
     const before = save();

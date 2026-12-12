@@ -5,13 +5,14 @@
  *   - そざいに できるのは「あまり」（いま いる数 − 1）だけ。おきにいりも パーティの子も きえない・ずかんも うまったまま。
  *   - ベース（しんか させたい子）は へらない。しんか後の子が 1ぴき ふえる。
  *
- * ■ ポイント（100pt で しんか）
- *   ベース★1 → ★2:          そざい ★1 = 50pt / ★2 = 100pt / ★3 = 100pt
- *   ベース★2 → ★3:          そざい ★1 = 15pt / ★2 = 50pt  / ★3 = 100pt
- *   ベース★3 → ★4 でんせつ: そざい ★1 = 5pt  / ★2 = 20pt  / ★3 = 50pt
- *   ベースと おなじ ぞくせいの そざいは +10pt（ベース★3 の時は +5pt）。
- *   → ★1 だけを あつめても ★3 には なりにくい（★1 そざいで 7ひき・おなじ ぞくせいでも 4ひき）。
- *   → でんせつは ★1 だけだと 20ぴき（おなじ ぞくせいでも 10ぴき）。★3 なら 2ひき、★2 なら 5ひき（おなじ ぞくせいで 4ひき）。
+ * ■ ポイント（ベースの レア度で ひつような ポイントが かわる）
+ *   ベース★1 → ★2（100pt）:          そざい ★1 = 40pt / ★2 = 100pt / ★3 = 100pt
+ *   ベース★2 → ★3（150pt）:          そざい ★1 = 15pt / ★2 = 50pt  / ★3 = 100pt
+ *   ベース★3 → ★4 でんせつ（300pt）: そざい ★1 = 5pt  / ★2 = 20pt  / ★3 = 60pt
+ *   ベースと おなじ ぞくせいの そざいは +10pt。
+ *   → 星が あがるほど しんかが むずかしくなる。
+ *   → ★1 だけを あつめても ★3 には なりにくい（★1 そざいで 10ぴき・おなじ ぞくせいでも 6ぴき）。
+ *   → でんせつは ★3 なら 5ひき（おなじ ぞくせいで 5ひき・4ひきと280pt）、★2 なら 15ひき（おなじ ぞくせいで 10ぴき）。
  *
  * ■ いろちがい
  *   いろちがいを もっている子を ベースに して しんかすると、しんか後の子も いろちがいに なる。
@@ -23,28 +24,35 @@
 import { evolvesTo, MONS, rarityOf, typeOf, WILD_IDS, type WildRarity } from '../data/monsters';
 import type { Collection, CollectionEntry } from './gacha';
 
-/** しんかに ひつような ポイント。 */
-export const EVO_NEED = 100;
+/** ベースの レア度ごとに しんかに ひつような ポイント。 */
+export const EVO_COST: Record<WildRarity, number> = {
+  1: 100,
+  2: 150,
+  3: 300,
+};
+/** ベース（または レア度）の しんかに ひつような ポイント。 */
+export function evoCostOf(baseIdOrRarity: string | WildRarity): number {
+  const r = typeof baseIdOrRarity === 'number' ? baseIdOrRarity : rarityOf(baseIdOrRarity);
+  return EVO_COST[r as WildRarity] ?? 100;
+}
 /** 1かいの がったいで つかえる そざいの数。 */
 export const MAX_MATERIALS = 2;
 /** ベースと おなじ ぞくせいの そざいの ボーナス。 */
 export const SAME_TYPE_BONUS = 10;
-/** ベースが ★3（でんせつへの しんか）の時の おなじ ぞくせいボーナス。 */
-export const LEGEND_SAME_TYPE_BONUS = 5;
 
 /** [ベースの★][そざいの★] → ポイント。ベース★3 は ★4 でんせつへの しんか。 */
 export const MATERIAL_POINTS: Record<WildRarity, Record<WildRarity, number>> = {
-  1: { 1: 50, 2: 100, 3: 100 },
+  1: { 1: 40, 2: 100, 3: 100 },
   2: { 1: 15, 2: 50, 3: 100 },
-  3: { 1: 5, 2: 20, 3: 50 },
+  3: { 1: 5, 2: 20, 3: 60 },
 };
 
-/** その ベースに たいする おなじ ぞくせいボーナス（★1・★2 は +10 / ★3 は +5）。 */
-export function sameTypeBonus(baseId: string): number {
-  return rarityOf(baseId) >= 3 ? LEGEND_SAME_TYPE_BONUS : SAME_TYPE_BONUS;
+/** その ベースに たいする おなじ ぞくせいボーナス（+10pt）。 */
+export function sameTypeBonus(_baseId: string): number {
+  return SAME_TYPE_BONUS;
 }
 
-/** ベースごとに たまっている しんかポイント（0〜99）。 */
+/** ベースごとに たまっている しんかポイント（0〜必要ポイント-1）。 */
 export type EvoPoints = Record<string, number>;
 
 const EMPTY: CollectionEntry = { count: 0, kizuna: 0, shiny: false };
@@ -69,7 +77,7 @@ export function initialFusionBase(collection: Collection, requestedBase: string 
 /** いま たまっている ポイント。 */
 export function pointsOf(evoPoints: EvoPoints, id: string): number {
   const v = evoPoints[id];
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(EVO_NEED - 1, Math.floor(v)) : 0;
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(evoCostOf(id) - 1, Math.floor(v)) : 0;
 }
 
 /** そざいに できる「あまり」の数（さいごの 1ぴきは のこす）。 */
@@ -131,14 +139,15 @@ export function previewFusion(evoPoints: EvoPoints, baseId: string, materials: r
   const gains = materials.map((m) => materialPoints(baseId, m));
   const gain = gains.reduce((n, v) => n + v, 0);
   const total = before + gain;
+  const need = evoCostOf(baseId);
   return {
     targetId: evolvesTo(baseId) ?? baseId,
     before,
     gains,
     gain,
     total,
-    evolutions: Math.floor(total / EVO_NEED),
-    after: total % EVO_NEED,
+    evolutions: Math.floor(total / need),
+    after: total % need,
   };
 }
 
@@ -246,13 +255,14 @@ export function bestMaterials(collection: Collection, evoPoints: EvoPoints, base
   const combos: string[][] = units.map((u) => [u]);
   for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) combos.push([units[i], units[j]]);
   const before = pointsOf(evoPoints, baseId);
+  const need = evoCostOf(baseId);
   // ★が ひくい そざいから つかう（★3 を むだに しない）
   const cost = (c: readonly string[]) => c.reduce((n, id) => n + rarityOf(id) * rarityOf(id) * 10 + 1, 0);
   let best: string[] = [];
   let bestKey: [number, number, number] | null = null;
   for (const c of combos) {
     const total = before + c.reduce((n, id) => n + materialPoints(baseId, id), 0);
-    const reach = total >= EVO_NEED ? 1 : 0;
+    const reach = total >= need ? 1 : 0;
     // とどく: コストが 小さい → もちこしが 多い / とどかない: ポイントが 多い → コストが 小さい
     const key: [number, number, number] = reach ? [1, -cost(c), total] : [0, total, -cost(c)];
     if (!bestKey || key[0] > bestKey[0] || (key[0] === bestKey[0] && (key[1] > bestKey[1] || (key[1] === bestKey[1] && key[2] > bestKey[2])))) {

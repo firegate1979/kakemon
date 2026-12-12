@@ -9,7 +9,7 @@ import {
   bestMaterials,
   canBeBase,
   evolvableBases,
-  EVO_NEED,
+  evoCostOf,
   fusionError,
   initialFusionBase,
   isSameType,
@@ -206,7 +206,8 @@ export function FusionScreen() {
             : 'ながおしで ポイントを ためよう';
 
   const slotSize = portrait ? 60 : 78;
-  const pct = (v: number) => `${Math.min(100, (v / EVO_NEED) * 100)}%`;
+  const evoNeed = baseId ? evoCostOf(baseId) : 100;
+  const pct = (v: number) => `${Math.min(100, (v / evoNeed) * 100)}%`;
 
   return (
     <div className="screen fusion-screen">
@@ -299,10 +300,10 @@ export function FusionScreen() {
           </div>
         </section>
 
-        {/* ゲージ: いま ○○ / 100 pt */}
-        <div className={`fusion-gauge${willEvolve ? ' fusion-gauge-full' : ''}`} aria-label={`しんかポイント ${shownTotal} / ${EVO_NEED}`}>
+        {/* ゲージ: いま ○○ / {evoNeed} pt */}
+        <div className={`fusion-gauge${willEvolve ? ' fusion-gauge-full' : ''}`} aria-label={`しんかポイント ${shownTotal} / ${evoNeed}`}>
           <span className="fusion-gauge-text">
-            いま <b>{before}</b> / {EVO_NEED} pt
+            いま <b>{before}</b> / {evoNeed} pt
           </span>
           <span className="fusion-gauge-bar">
             <span className="fusion-gauge-gain" style={{ width: pct(shownTotal) }} />
@@ -310,7 +311,7 @@ export function FusionScreen() {
           </span>
           <span className="fusion-gauge-result">
             {!preview || preview.gain === 0 ? (
-              baseId ? `あと ${EVO_NEED - before} pt` : `${EVO_NEED}pt で しんか`
+              baseId ? `あと ${evoNeed - before} pt` : `${evoNeed}pt で しんか`
             ) : willEvolve ? (
               <b className="fusion-gauge-evolve">
                 +{preview.gain} しんか！
@@ -470,7 +471,8 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
     const Tx = textRef.current;
     const center = () => stagePoint(B, 0.5, 0.5) ?? [512, 330];
     const proxy = { v: preview.before };
-    const goal = evolved ? EVO_NEED : preview.total;
+    const evoNeed = evoCostOf(record.baseId);
+    const goal = evolved ? evoNeed : preview.total;
     const tl = gsap.timeline({ onComplete: () => setDone(true) });
     tl.set(T, { opacity: 0, scale: 0.4 }, 0).set(Tx, { opacity: 0, y: 14 }, 0).set(F, { opacity: 0 }, 0);
     // そざいが 1ぴきずつ すいこまれる
@@ -559,10 +561,10 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
       </div>
       <div className={`fusion-gauge fusion-anim-gauge${evolved && revealed ? ' fusion-gauge-full' : ''}`}>
         <span className="fusion-gauge-text">
-          <b>{revealed ? finalPt : shownPt}</b> / {EVO_NEED} pt
+          <b>{revealed ? finalPt : shownPt}</b> / {evoCostOf(record.baseId)} pt
         </span>
         <span className="fusion-gauge-bar">
-          <span className="fusion-gauge-fill" style={{ width: `${Math.min(100, ((revealed ? finalPt : shownPt) / EVO_NEED) * 100)}%` }} />
+          <span className="fusion-gauge-fill" style={{ width: `${Math.min(100, ((revealed ? finalPt : shownPt) / evoCostOf(record.baseId)) * 100)}%` }} />
         </span>
       </div>
       <p className="fusion-anim-text" ref={textRef}>
@@ -581,7 +583,7 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
           <>
             ポイントが たまった！
             <small>
-              あと {EVO_NEED - preview.total} pt で しんか
+              あと {evoCostOf(record.baseId) - preview.total} pt で しんか
             </small>
           </>
         )}

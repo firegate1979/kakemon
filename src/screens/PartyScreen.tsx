@@ -5,7 +5,7 @@ import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleLis
 import { evolvesTo, isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, stageOf } from '../data/stages';
 import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
-import { bestMaterials, canBeBase, EVO_NEED, evolvableBases, pointsOf } from '../engine/fusion';
+import { bestMaterials, canBeBase, evoCostOf, evolvableBases, pointsOf } from '../engine/fusion';
 import {
   filterAndSortMonsters,
   isFilterActive,
@@ -367,11 +367,11 @@ export function PartyScreen() {
               {selCanBase && selEvoTarget && (
                 <div className={`party-detail-evo${selCanEvo ? ' party-detail-evo-ready' : ''}`}>
                   <div className="party-detail-evo-head">
-                    <span>{selCanEvo ? `▲ しんか できる！ (${selEvoPt}pt)` : `しんか ${selEvoPt}/${EVO_NEED} pt`}</span>
+                    <span>{selCanEvo ? `▲ しんか できる！ (${selEvoPt}pt)` : `しんか ${selEvoPt}/${evoCostOf(selected)} pt`}</span>
                     <span>→ {selTargetSeen ? MONS[selEvoTarget].name : '？？？'}</span>
                   </div>
-                  <div className="party-detail-evo-bar" aria-label={`しんかポイント ${selEvoPt} / ${EVO_NEED}`}>
-                    <span className="party-detail-evo-fill" style={{ width: `${Math.min(100, (selEvoPt / EVO_NEED) * 100)}%` }} />
+                  <div className="party-detail-evo-bar" aria-label={`しんかポイント ${selEvoPt} / ${evoCostOf(selected)}`}>
+                    <span className="party-detail-evo-fill" style={{ width: `${Math.min(100, (selEvoPt / evoCostOf(selected)) * 100)}%` }} />
                   </div>
                 </div>
               )}

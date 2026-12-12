@@ -7,7 +7,7 @@ import { isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageO
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import { freshDungeon, type DungeonState } from '../engine/dungeon';
-import { canBeBase, EVO_NEED, type EvoPoints, type FusionRecord } from '../engine/fusion';
+import { canBeBase, evoCostOf, type EvoPoints, type FusionRecord } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
 import {
@@ -294,7 +294,7 @@ function cleanEvoPoints(v: unknown): EvoPoints {
   const out: EvoPoints = {};
   if (!isObject(v)) return out;
   for (const [id, raw] of Object.entries(v)) {
-    const n = Math.min(EVO_NEED - 1, count(raw));
+    const n = Math.min(evoCostOf(id) - 1, count(raw));
     if (n > 0 && canBeBase(id)) out[id] = n;
   }
   return out;
@@ -315,8 +315,8 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     baseId,
     targetId,
     materials: materials.slice(),
-    pointsBefore: Math.min(EVO_NEED - 1, count(v.pointsBefore)),
-    pointsAfter: Math.min(EVO_NEED - 1, count(v.pointsAfter)),
+    pointsBefore: Math.min(evoCostOf(baseId) - 1, count(v.pointsBefore)),
+    pointsAfter: Math.min(evoCostOf(baseId) - 1, count(v.pointsAfter)),
     evolutions: count(v.evolutions),
     targetWasNew: v.targetWasNew === true,
     ...(v.shinyGained === true ? { shinyGained: true } : {}),
