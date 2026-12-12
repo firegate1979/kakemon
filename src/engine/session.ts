@@ -33,6 +33,12 @@ export interface EnemyPlan {
   level?: number;
   /** おおモヤに つつまれている（ぼうけんマップの 3つめ・6つめの マス） */
   big?: boolean;
+  /** おとも（2体目以降の 敵）か */
+  minion?: boolean;
+  /** この敵 独自の 攻撃カウント（わたさない時は BattlePlan.attackEvery） */
+  attackEvery?: number;
+  /** このウェーブで 同時に出てくる おとも */
+  minions?: EnemyPlan[];
 }
 
 /**
@@ -248,6 +254,10 @@ export interface PlanOptions {
   gaugeGain?: number;
   /** ひっさつゲージ: はじめから たまっている ★の 数（ひっさつデーは まんたん）。わたさない時は 0 */
   gaugeStart?: number;
+  /** この かい（1はじまり）から 2〜3体 同時出現にする（きほんは なし＝いつも 1体） */
+  multiFloorFrom?: number;
+  /** おともに えらぶ モンスターの 候補（わたさない時は enemyInfo を つかう） */
+  minionPool?: readonly EnemyInfo[];
 }
 
 /** おさらいの もと（まえの しまの だんと、その おぼえ度）。 */
@@ -423,7 +433,37 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
   });
   // ドロップの 乱数は 出題の 乱数を ぜんぶ つかった あとに ふる（出題は てきの 正体に よらず 同じ）
   const named = opts.enemyInfo ? enemies.map((e, i) => withInfo(e, opts.enemyInfo?.[i], rng)) : enemies;
-  const plan: BattlePlan = { questions, enemies: named, attackEvery: ADVENTURE_ATTACK_EVERY };
+  const multiFrom = opts.multiFloorFrom;
+  const finalEnemies =
+    multiFrom !== undefined && multiFrom > 0
+      ? named.map((e, i) => {
+          const floor = i + 1;
+          if (floor < multiFrom) return e;
+          const waveSize = floor >= 7 ? 3 : 2;
+          const leaderHp = Math.max(1, Math.round(e.hp * (waveSize === 2 ? 0.72 : 0.65)));
+          const pool = opts.minionPool && opts.minionPool.length > 0 ? opts.minionPool : opts.enemyInfo ?? [];
+          const pickedIds: string[] = e.id ? [e.id] : [];
+          const minions: EnemyPlan[] = [];
+          for (let m = 0; m < waveSize - 1; m++) {
+            const hpRatio = waveSize === 2 ? 0.45 : m === 0 ? 0.35 : 0.3;
+            const atkRatio = waveSize === 2 ? 0.55 : m === 0 ? 0.5 : 0.45;
+            const candidates = pool.filter((c) => !pickedIds.includes(c.id));
+            const from = candidates.length > 0 ? candidates : pool;
+            const info = from.length > 0 ? from[Math.floor(rng() * from.length)] : undefined;
+            if (info) pickedIds.push(info.id);
+            const minion: EnemyPlan = {
+              hp: Math.max(1, Math.round(e.hp * hpRatio)),
+              attack: Math.max(1, Math.round(e.attack * atkRatio)),
+              minion: true,
+              attackEvery: m === 0 ? 2 : 3,
+              ...(info ? { id: info.id, type: info.type, rarity: wildRarity(info.rarity), dropRoll: rng() } : e.type ? { type: e.type } : {}),
+            };
+            minions.push(minion);
+          }
+          return { ...e, hp: leaderHp, minions };
+        })
+      : named;
+  const plan: BattlePlan = { questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY };
   if (opts.dropMul !== undefined && opts.dropMul !== 1) plan.dropMul = opts.dropMul;
   if (opts.gaugeGain !== undefined && opts.gaugeGain !== 1) plan.gaugeGain = opts.gaugeGain;
   if (opts.gaugeStart !== undefined && opts.gaugeStart > 0) plan.gaugeStart = opts.gaugeStart;

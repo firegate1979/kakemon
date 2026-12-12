@@ -1,0 +1,610 @@
+/* ───────── 複数敵ターゲット選択 ＆ アクティブスキル ───────── */
+
+.battle-enemy-group {
+  display: contents;
+}
+
+.battle-enemy-slot {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: filter 0.16s ease, opacity 0.24s ease;
+}
+
+.battle-enemy-slot:disabled {
+  cursor: default;
+}
+
+.battle-enemy-slot.is-targeted {
+  filter: drop-shadow(0 0 12px rgba(255, 224, 102, 0.9));
+}
+
+.battle-enemy-slot.is-defeated {
+  opacity: 0.24;
+  filter: grayscale(0.8);
+}
+
+.target-reticle {
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  transform: translateX(-50%);
+  z-index: 6;
+  font-size: 22px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(36, 20, 69, 0.55));
+  pointer-events: none;
+  animation: target-bob 0.85s ease-in-out infinite;
+}
+
+.is-portrait .target-reticle {
+  top: -14px;
+  font-size: 18px;
+}
+
+@keyframes target-bob {
+  0%,
+  100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-4px);
+  }
+}
+
+.mini-moya-row {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.28);
+  cursor: pointer;
+  font: inherit;
+}
+
+.mini-moya-row:disabled {
+  cursor: default;
+}
+
+.mini-moya-row.is-targeted {
+  border-color: #d97706;
+  background: #fffbeb;
+  box-shadow: 0 0 0 2px #fde047, 0 3px 0 rgba(36, 20, 69, 0.28);
+}
+
+.mini-moya-row.is-defeated {
+  opacity: 0.42;
+}
+
+.mini-moya-row.is-attacking {
+  transform: scale(1.06);
+  border-color: #ef4444;
+}
+
+.mini-orbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.mini-orb {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: #e9e4f5;
+}
+
+.mini-orb.is-on {
+  background: #a855f7;
+  box-shadow: 0 0 5px #c084fc;
+}
+
+.mini-hp-bar {
+  position: relative;
+  flex: 1;
+  min-width: 34px;
+  height: 15px;
+  border-radius: 999px;
+  background: #e5ddf4;
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-hp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #a855f7, #ec4899);
+  transition: width 0.22s ease;
+}
+
+.mini-hp-num {
+  position: relative;
+  z-index: 1;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow:
+    -1px -1px 0 var(--ink),
+    1px -1px 0 var(--ink),
+    -1px 1px 0 var(--ink),
+    1px 1px 0 var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.minion-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  margin-right: 4px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72em;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+/* ───────── 仲間アイコン：アクティブスキル ───────── */
+
+.battle-ally {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.battle-ally:disabled {
+  cursor: default;
+}
+
+.battle-ally.is-skill-ready::before,
+.battle-ally.is-skill-armed::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 4px solid #fde047;
+  background: radial-gradient(circle, rgba(255, 243, 176, 0.6) 0%, rgba(255, 224, 102, 0) 72%);
+  pointer-events: none;
+  animation: skill-ready-pulse 1s ease-in-out infinite;
+}
+
+.battle-ally.is-skill-armed::before {
+  border-color: #ff7a45;
+  background: radial-gradient(circle, rgba(255, 149, 89, 0.55) 0%, rgba(255, 149, 89, 0) 72%);
+}
+
+@keyframes skill-ready-pulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+.ally-skill-badge {
+  position: absolute;
+  left: 50%;
+  top: -15px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #fff59d, #ffd23f);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--ink);
+  pointer-events: none;
+  animation: skill-badge-hop 0.9s ease-in-out infinite;
+}
+
+.ally-skill-badge.is-armed {
+  background: linear-gradient(180deg, #ffcf8b, #ff7e47);
+  color: #fff;
+  text-shadow: 0 1px 0 var(--ink);
+}
+
+.is-portrait .ally-skill-badge {
+  top: -12px;
+  padding: 1px 5px;
+  font-size: 10px;
+  border-width: 2px;
+}
+
+@keyframes skill-badge-hop {
+  0%,
+  100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-3px);
+  }
+}
+
+.ally-skill-gauge {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  gap: 2.5px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  pointer-events: none;
+}
+
+.is-portrait .ally-skill-gauge {
+  bottom: -7px;
+  gap: 2px;
+  padding: 1.5px 4px;
+}
+
+.ally-skill-pip {
+  width: 9px;
+  height: 5px;
+  border-radius: 999px;
+  background: #ded6ef;
+}
+
+.is-portrait .ally-skill-pip {
+  width: 6px;
+  height: 4px;
+}
+
+.skill-role-atk .ally-skill-pip.is-on {
+  background: #ff6b4a;
+}
+.skill-role-hp .ally-skill-pip.is-on {
+  background: #3bc971;
+}
+.skill-role-def .ally-skill-pip.is-on {
+  background: #3fb2ff;
+}
+.skill-role-sp .ally-skill-pip.is-on {
+  background: #a855f7;
+}
+
+/* ───────── バリア・かいふく・ぜんたいダメージ演出 ───────── */
+
+.barrier-pill {
+  position: absolute;
+  right: 0;
+  top: -25px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #d8f5ff, #7dd3fc);
+  color: #0c4a6e;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.is-portrait .barrier-pill {
+  top: -22px;
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+.battle-partner.has-barrier::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 4px solid rgba(99, 199, 255, 0.85);
+  box-shadow: 0 0 18px rgba(99, 199, 255, 0.65), inset 0 0 14px rgba(186, 230, 253, 0.55);
+  pointer-events: none;
+}
+
+.pop-heal,
+.pop-barrier,
+.pop-aoe-dmg {
+  position: absolute;
+  z-index: 9;
+  text-align: center;
+  font-weight: 900;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pop-heal {
+  width: 160px;
+  font-size: 46px;
+  color: #4ade80;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    0 5px 0 #14532d;
+  animation: skill-pop-rise 0.95s ease-out forwards;
+}
+
+.pop-barrier {
+  width: 180px;
+  font-size: 32px;
+  color: #7dd3fc;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    0 5px 0 #0c4a6e;
+  animation: skill-pop-rise 0.95s ease-out forwards;
+}
+
+.pop-aoe-dmg {
+  font-size: 56px;
+  line-height: 1;
+  color: #fff;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    0 6px 0 #ea580c;
+  opacity: 0;
+  animation: aoe-pop-rise 0.85s ease-out 0.22s forwards;
+}
+
+.pop-aoe-dmg small {
+  font-size: 28px;
+  color: #fde047;
+}
+
+@keyframes skill-pop-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.15);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.95);
+  }
+}
+
+@keyframes aoe-pop-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.45);
+  }
+  22% {
+    opacity: 1;
+    transform: translateY(-12px) scale(1.2);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-42px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-58px) scale(0.95);
+  }
+}
+
+.special-cutin-skill {
+  background: repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.28) 0 14px, rgba(255, 255, 255, 0) 14px 46px),
+    linear-gradient(90deg, #9333ea, #ec4899 50%, #9333ea);
+}
+
+/* ───────── パーティ・ずかん：アクティブスキル説明ボックス ───────── */
+
+.active-skill-box {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 14px;
+  border: 2.5px solid var(--ink);
+  background: #f8f5ff;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.active-skill-box.skill-kind-atk {
+  background: #fff5f2;
+}
+.active-skill-box.skill-kind-hp {
+  background: #f0fdf4;
+}
+.active-skill-box.skill-kind-def {
+  background: #f0f9ff;
+}
+.active-skill-box.skill-kind-sp {
+  background: #faf5ff;
+}
+
+.active-skill-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.active-skill-badge {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.active-skill-name {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.active-skill-charge {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(36, 20, 69, 0.25);
+  font-size: 11px;
+  font-weight: 800;
+  color: #4c3b73;
+  white-space: nowrap;
+}
+
+.active-skill-desc {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.active-skill-box.is-compact {
+  padding: 4px 7px;
+  border-width: 2px;
+  border-radius: 11px;
+}
+
+.active-skill-box.is-compact .active-skill-name {
+  font-size: 13px;
+}
+
+.active-skill-box.is-compact .active-skill-charge {
+  font-size: 10px;
+  padding: 0 5px;
+}
+
+.active-skill-box.is-compact .active-skill-desc {
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+/* なかま・ずかん詳細ペインにスキル欄がきれいに収まる調整 */
+.party-detail-art {
+  height: 122px;
+}
+
+.party-detail-has-evo .party-detail-art {
+  height: 98px;
+}
+
+.is-portrait .party-detail {
+  height: auto;
+  min-height: 188px;
+}
+
+.is-portrait .party-detail-art,
+.is-portrait .party-detail-has-evo .party-detail-art {
+  width: 82px;
+  height: 82px;
+}
+
+.is-portrait .zukan-detail {
+  grid-template-rows: auto auto auto auto auto auto;
+  row-gap: 4px;
+}
+
+.is-portrait .zukan-art {
+  grid-row: 1 / 5;
+  align-self: center;
+}
+
+.is-portrait .zukan-skill {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+  width: 100%;
+}
+
+/* ───────── かべダイアログのおとも表示 ───────── */
+
+.wall-minions-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 2.5px solid var(--ink);
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.wall-dialog-minions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.is-portrait .wall-dialog-minions {
+  justify-content: center;
+}
+
+.wall-minion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 5px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: #fffbeb;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.wall-minion-hp {
+  font-size: 12px;
+  color: #92400e;
+}
+
+/* ───────── 演出ひかえめ設定 ───────── */
+
+.reduced-fx .target-reticle,
+.reduced-fx .battle-ally.is-skill-ready::before,
+.reduced-fx .battle-ally.is-skill-armed::before,
+.reduced-fx .ally-skill-badge {
+  animation: none;
+}

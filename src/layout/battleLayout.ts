@@ -15,11 +15,21 @@ export interface Rect extends Box {
   height: number;
 }
 
+export interface EnemySlotLayout {
+  box: Box;
+  size: number;
+  bar: Rect;
+  target: Box;
+  bounds: Rect;
+}
+
 export interface BattleLayout {
   partnerSize: number;
   partnerBox: Box;
   enemySize: number;
   enemyBox: Box;
+  /** 敵 1〜3体の 配置（単体時は [leader]、複数時は [leader, minion1, minion2]）。 */
+  enemySlots: EnemySlotLayout[];
   /**
    * なかま2体の場所（あいぼうの足もとの あき領域）。
    * あいぼう・てき・式・ヒント・選択肢の 位置と大きさは 変えずに、あいている所へ置く。
@@ -102,14 +112,53 @@ export function fitHintBlock(zone: number, min = 10, max = 30): number {
   return min;
 }
 
-export function battleLayout(stage: { w: number; h: number; portrait: boolean }, isBoss: boolean, choiceCount: number): BattleLayout {
+function makeSlot(box: Box, size: number, bar: Rect): EnemySlotLayout {
+  const left = Math.min(box.left, bar.left);
+  const top = box.top;
+  const right = Math.max(box.left + size, bar.left + bar.width);
+  const bottom = Math.max(box.top + size, bar.top + bar.height);
+  return {
+    box,
+    size,
+    bar,
+    target: { left: Math.round(box.left + size / 2), top: box.top + 2 },
+    bounds: { left, top, width: right - left, height: bottom - top },
+  };
+}
+
+export function battleLayout(stage: { w: number; h: number; portrait: boolean }, isBoss: boolean, choiceCount: number, enemyCount = 1): BattleLayout {
+  const count = Math.max(1, Math.min(3, Math.floor(enemyCount)));
   if (!stage.portrait) {
     const enemySize = isBoss ? 310 : 230;
+    const enemyBox = isBoss ? { left: 676, top: 168 } : { left: 714, top: 236 };
+    const enemyRow: Rect = { left: 720, top: 136, width: 268, height: 30 };
+    const enemySlots: EnemySlotLayout[] =
+      count === 1
+        ? [
+            {
+              box: enemyBox,
+              size: enemySize,
+              bar: enemyRow,
+              target: { left: enemyBox.left + enemySize / 2, top: enemyBox.top + 2 },
+              bounds: { left: enemyBox.left, top: enemyBox.top, width: enemySize, height: enemySize },
+            },
+          ]
+        : count === 2
+          ? [
+              makeSlot({ left: 816, top: 196 }, 184, { left: 816, top: 382, width: 184, height: 30 }),
+              makeSlot({ left: 668, top: 300 }, 136, { left: 668, top: 438, width: 136, height: 28 }),
+            ]
+          : [
+              makeSlot({ left: 826, top: 224 }, 176, { left: 826, top: 402, width: 176, height: 30 }),
+              makeSlot({ left: 681, top: 196 }, 102, { left: 668, top: 300, width: 128, height: 26 }),
+              makeSlot({ left: 681, top: 344 }, 102, { left: 668, top: 448, width: 128, height: 26 }),
+            ];
     return {
       partnerSize: 230,
       partnerBox: { left: 80, top: 236 },
-      enemySize,
-      enemyBox: isBoss ? { left: 676, top: 168 } : { left: 714, top: 236 },
+      enemySize: count === 1 ? enemySize : enemySlots[0].size,
+      enemyBox: count === 1 ? enemyBox : enemySlots[0].box,
+      enemySlots,
       // あいぼう（下はし 466）と 選択肢（上はし 596）の間、ヒントボタン（左はし 417）より左
       allySize: 100,
       allyBoxes: [
@@ -120,7 +169,7 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
       // なまえ（〜128）の下。式（左はし 322）より左、あいぼう（上はし 236）より上
       teamHp: { left: 36, top: 134, width: 250, height: 30 },
       // てきの なまえ（〜135）の下。ぬし（上はし 168）より上
-      enemyRow: { left: 720, top: 136, width: 268, height: 30 },
+      enemyRow,
       orbSize: 28,
       orbGap: 4,
       combo: { left: 36, top: 178 },
@@ -148,39 +197,117 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
 
   const H = stage.h;
   const k = tallness(H);
-  const partnerSize = Math.round(130 + 40 * k);
-  const enemySize = Math.round((isBoss ? 190 : 150) + 50 * k);
-  const partnerLeft = 18;
-  const enemyBox: Box = { left: PORTRAIT_W - (isBoss ? 10 : 18) - enemySize, top: isBoss ? 132 : 150 };
-  // のっぽな画面では、てきを右上・あいぼうを左下に ずらして ななめに向かい合わせる
+  const baseEnemySize = Math.round((isBoss ? 190 : 150) + 50 * k);
+  const baseEnemyTop = isBoss ? 132 : 150;
   const drop = Math.round((isBoss ? 40 : 120) * k);
-  const partnerBox: Box = { left: partnerLeft, top: enemyBox.top + enemySize - partnerSize + drop };
-  const fightersBottom = partnerBox.top + partnerSize;
+  const basePartnerSize = Math.round(130 + 40 * k);
+  const partnerLeft = count === 1 ? 18 : 14;
+  const baseEnemyBox: Box = { left: PORTRAIT_W - (isBoss ? 10 : 18) - baseEnemySize, top: baseEnemyTop };
+  const basePartnerBox: Box = { left: partnerLeft, top: baseEnemyBox.top + baseEnemySize - basePartnerSize + drop };
+  const fightersBottom = basePartnerBox.top + basePartnerSize;
 
-  // なかま: あいぼうの すぐ右の足もと（あいぼうと てきの間の あき）。式より上。
-  // てきと高さが重なる時は、すきまに2体入る大きさまで小さくする。
-  const gapLeft = partnerLeft + partnerSize;
-  const gapWidth = enemyBox.left - gapLeft;
-  const wantAlly = Math.round(62 + 14 * k);
-  const overlapsEnemyRow = fightersBottom - wantAlly < enemyBox.top + enemySize + 4;
-  const allySize = overlapsEnemyRow ? clamp(Math.floor((gapWidth - 12) / 2), 40, wantAlly) : wantAlly;
-  const allyTop = fightersBottom - allySize;
-  const allyBoxes: [Box, Box] = [
-    { left: gapLeft + 4, top: allyTop },
-    { left: gapLeft + 4 + allySize + 4, top: allyTop },
-  ];
-  // ふきだしは なかまの上。てきの下はしより上に出る時は、てきに かからない幅にする
-  const cheerBottom = allyTop - 4;
-  const cheerUnderEnemy = cheerBottom - 60 >= enemyBox.top + enemySize;
-  const cheer = {
-    left: gapLeft - 20,
-    bottom: cheerBottom,
-    maxWidth: cheerUnderEnemy ? 220 : Math.max(120, enemyBox.left - 6 - (gapLeft - 20)),
-    maxHeight: 60,
-  };
+  const teamHp: Rect = { left: 14, top: PORTRAIT_BAR_TOP, width: 200, height: PORTRAIT_BAR_H };
+  const enemyRow: Rect = { left: 276, top: PORTRAIT_BAR_TOP, width: 250, height: PORTRAIT_BAR_H };
 
-  const rushX = Math.max(40, enemyBox.left - 14 - (partnerLeft + partnerSize));
-  const rushY = -Math.round(drop * 0.8);
+  let partnerSize = basePartnerSize;
+  let partnerBox = basePartnerBox;
+  let enemySize = baseEnemySize;
+  let enemyBox = baseEnemyBox;
+  let allySize: number;
+  let allyBoxes: [Box, Box];
+  let cheer: { left: number; bottom: number; maxWidth: number; maxHeight: number };
+  let combo: Box;
+  let enemySlots: EnemySlotLayout[];
+
+  if (count === 1) {
+    const gapLeft = partnerLeft + partnerSize;
+    const gapWidth = enemyBox.left - gapLeft;
+    const wantAlly = Math.round(62 + 14 * k);
+    const overlapsEnemyRow = fightersBottom - wantAlly < enemyBox.top + enemySize + 4;
+    allySize = overlapsEnemyRow ? clamp(Math.floor((gapWidth - 12) / 2), 40, wantAlly) : wantAlly;
+    const allyTop = fightersBottom - allySize;
+    allyBoxes = [
+      { left: gapLeft + 4, top: allyTop },
+      { left: gapLeft + 4 + allySize + 4, top: allyTop },
+    ];
+    const cheerBottom = allyTop - 4;
+    const cheerUnderEnemy = cheerBottom - 60 >= enemyBox.top + enemySize;
+    cheer = {
+      left: gapLeft - 20,
+      bottom: cheerBottom,
+      maxWidth: cheerUnderEnemy ? 220 : Math.max(120, enemyBox.left - 6 - (gapLeft - 20)),
+      maxHeight: 60,
+    };
+    const comboTop = PORTRAIT_BAR_TOP + PORTRAIT_BAR_H + 14;
+    combo = partnerBox.top >= comboTop + PORTRAIT_COMBO_H ? { left: 14, top: comboTop } : { left: gapLeft + 6, top: comboTop };
+    enemySlots = [
+      {
+        box: enemyBox,
+        size: enemySize,
+        bar: enemyRow,
+        target: { left: Math.round(enemyBox.left + enemySize / 2), top: enemyBox.top + 2 },
+        bounds: { left: enemyBox.left, top: enemyBox.top, width: enemySize, height: enemySize },
+      },
+    ];
+  } else {
+    partnerSize = Math.round(108 + 18 * k);
+    partnerBox = { left: partnerLeft, top: fightersBottom - partnerSize };
+    const gapLeft = partnerLeft + partnerSize;
+    const enemyZoneLeft = 258;
+    const enemyZoneTop = 138;
+    const zoneH = fightersBottom - enemyZoneTop;
+    const barH = 22;
+
+    allySize = clamp(Math.floor((enemyZoneLeft - 6 - (gapLeft + 4) - 4) / 2), 44, 58);
+    const allyTop = fightersBottom - allySize;
+    allyBoxes = [
+      { left: gapLeft + 4, top: allyTop },
+      { left: gapLeft + 4 + allySize + 4, top: allyTop },
+    ];
+    const comboTop = PORTRAIT_BAR_TOP + PORTRAIT_BAR_H + 14;
+    combo = { left: 14, top: comboTop };
+    const cheerBottom = allyTop - 4;
+    const cheerLeft = Math.max(14, gapLeft - 14);
+    cheer = {
+      left: cheerLeft,
+      bottom: cheerBottom,
+      maxWidth: Math.max(110, enemyZoneLeft - 6 - cheerLeft),
+      maxHeight: Math.min(60, Math.max(40, cheerBottom - (comboTop + PORTRAIT_COMBO_H))),
+    };
+
+    if (count === 2) {
+      const size0 = clamp(Math.round(108 + 28 * k), 108, Math.min(136, zoneH - barH - 4));
+      const top0 = fightersBottom - barH - 4 - size0;
+      const bar0: Rect = { left: 394, top: top0 + size0 + 4, width: 138, height: barH };
+      const size1 = clamp(Math.round(84 + 22 * k), 84, Math.min(108, zoneH - barH - 4));
+      const top1 = fightersBottom - barH - 4 - size1;
+      const bar1: Rect = { left: enemyZoneLeft, top: top1 + size1 + 4, width: 126, height: barH };
+      enemySlots = [
+        makeSlot({ left: 532 - size0, top: top0 }, size0, bar0),
+        makeSlot({ left: enemyZoneLeft + Math.round((126 - size1) / 2), top: top1 }, size1, bar1),
+      ];
+    } else {
+      const slotGap = 4;
+      const barGap = 2;
+      const slotH = Math.floor((zoneH - slotGap) / 2);
+      const mSize = clamp(slotH - barH - barGap, 54, 100);
+      const mLeft = enemyZoneLeft + Math.round((126 - mSize) / 2);
+      const mTop2 = fightersBottom - barH - barGap - mSize;
+      const mTop1 = mTop2 - slotGap - barH - barGap - mSize;
+      const size0 = clamp(Math.round(104 + 28 * k), 104, Math.min(134, zoneH - barH - 4));
+      const top0 = enemyZoneTop + Math.round((zoneH - (size0 + barH + 4)) / 2);
+      enemySlots = [
+        makeSlot({ left: 532 - size0, top: top0 }, size0, { left: 394, top: top0 + size0 + 4, width: 138, height: barH }),
+        makeSlot({ left: mLeft, top: mTop1 }, mSize, { left: enemyZoneLeft, top: mTop1 + mSize + barGap, width: 126, height: barH }),
+        makeSlot({ left: mLeft, top: mTop2 }, mSize, { left: enemyZoneLeft, top: mTop2 + mSize + barGap, width: 126, height: barH }),
+      ];
+    }
+    enemySize = enemySlots[0].size;
+    enemyBox = enemySlots[0].box;
+  }
+
+  const rushX = Math.max(40, enemyBox.left - 14 - (partnerBox.left + partnerSize));
+  const rushY = count === 1 ? -Math.round(drop * 0.8) : Math.round(enemyBox.top + enemySize / 2 - (partnerBox.top + partnerSize / 2));
 
   const questionTop = fightersBottom + 18;
   const questionHeight = Math.round(104 + 22 * k);
@@ -198,12 +325,6 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
   const choiceGrid = gridPlan !== null && gridPlan.block >= GRID_MIN_BLOCK;
   const { choiceHeight, answerHeight, block } = choiceGrid ? gridPlan : plan(false);
 
-  // げんきゲージと てきの ぎょうは、なまえ（66〜104）の下・かけモン（ぬしの 上はし 132）より 上
-  const teamHp: Rect = { left: 14, top: PORTRAIT_BAR_TOP, width: 200, height: PORTRAIT_BAR_H };
-  const enemyRow: Rect = { left: 276, top: PORTRAIT_BAR_TOP, width: 250, height: PORTRAIT_BAR_H };
-  // コンボ: あいぼうの 上が あいていれば ゲージの下。せまい時（ひくい画面）は あいぼうの 右上の あき
-  const comboTop = PORTRAIT_BAR_TOP + PORTRAIT_BAR_H + 14;
-  const combo: Box = partnerBox.top >= comboTop + PORTRAIT_COMBO_H ? { left: 14, top: comboTop } : { left: gapLeft + 6, top: comboTop };
   // ひっさつ: ブロック図（まん中）の 右の あき。選択肢の すぐ上に ボタン、その上に ★ゲージ
   const answerTop = H - 26 - answerHeight;
   const specialSize = 92;
@@ -215,6 +336,7 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     partnerBox,
     enemySize,
     enemyBox,
+    enemySlots,
     allySize,
     allyBoxes,
     cheer,

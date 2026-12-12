@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { PartyFusionTabs } from '../components/PartyFusionTabs';
-import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge, TypeDot } from '../components/ui';
+import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, SkillBox, TypeBadge, TypeDot } from '../components/ui';
 import { evolvesTo, isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, stageOf } from '../data/stages';
 import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
@@ -342,6 +342,7 @@ export function PartyScreen() {
                   ) : (
                     <RoleList roles={rolesOf(selected)} size={22} />
                   )}
+                  <SkillBox monId={selected} compact={portrait} />
                   <p className="party-detail-kizuna">
                     キズナ <Hearts count={save.collection[selected]?.kizuna ?? 0} size={portrait ? 14 : 19} />
                   </p>

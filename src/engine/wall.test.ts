@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { PARTNERS, typeOf, type PartnerKey } from '../data/monsters';
-import { answer, armSpecial, canArm, canCharge, CHARGE_MAX, chargeUp, createBattle, currentQuestion, isLastQuestion, orbsLit, rageLevel, type BattleState, type HitEvent, type MissEvent } from './battle';
+import {
+  activeField,
+  answer,
+  armSpecial,
+  canArm,
+  canCharge,
+  canUseAllySkill,
+  CHARGE_MAX,
+  chargeUp,
+  createBattle,
+  currentQuestion,
+  isLastQuestion,
+  orbsLit,
+  rageLevel,
+  selectTarget,
+  useAllySkill,
+  type BattleState,
+  type HitEvent,
+  type MissEvent,
+} from './battle';
 import { PARTY_POOL, SOLO_TEAM, teamStats, type TeamStats } from './party';
 import { seededRng } from './rng';
 import { unitOf } from './scale';
@@ -53,8 +72,28 @@ const playOut = (s0: BattleState, limit = 400) => {
   }
   return s;
 };
-/** かべの てきの 数字だけ さしかえた よてい。 */
-const planWith = (plan: BattlePlan, enemy: { hp?: number; attack?: number }): BattlePlan => ({ ...plan, enemies: [{ ...plan.enemies[0], ...enemy }] });
+/** かべの てきの 数字だけ さしかえた 単体の よてい。 */
+const planWith = (plan: BattlePlan, enemy: { hp?: number; attack?: number }): BattlePlan => ({
+  ...plan,
+  enemies: [{ ...plan.enemies[0], minions: undefined, ...enemy }],
+});
+const aidBattle = (s0: BattleState): BattleState => {
+  let s = s0;
+  const field = activeField(s);
+  const skills = s.allySkills ?? [];
+  const hasAoe = skills.some((sk) => sk.kind === 'atk');
+  const minionIdx = field.findIndex((e, i) => i > 0 && e.hp > 0);
+  if (!hasAoe && minionIdx > 0 && !canArm(s) && !s.armed) s = selectTarget(s, minionIdx);
+  else if (field[0]?.hp > 0) s = selectTarget(s, 0);
+  for (let i = 0; i < skills.length; i++) {
+    if (!canUseAllySkill(s, i) || skills[i].armed) continue;
+    if (skills[i].kind === 'hp' && s.partyHp > s.team.maxHp * 0.72) continue;
+    const res = useAllySkill(s, i);
+    if (res && res.event.action !== 'noop') s = res.state;
+  }
+  if (canArm(s)) s = armSpecial(s);
+  return s;
+};
 const wallPlan = (tile: WallTile, opts: { dan?: number; thrill?: boolean; seed?: number } = {}) => buildWall(seededRng(opts.seed ?? 7), { dan: opts.dan ?? 5, tile, thrill: opts.thrill });
 
 describe('かべの 数字（しま・つよさ・リベンジ）', () => {
@@ -361,7 +400,7 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
       let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS[partner].type, unitOf(5)));
       let guard = 0;
       while (!s.finished && guard++ < 500) {
-        if (canArm(s)) s = armSpecial(s);
+        s = aidBattle(s);
         // 85% いっぱつ せいかい（まちがえたら 1回 やりなおす）
         if (s.misses === 0 && rng() > 0.85) s = miss(s).state;
         else s = hit(s).state;
@@ -392,7 +431,7 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
       let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS[partner].type, unitOf(9)));
       let guard = 0;
       while (!s.finished && guard++ < 500) {
-        if (canArm(s)) s = armSpecial(s);
+        s = aidBattle(s);
         if (s.misses === 0 && rng() > 0.85) s = miss(s).state;
         else s = hit(s).state;
       }
@@ -507,7 +546,7 @@ describe('かべの スリル（じかん＆まちがい）', () => {
       let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS.fire.type, unitOf(5)));
       let guard = 0;
       while (!s.finished && guard++ < 500) {
-        if (canArm(s)) s = armSpecial(s);
+        s = aidBattle(s);
         if (s.misses === 0 && rng() > 0.85) s = miss(s).state;
         else s = hit(s).state;
       }

@@ -1,6 +1,7 @@
 import { GEM_COLORS, RARITY_LABEL, ROLE_NAME, roleShort, roleText, TYPE_COLOR, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
 import type { IslandTheme } from '../data/stages';
 import { unitOf } from '../engine/scale';
+import { skillChargeText, skillOf, skillShortDesc } from '../engine/skills';
 import type { Mastery } from '../engine/types';
 import { useStage } from '../layout/StageContext';
 import { useGame } from '../store/gameStore';
@@ -260,6 +261,24 @@ export function RoleList({ roles, size = 26 }: { roles: Role[]; size?: number })
         </li>
       ))}
     </ul>
+  );
+}
+
+/** なかまが もつ アクティブスキルの しょうかいボックス（パーティ・ずかん用）。 */
+export function SkillBox({ monId, compact = false }: { monId: string; compact?: boolean }) {
+  const unit = useGame((s) => unitOf(s.save.currentDan));
+  const skill = skillOf(monId);
+  if (!skill) return null;
+  return (
+    <div className={`active-skill-box skill-kind-${skill.kind}${compact ? ' is-compact' : ''}`}>
+      <div className="active-skill-head">
+        <RoleIcon kind={skill.kind} size={compact ? 18 : 22} />
+        <span className="active-skill-badge">とくぎ</span>
+        <strong className="active-skill-name">{skill.name}</strong>
+        <span className="active-skill-charge">{skillChargeText(skill)}</span>
+      </div>
+      <p className="active-skill-desc">{skillShortDesc(skill, unit)}</p>
+    </div>
   );
 }
 

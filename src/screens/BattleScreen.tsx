@@ -1,11 +1,12 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BlockDiagram } from '../components/BlockDiagram';
-import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
+import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge, TypeDot } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
 import { prevDan, stageOf } from '../data/stages';
 import { MATCHUP_MARK, teamMatchup, type Matchup } from '../engine/affinity';
 import {
+  activeField,
   answer,
   armSpecial,
   canArm,
@@ -15,17 +16,25 @@ import {
   chargeUp,
   createBattle,
   currentQuestion,
+  enemyOrbsLit,
   FIRST_LAP,
   markHint,
   rageLevel,
+  selectTarget,
   SPECIAL_GAUGE_MAX,
+  targetEnemyIndex,
   totalQuestions,
+  useAllySkill,
+  waveRemainingHp,
+  type AllySkillState,
   type AttackEvent,
   type BattleState,
+  type EnemyState,
   type HitEvent,
   type MissEvent,
 } from '../engine/battle';
-import { DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
+import { DUNGEON_MULTI_FLOOR, DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
+import { skillOf } from '../engine/skills';
 import { needsAutoHint } from '../engine/mastery';
 import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
 import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../engine/wall';
@@ -151,6 +160,7 @@ export function BattleScreen() {
       tier: dungeon ? DUNGEON_TIERS : tier,
       ...(mixed ? { mix: mixSources } : {}),
       ...(dungeonDef ? { dropMul: themeBonus ? dungeonDef.dropMul : 1, gaugeGain: dungeonDef.gaugeGain, gaugeStart: dungeonDef.gaugeStart } : {}),
+      ...(dungeon ? { multiFloorFrom: DUNGEON_MULTI_FLOOR, minionPool: pool.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })) } : {}),
       ...(powerUp ? { gaugeStart: SPECIAL_GAUGE_MAX } : {}),
     };
     // かべは リベンジ（負けた 回数ぶん モヤが うすい）と「かべの スリル」を のせる。出題は かわらない
@@ -182,18 +192,18 @@ export function BattleScreen() {
   const finishedRef = useRef(false);
   const rageRef = useRef(0);
   const timers = useRef<number[]>([]);
-  const hpProxy = useRef({ v: initial.enemies[0].hp });
+  const hpProxies = useRef<{ v: number }[]>(activeField(initial).map((e) => ({ v: e.hp })));
   const teamProxy = useRef({ v: initial.partyHp });
 
   const shakeRef = useRef<HTMLDivElement>(null);
   const partnerRef = useRef<HTMLDivElement>(null);
-  const enemyRef = useRef<HTMLDivElement>(null);
+  const enemyRefs = useRef<(HTMLDivElement | null)[]>([]);
   const wordRef = useRef<HTMLDivElement>(null);
   const dmgRef = useRef<HTMLDivElement>(null);
   const dodgeRef = useRef<HTMLDivElement>(null);
   const missRef = useRef<HTMLDivElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
-  const allyRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const allyRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const pursuitRefs = useRef<(HTMLDivElement | null)[]>([]);
   const multiRefs = useRef<(HTMLDivElement | null)[]>([]);
   const ghostAnswerRef = useRef<HTMLSpanElement>(null);
@@ -209,20 +219,30 @@ export function BattleScreen() {
   const cutinRef = useRef<HTMLDivElement>(null);
   const dimRef = useRef<HTMLDivElement>(null);
   const calloutKey = useRef(0);
+  const popKey = useRef(0);
 
   const [phase, setPhaseState] = useState<Phase>('enter');
   const [enemyIdx, setEnemyIdx] = useState(0);
-  const [hp, setHp] = useState(initial.enemies[0].hp);
+  const [field, setField] = useState<EnemyState[]>(() => activeField(initial));
+  const [targetIdx, setTargetIdx] = useState(0);
+  const [displayHps, setDisplayHps] = useState<number[]>(() => activeField(initial).map((e) => e.hp));
   /** ゲージの むらさきの帯（こうげきの しゅんかんに へり、白・なかま色の帯が あとから ちぢむ） */
-  const [hpFill, setHpFill] = useState(initial.enemies[0].hp);
+  const [hpFills, setHpFills] = useState<number[]>(() => activeField(initial).map((e) => e.hp));
   const [teamHp, setTeamHp] = useState(initial.partyHp);
   const [teamHit, setTeamHit] = useState(0);
   const [loss, setLoss] = useState(0);
-  const [orbs, setOrbs] = useState(0);
-  const [orbFire, setOrbFire] = useState(false);
+  const [slotOrbs, setSlotOrbs] = useState<number[]>(() => activeField(initial).map(() => 0));
+  const [attackingSlot, setAttackingSlot] = useState<number | null>(null);
   const [gauge, setGauge] = useState(initial.gauge);
   const [armed, setArmed] = useState(false);
-  const [cutin, setCutin] = useState<'special' | 'finish'>('special');
+  const [allySkills, setAllySkills] = useState<AllySkillState[]>(() => initial.allySkills ?? []);
+  const [barrier, setBarrier] = useState(initial.barrier ?? 0);
+  const [barrierHalf, setBarrierHalf] = useState(initial.barrierHalf ?? 0);
+  const [healPop, setHealPop] = useState<{ key: number; amount: number } | null>(null);
+  const [barrierPop, setBarrierPop] = useState<{ key: number; text: string } | null>(null);
+  const [aoePop, setAoePop] = useState<{ key: number; hits: { index: number; damage: number; bonus: number }[] } | null>(null);
+  const [cutin, setCutin] = useState<'special' | 'finish' | 'skill'>('special');
+  const [cutinAllyId, setCutinAllyId] = useState<string | null>(null);
   const [dizzy, setDizzy] = useState(false);
   const [q, setQ] = useState<Question>(() => currentQuestion(initial));
   const [qKey, setQKey] = useState(0);
@@ -234,8 +254,8 @@ export function BattleScreen() {
   const [pop, setPop] = useState({ word: '', damage: 0, pursuit: [] as number[], matchups: [] as Matchup[], partnerPursuit: 0, hits: 0 });
   /** バッグの中（この ぼうけんで なかまに なった数） */
   const [bag, setBag] = useState(0);
-  /** てきの こうげきを はじいた時の ことば（🛡ロール: カキン！ / 3すくみの とくい: ガード！） */
-  const [guardWord, setGuardWord] = useState<'カキン！' | 'ガード！'>('カキン！');
+  /** てきの こうげきを はじいた時の ことば（🛡スキル: バリア！ / 🛡ロール: カキン！ / 3すくみ: ガード！） */
+  const [guardWord, setGuardWord] = useState<'カキン！' | 'ガード！' | 'バリア！' | 'はんげん！'>('カキン！');
   const [combo, setCombo] = useState(0);
   const [medals, setMedals] = useState(0);
   const [medalPulse, setMedalPulse] = useState(0);
@@ -260,17 +280,50 @@ export function BattleScreen() {
     setPhaseState(p);
   };
 
-  const enemyId = enemyIds[enemyIdx];
-  const enemyMon = MONS[enemyId];
-  const enemyName = shadowBoss ? `モヤ${enemyMon.name}` : enemyMon.name;
+  const syncField = (state: BattleState, syncBarrier = true) => {
+    const f = activeField(state);
+    setField(f);
+    setTargetIdx(targetEnemyIndex(state));
+    setDisplayHps(f.map((e) => e.hp));
+    setHpFills(f.map((e) => e.hp));
+    hpProxies.current = f.map((e) => ({ v: e.hp }));
+    setSlotOrbs(f.map((_, i) => enemyOrbsLit(state, i)));
+    setAttackingSlot(null);
+    setAllySkills(state.allySkills ?? []);
+    if (syncBarrier) {
+      setBarrier(state.barrier ?? 0);
+      setBarrierHalf(state.barrierHalf ?? 0);
+    }
+  };
+
+  const multi = field.length > 1;
+  const activeTarget = Math.max(0, Math.min(field.length - 1, targetIdx));
+  const targeted = field[activeTarget] ?? field[0];
+  const targetedId = targeted.id ?? enemyIds[enemyIdx];
+  const targetedMon = MONS[targetedId] ?? MONS[enemyIds[enemyIdx]];
+  const leaderName = shadowBoss ? `モヤ${MONS[field[0]?.id ?? enemyIds[enemyIdx]].name}` : MONS[field[0]?.id ?? enemyIds[enemyIdx]].name;
+  const enemyName = shadowBoss && activeTarget === 0 ? `モヤ${targetedMon.name}` : targetedMon.name;
   // ばしょの ふだ: ダンジョンは「ちか ○かい」、おおモヤの マスは「おおモヤ」、つよいモヤマスは「つよいモヤ」
   const venueTag = wallTile !== null ? (isNushi ? null : wallName(wallTile)) : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : strongMoya ? 'つよいモヤ' : tier.big ? 'おおモヤ' : null;
-  // 向き（よこ・たて）ごとの配置。よこむきは これまでの固定値そのまま
-  const L = battleLayout(stage, isNushi, q.choices.length);
-  const { enemySize, enemyBox } = L;
-  const enemyCenter: [number, number] = [enemyBox.left + enemySize / 2, enemyBox.top + enemySize / 2];
+  // 向き（よこ・たて）ごとの配置。よこむき単体は これまでの固定値そのまま
+  const L = battleLayout(stage, isNushi, q.choices.length, field.length);
+  const slotOf = (idx: number) => L.enemySlots[Math.min(idx, L.enemySlots.length - 1)];
+  const slotCenter = (idx: number): [number, number] => {
+    const s = slotOf(idx);
+    return [s.box.left + s.size / 2, s.box.top + s.size / 2];
+  };
+  const activeSlot = slotOf(activeTarget);
+  const enemySize = activeSlot.size;
+  const enemyBox = activeSlot.box;
+  const enemyCenter = slotCenter(activeTarget);
   const partnerCenter: [number, number] = [L.partnerBox.left + L.partnerSize / 2, L.partnerBox.top + L.partnerSize / 2];
-  const maxHp = initial.enemies[enemyIdx].maxHp;
+  const maxHp = Math.max(1, targeted.maxHp);
+  const hp = displayHps[activeTarget] ?? targeted.hp;
+  const hpFill = hpFills[activeTarget] ?? targeted.hp;
+  const everyOf = (idx: number) => Math.max(1, field[idx]?.attackEvery ?? initial.attackEvery);
+  const activeEvery = everyOf(activeTarget);
+  const orbs = slotOrbs[activeTarget] ?? 0;
+  const orbFire = attackingSlot === activeTarget;
   // ぬし（たおせるまで つづく）は 1しゅう 9問ずつ かぞえる
   const total = endless ? FIRST_LAP : totalQuestions(initial);
   const lap = endless ? Math.floor(answered.length / FIRST_LAP) : 0;
@@ -279,16 +332,28 @@ export function BattleScreen() {
   const lastQuestion = endless ? dizzy && answered.length === FIRST_LAP - 1 : answered.length === total - 1;
 
   // いまの てきに たいする あいしょう（◎ とくい / △ にがて）
-  const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], typeOf(enemyId));
+  const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], targeted.type ?? typeOf(targetedId));
   const bagCenter: [number, number] = [L.bag.left + L.bag.width / 2, L.bag.top + L.bag.height / 2];
 
-  const allyEls = () => allies.map((_, i) => allyRefs.current[i]).filter((el): el is HTMLDivElement => !!el);
+  const allyEls = () => allies.map((_, i) => allyRefs.current[i]).filter((el): el is HTMLButtonElement => !!el);
   const allyCenter = (slot: number): [number, number] => [L.allyBoxes[slot].left + L.allySize / 2, L.allyBoxes[slot].top + L.allySize / 2];
+  const rushTo = (idx: number) => {
+    if (!multi) return { x: L.rushX, y: L.rushY };
+    const s = slotOf(idx);
+    const [, tcy] = slotCenter(idx);
+    return {
+      x: Math.max(40, s.box.left - 14 - (L.partnerBox.left + L.partnerSize)),
+      y: Math.round(tcy - partnerCenter[1]),
+    };
+  };
   /** なかまが てきに とびかかる きょり。 */
-  const allyRush = (slot: number) => ({
-    x: enemyBox.left + enemySize * 0.22 - (L.allyBoxes[slot].left + L.allySize),
-    y: enemyBox.top + enemySize * (0.5 + 0.22 * slot) - (L.allyBoxes[slot].top + L.allySize / 2),
-  });
+  const allyRush = (slot: number, target = activeTarget) => {
+    const s = slotOf(target);
+    return {
+      x: s.box.left + s.size * 0.22 - (L.allyBoxes[slot].left + L.allySize),
+      y: s.box.top + s.size * (0.5 + 0.22 * slot) - (L.allyBoxes[slot].top + L.allySize / 2),
+    };
+  };
   /** ついげきの 小さな数字が 出る場所。 */
   const pursuitSpot = (slot: number): [number, number] => [
     enemyCenter[0] + enemySize * (slot === 0 ? -0.6 : -0.18),
@@ -337,8 +402,12 @@ export function BattleScreen() {
 
   /* ───── 敵の登場 ───── */
   const playEnter = (state: BattleState) => {
-    const id = enemyIds[state.enemyIndex];
+    syncField(state);
+    const enterField = activeField(state);
+    const id = enterField[0]?.id ?? enemyIds[state.enemyIndex];
     const name = shadowBoss ? `モヤ${MONS[id].name}` : MONS[id].name;
+    const extra = enterField.length - 1;
+    const withMinions = extra > 0 ? `と おとも${extra > 1 ? `${extra}たい` : ''}` : '';
     setPhase('enter');
     const rarity = rarityOf(id);
     const kind = rarity >= 3 ? 'まぼろしの' : rarity === 2 ? 'レアな' : 'やせいの';
@@ -346,44 +415,98 @@ export function BattleScreen() {
     const where = dungeon ? (state.enemyIndex === 0 ? `${dungeonDef?.name ?? 'ダンジョン'}！ ` : `ちか ${dungeonFloor(state.enemyIndex)}かい！ `) : '';
     setBanner(
       isNushi
-        ? `${island.name}の ぬし ${name}！`
+        ? `${island.name}の ぬし ${name}${withMinions}！`
         : wallTile !== null
-          ? `${wallName(wallTile)}の かべ！ ${name}！`
+          ? `${wallName(wallTile)}の かべ！ ${name}${withMinions}！`
           : strongMoya && !dungeon
             ? `つよいモヤの ${name}が あらわれた！`
             : tier.big && !dungeon
               ? `おおモヤの ${name}が あらわれた！`
-              : `${where}${kind} ${name}が あらわれた！`,
+              : `${where}${kind} ${name}${withMinions}が あらわれた！`,
     );
-    const E = enemyRef.current;
+    const enemiesEl = enterField.map((_, i) => enemyRefs.current[i]).filter((el): el is HTMLDivElement => !!el);
     const Bn = bannerRef.current;
+    const enterDist = battleLayout(stage, isNushi, q.choices.length, enterField.length).enterX;
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
-    tl.set(E, { x: L.enterX, y: 0, opacity: 0, rotation: 0, scale: 1, scaleX: 1, scaleY: 1 }, 0)
-      .to(E, { x: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.4)' }, 0.05)
-      .fromTo(Bn, { opacity: 0, y: 18, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.1)
+    enemiesEl.forEach((el, i) => {
+      tl.set(el, { x: enterDist, y: 0, opacity: 0, rotation: 0, scale: 1, scaleX: 1, scaleY: 1 }, 0).to(
+        el,
+        { x: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.4)' },
+        0.05 + i * 0.06,
+      );
+    });
+    tl.fromTo(Bn, { opacity: 0, y: 18, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.1)
       .to(Bn, { opacity: 0, duration: 0.15 }, isBoss ? 1.4 : 0.95);
     run(tl);
   };
 
   /** モヤゲージが 2色で へる: 答えの ぶん（白い帯）→ なかまの ついげき（なかまの色の帯）。 */
-  const drainGauge = (tl: gsap.core.Timeline, event: HitEvent, enemyMax: number, at: number, answerSpan: number) => {
+  const drainGauge = (tl: gsap.core.Timeline, event: HitEvent, preField: readonly EnemyState[], primaryTarget: number, at: number, answerSpan: number) => {
+    const hits =
+      event.hits && event.hits.length > 0
+        ? event.hits
+        : [{ index: primaryTarget, hpBefore: event.hpBefore, hpAfterAnswer: event.hpAfterAnswer, hpAfter: event.hpAfter }];
+    const primary = hits.find((h) => h.index === primaryTarget) ?? hits[0];
+    const enemyMax = Math.max(1, preField[primary.index]?.maxHp ?? 1);
     const pct = (v: number) => `${(Math.max(0, v) / enemyMax) * 100}%`;
     const allyAt = at + answerSpan + 0.1;
-    tl.call(() => setHpFill(event.hpAfter), [], at)
-      .set(ghostAllyRef.current, { left: pct(event.hpAfter), width: pct(event.hpAfterAnswer - event.hpAfter), opacity: 1 }, at)
-      .set(ghostAnswerRef.current, { left: pct(event.hpAfterAnswer), width: pct(event.hpBefore - event.hpAfterAnswer), opacity: 1 }, at)
+    tl.call(
+      () =>
+        setHpFills((prev) => {
+          const next = prev.slice();
+          for (const h of hits) next[h.index] = h.hpAfter;
+          return next;
+        }),
+      [],
+      at,
+    )
+      .set(ghostAllyRef.current, { left: pct(primary.hpAfter), width: pct(primary.hpAfterAnswer - primary.hpAfter), opacity: 1 }, at)
+      .set(ghostAnswerRef.current, { left: pct(primary.hpAfterAnswer), width: pct(primary.hpBefore - primary.hpAfterAnswer), opacity: 1 }, at)
       .to(ghostAnswerRef.current, { width: 0, duration: answerSpan, ease: 'power2.out' }, at + 0.06)
-      .to(ghostAllyRef.current, { width: 0, duration: 0.26, ease: 'power2.out' }, allyAt)
-      // 数字も 答えの ぶん → ついげきの ぶん の じゅんに へる
-      .to(hpProxy.current, { v: event.hpAfterAnswer, duration: answerSpan, ease: 'power2.out', onUpdate: () => setHp(Math.round(hpProxy.current.v)) }, at + 0.06);
-    if (event.hpAfter !== event.hpAfterAnswer) {
-      tl.to(hpProxy.current, { v: event.hpAfter, duration: 0.26, ease: 'power2.out', onUpdate: () => setHp(Math.round(hpProxy.current.v)) }, allyAt);
+      .to(ghostAllyRef.current, { width: 0, duration: 0.26, ease: 'power2.out' }, allyAt);
+    for (const h of hits) {
+      const proxy = hpProxies.current[h.index];
+      if (!proxy) continue;
+      const idx = h.index;
+      tl.to(
+        proxy,
+        {
+          v: h.hpAfterAnswer,
+          duration: answerSpan,
+          ease: 'power2.out',
+          onUpdate: () =>
+            setDisplayHps((prev) => {
+              const next = prev.slice();
+              next[idx] = Math.round(proxy.v);
+              return next;
+            }),
+        },
+        at + 0.06,
+      );
+      if (h.hpAfter !== h.hpAfterAnswer) {
+        tl.to(
+          proxy,
+          {
+            v: h.hpAfter,
+            duration: 0.26,
+            ease: 'power2.out',
+            onUpdate: () =>
+              setDisplayHps((prev) => {
+                const next = prev.slice();
+                next[idx] = Math.round(proxy.v);
+                return next;
+              }),
+          },
+          allyAt,
+        );
+      }
     }
   };
 
   /** なかまの ついげき: 全員が とびかかり、小さな数字（+5 / +15）が 出る。時間は 足さない。 */
-  const playPursuit = (tl: gsap.core.Timeline, event: HitEvent, at: number) => {
-    const [ex, ey] = enemyCenter;
+  const playPursuit = (tl: gsap.core.Timeline, event: HitEvent, at: number, hitTarget: number) => {
+    const [ex, ey] = slotCenter(hitTarget);
+    const eSize = slotOf(hitTarget).size;
     // 3すくみ: とくいな子が いる時は「ばつぐん！」。あいぼうが とくいなら 小さな ついげき（+5）
     const good = event.partnerPursuit > 0 || event.pursuitMatchups.includes('good');
     if (good) {
@@ -394,7 +517,7 @@ export function BattleScreen() {
     }
     if (event.partnerPursuit > 0) {
       const num = partnerPursuitRef.current;
-      tl.call(() => fx()?.stars(ex + enemySize * 0.1, ey + enemySize * 0.2, 6, 0.7, [TYPE_COLOR[MONS[partnerId].type], '#ffffff']), [], at + 0.1)
+      tl.call(() => fx()?.stars(ex + eSize * 0.1, ey + eSize * 0.2, 6, 0.7, [TYPE_COLOR[MONS[partnerId].type], '#ffffff']), [], at + 0.1)
         .fromTo(num, { opacity: 0, scale: 0.3, y: 10 }, { opacity: 1, scale: 1.15, y: -8, duration: 0.12, ease: 'back.out(2.5)' }, at + 0.1)
         .to(num, { scale: 1, y: -34, duration: 0.42, ease: 'power1.out' }, at + 0.22)
         .to(num, { opacity: 0, duration: 0.12 }, at + 0.55);
@@ -405,13 +528,13 @@ export function BattleScreen() {
       const color = TYPE_COLOR[MONS[id].type];
       const legend = rarityOf(id) >= 3;
       const start = at + i * 0.05;
-      const rush = allyRush(i);
+      const rush = allyRush(i, hitTarget);
       const num = pursuitRefs.current[i];
       tl.to(el, { x: rush.x, y: rush.y, scaleX: 1.12, scaleY: 0.9, duration: 0.13, ease: 'power2.in' }, start)
         .call(
           () => {
-            const hx = ex - enemySize * 0.18;
-            const hy = ey + enemySize * (0.22 * i - 0.05);
+            const hx = ex - eSize * 0.18;
+            const hy = ey + eSize * (0.22 * i - 0.05);
             fx()?.stars(hx, hy, legend ? 10 : 6, legend ? 0.9 : 0.7, legend ? RAINBOW : [color, '#ffffff']);
             if (legend) fx()?.ring(hx, hy, RAINBOW[(event.combo + i) % RAINBOW.length], 90);
           },
@@ -426,9 +549,9 @@ export function BattleScreen() {
   };
 
   /** メダルが カウンターへ すいこまれる。 */
-  const flyMedals = (tl: gsap.core.Timeline, event: HitEvent, state: BattleState, at: number, landAt: number) => {
+  const flyMedals = (tl: gsap.core.Timeline, event: HitEvent, state: BattleState, at: number, landAt: number, hitTarget = 0) => {
     if (event.medals <= 0) return;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(hitTarget);
     tl.call(() => fx()?.medals(ex, ey, event.medals, L.medalTarget[0], L.medalTarget[1]), [], at).call(
       () => {
         // げんきボーナスは リザルトで 見せる
@@ -440,27 +563,46 @@ export function BattleScreen() {
     );
   };
 
+  const attackOrbsSnapshot = (event: HitEvent, state: BattleState, preField: readonly EnemyState[]) =>
+    preField.map((e, i) =>
+      !event.attackPrevented && event.attacks?.some((a) => (a.attackerIndex ?? 0) === i)
+        ? Math.max(1, e.attackEvery ?? attackEvery)
+        : enemyOrbsLit(state, i),
+    );
+
   /* ───── 正解: 無音の「気持ちいい」演出（1.2秒・タップでスキップ） ───── */
-  const playHit = (event: HitEvent, state: BattleState, enemyMax: number) => {
+  const playHit = (event: HitEvent, state: BattleState, preField: readonly EnemyState[], hitTarget: number) => {
     if (event.special) {
-      playSpecial(event, state, enemyMax);
+      playSpecial(event, state, preField, hitTarget);
       return;
+    }
+    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, defeated: event.enemyDefeated }];
+    if (event.aoe) {
+      popKey.current += 1;
+      setAoePop({
+        key: popKey.current,
+        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.damage, bonus: h.skillBonus })),
+      });
+    } else {
+      setAoePop(null);
     }
     setPop({ word: event.word, damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits: 0 });
     const P = partnerRef.current;
-    const E = enemyRef.current;
+    const hitEls = (event.aoe ? hitsList.map((h) => h.index) : [hitTarget]).map((idx) => enemyRefs.current[idx]).filter((el): el is HTMLDivElement => !!el);
     const S = shakeRef.current;
     const W = wordRef.current;
     const Dm = dmgRef.current;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(hitTarget);
+    const rush = rushTo(hitTarget);
     const power = event.enemyDefeated ? 1.5 : event.fever || event.combo >= 5 ? 1.25 : event.combo >= 3 ? 1.1 : 1;
     const starCount = event.enemyDefeated ? 20 : event.combo >= 3 ? 16 : 12;
     const wordScale = Math.min(power, L.wordScaleMax);
+    const orbsAtImpact = attackOrbsSnapshot(event, state, preField);
 
     const tl = gsap.timeline({ onComplete: () => afterHit(event, state) });
     if (event.pursuit.length > 0 || event.partnerPursuit > 0) {
       // いっぱつ せいかい: なかま全員が ついげき（あいぼうの すぐ あとに 着弾）
-      playPursuit(tl, event, RELEASE_AT + 0.1);
+      playPursuit(tl, event, RELEASE_AT + 0.1, hitTarget);
     } else {
       // やり直しの正解・なかまの ついげきなし: その場で 小ジャンプ
       allies.forEach((id, i) => {
@@ -475,34 +617,60 @@ export function BattleScreen() {
       });
     }
     // 突進
-    tl.to(P, { x: L.rushX, y: L.rushY, scaleX: 1.1, scaleY: 0.92, duration: IMPACT_AT, ease: 'power2.in' }, 0);
+    tl.to(P, { x: rush.x, y: rush.y, scaleX: 1.1, scaleY: 0.92, duration: IMPACT_AT, ease: 'power2.in' }, 0);
     // インパクト → ヒットストップ 80ms（全員ぴたっと止まる）
     tl.call(
       () => {
         setRevealed(true);
-        if (!reduced) E?.classList.add('hit-flash');
+        if (!reduced) hitEls.forEach((el) => el.classList.add('hit-flash'));
       },
       [],
       IMPACT_AT,
     );
-    tl.set(E, { scaleX: 0.86, scaleY: 1.1 }, IMPACT_AT);
+    hitEls.forEach((el) => tl.set(el, { scaleX: 0.86, scaleY: 1.1 }, IMPACT_AT));
     if (!reduced) tl.set(S, { scale: 1.03 }, IMPACT_AT);
     // 解放: のけぞり・画面シェイク・擬音・粒子・ダメージ数字
     tl.call(
       () => {
-        E?.classList.remove('hit-flash');
-        fx()?.ring(ex, ey, event.fever ? '#ffe066' : '#ffffff', 130 * power);
-        fx()?.stars(ex, ey, starCount, power);
+        hitEls.forEach((el) => el.classList.remove('hit-flash'));
+        if (event.aoe) {
+          hitsList.forEach((h) => {
+            const [sx, sy] = slotCenter(h.index);
+            fx()?.ring(sx, sy, '#ff8f4b', 120 * power);
+            fx()?.stars(sx, sy, Math.max(8, starCount - 2), power, ['#ffe066', '#ff8f4b', '#ffffff']);
+          });
+        } else {
+          fx()?.ring(ex, ey, event.fever ? '#ffe066' : '#ffffff', 130 * power);
+          fx()?.stars(ex, ey, starCount, power);
+        }
+        event.skillJustReady?.forEach((slot) => {
+          const [ax, ay] = allyCenter(slot);
+          fx()?.ring(ax, ay, '#ffe066', 96);
+          fx()?.stars(ax, ay, 8, 0.7, ['#ffe066', '#ffffff', '#ff9ae0']);
+        });
+        if (!event.enemyDefeated && event.defeatedIndices) {
+          event.defeatedIndices.forEach((idx) => {
+            if (idx === hitTarget && !event.aoe) return;
+            const [dx, dy] = slotCenter(idx);
+            fx()?.ring(dx, dy, '#ffe066', 130);
+          });
+        }
         setCombo(event.combo);
         setGauge(event.gauge);
+        setAllySkills(state.allySkills ?? []);
       },
       [],
       RELEASE_AT,
     );
     tl.set(S, { scale: 1 }, RELEASE_AT);
-    tl.to(E, { x: L.knockX * power, rotation: 9, scaleX: 1, scaleY: 1, duration: 0.1, ease: 'power3.out' }, RELEASE_AT)
-      .to(E, { x: 0, rotation: 0, duration: 0.38, ease: 'elastic.out(1, 0.45)' }, RELEASE_AT + 0.1)
-      .to(P, { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.26, ease: 'back.out(2)' }, RELEASE_AT);
+    hitEls.forEach((el) => {
+      tl.to(el, { x: L.knockX * power, rotation: 9, scaleX: 1, scaleY: 1, duration: 0.1, ease: 'power3.out' }, RELEASE_AT).to(
+        el,
+        { x: 0, rotation: 0, duration: 0.38, ease: 'elastic.out(1, 0.45)' },
+        RELEASE_AT + 0.1,
+      );
+    });
+    tl.to(P, { x: 0, y: 0, scaleX: 1, scaleY: 1, duration: 0.26, ease: 'back.out(2)' }, RELEASE_AT);
     if (!reduced) {
       const a = 13 * power;
       tl.to(
@@ -524,43 +692,59 @@ export function BattleScreen() {
       .to(Dm, { y: -84, duration: 0.62, ease: 'power1.out' }, RELEASE_AT + 0.18)
       .to(Dm, { opacity: 0, duration: 0.14 }, 1.04);
     // モヤが へる（白 → なかまの色）
-    drainGauge(tl, event, enemyMax, RELEASE_AT, 0.3);
+    drainGauge(tl, event, preField, hitTarget, RELEASE_AT, 0.3);
     // よこくの たま: 次が こうげきなら ぜんぶ つく
-    tl.call(() => setOrbs(event.attack ? attackEvery : event.orbs), [], 0.6);
-    flyMedals(tl, event, state, 0.46, 1.02);
+    tl.call(() => setSlotOrbs(orbsAtImpact), [], 0.6);
+    flyMedals(tl, event, state, 0.46, 1.02, hitTarget);
     tl.to({}, { duration: 0.01 }, HIT_SECONDS - 0.01);
     run(tl);
   };
 
-  /* ───── ひっさつわざ: カットイン → 答えの連続ヒット「45！45！45！」→ フィニッシュ（2.0秒・タップでスキップ） ───── */
-  const playSpecial = (event: HitEvent, state: BattleState, enemyMax: number) => {
+  /* ───── ひっさつわざ・パワーチャージ: カットイン → 答えの連続ヒット「45！45！45！」→ フィニッシュ（2.0秒・タップでスキップ） ───── */
+  const playSpecial = (event: HitEvent, state: BattleState, preField: readonly EnemyState[], hitTarget: number) => {
     const special = event.special!;
     const hits = Math.min(special.hits, MAX_MULTI);
+    const spAllySlot =
+      special.kind === 'skill' ? event.skillsFired?.find((slot) => skillOf(allies[slot] ?? '')?.kind === 'sp') : undefined;
     setCutin(special.kind);
+    setCutinAllyId(spAllySlot !== undefined ? allies[spAllySlot] : null);
+    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, defeated: event.enemyDefeated }];
+    if (event.aoe) {
+      popKey.current += 1;
+      setAoePop({
+        key: popKey.current,
+        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.damage * hits, bonus: h.skillBonus })),
+      });
+    } else {
+      setAoePop(null);
+    }
     setPop({ word: 'ドッカーン！', damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits });
     setArmed(false);
     if (special.kind === 'special') setGauge(0); // つかった ゲージは すぐ からに
     const P = partnerRef.current;
-    const E = enemyRef.current;
+    const hitEls = (event.aoe ? hitsList.map((h) => h.index) : [hitTarget]).map((idx) => enemyRefs.current[idx]).filter((el): el is HTMLDivElement => !!el);
     const S = shakeRef.current;
     const W = wordRef.current;
     const C = cutinRef.current;
     const D = dimRef.current;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(hitTarget);
+    const hitSize = slotOf(hitTarget).size;
+    const rush = rushTo(hitTarget);
     const first = 0.64;
     const step = Math.min(0.2, 0.95 / hits);
     const lastHit = first + (hits - 1) * step;
     const wordScale = Math.min(1.5, L.wordScaleMax);
+    const orbsAtImpact = attackOrbsSnapshot(event, state, preField);
 
     const tl = gsap.timeline({ onComplete: () => afterHit(event, state) });
-    // カットイン（あいぼうが よこから すべりこむ）
+    // カットイン（あいぼう・または なかまが よこから すべりこむ）
     tl.fromTo(D, { opacity: 0 }, { opacity: reduced ? 0.25 : 0.5, duration: 0.12 }, 0)
       .fromTo(C, { x: -stage.w, opacity: 1 }, { x: 0, duration: 0.18, ease: 'back.out(1.2)' }, 0)
       .to(C, { x: stage.w, duration: 0.14, ease: 'power2.in' }, 0.44)
       .set(C, { opacity: 0 }, 0.58)
       .to(D, { opacity: 0, duration: 0.2 }, 0.44);
     // あいぼうが とびこみ、答えの数が れんぞくで 当たる
-    tl.to(P, { x: L.rushX, y: L.rushY, scaleX: 1.1, scaleY: 0.92, duration: 0.12, ease: 'power2.in' }, first - 0.12);
+    tl.to(P, { x: rush.x, y: rush.y, scaleX: 1.1, scaleY: 0.92, duration: 0.12, ease: 'power2.in' }, first - 0.12);
     for (let h = 0; h < hits; h++) {
       const t = first + h * step;
       const num = multiRefs.current[h];
@@ -569,36 +753,47 @@ export function BattleScreen() {
         () => {
           if (h === 0) setRevealed(true);
           const [sx, sy] = MULTI_SPOTS[h % MULTI_SPOTS.length];
-          fx()?.stars(ex + sx * enemySize, ey + sy * enemySize, 8, 0.9, h % 2 === 0 ? ['#ffe066', '#ffffff'] : RAINBOW);
+          fx()?.stars(ex + sx * hitSize, ey + sy * hitSize, 8, 0.9, h % 2 === 0 ? ['#ffe066', '#ffffff'] : RAINBOW);
           if (h % 2 === 0) fx()?.ring(ex, ey, RAINBOW[h % RAINBOW.length], 110);
         },
         [],
         t,
-      )
-        .to(E, { x: L.knockX * 0.7, rotation: 6 * side, scaleX: 0.94, scaleY: 1.05, duration: 0.04, ease: 'power3.out' }, t)
-        .to(E, { x: 0, rotation: 0, scaleX: 1, scaleY: 1, duration: Math.max(0.04, step - 0.05), ease: 'power2.out' }, t + 0.04)
-        .to(P, { x: L.rushX - 14 * side, duration: step / 2, ease: 'power1.inOut' }, t)
+      );
+      hitEls.forEach((el) => {
+        tl.to(el, { x: L.knockX * 0.7, rotation: 6 * side, scaleX: 0.94, scaleY: 1.05, duration: 0.04, ease: 'power3.out' }, t).to(
+          el,
+          { x: 0, rotation: 0, scaleX: 1, scaleY: 1, duration: Math.max(0.04, step - 0.05), ease: 'power2.out' },
+          t + 0.04,
+        );
+      });
+      tl.to(P, { x: rush.x - 14 * side, duration: step / 2, ease: 'power1.inOut' }, t)
         .fromTo(num, { opacity: 0, scale: 0.3, rotation: -10 * side }, { opacity: 1, scale: 1.2, rotation: 4 * side, duration: 0.09, ease: 'back.out(2.5)' }, t)
         .to(num, { scale: 1, y: -16, duration: 0.3, ease: 'power1.out' }, t + 0.09)
         .to(num, { opacity: 0, duration: 0.14 }, Math.min(SPECIAL_SECONDS - 0.2, t + 0.5));
       if (!reduced) tl.to(S, { x: 7 * side, y: -4 * side, duration: 0.03, ease: 'none' }, t).to(S, { x: 0, y: 0, duration: 0.05, ease: 'none' }, t + 0.03);
     }
     // みんなで フィニッシュ: なかまも 1体ずつ とびこむ / ひっさつ: いっぱつ せいかいなら ついげき
-    if (event.pursuit.length > 0 || event.partnerPursuit > 0) playPursuit(tl, event, lastHit + 0.08);
+    if (event.pursuit.length > 0 || event.partnerPursuit > 0) playPursuit(tl, event, lastHit + 0.08, hitTarget);
     else if (special.kind === 'finish') {
       allyEls().forEach((el, i) => {
         tl.to(el, { y: -L.allySize * 0.3, duration: 0.11, ease: 'power2.out', yoyo: true, repeat: 3 }, first + i * 0.06);
       });
     }
-    drainGauge(tl, event, enemyMax, first, Math.max(0.2, lastHit - first + 0.16));
+    drainGauge(tl, event, preField, hitTarget, first, Math.max(0.2, lastHit - first + 0.16));
     // フィニッシュの 一撃
     const end = Math.min(SPECIAL_SECONDS - 0.42, lastHit + 0.16);
     tl.call(
       () => {
         fx()?.ring(ex, ey, '#ffe066', 220);
         fx()?.stars(ex, ey, 22, 1.4);
+        event.skillJustReady?.forEach((slot) => {
+          const [ax, ay] = allyCenter(slot);
+          fx()?.ring(ax, ay, '#ffe066', 96);
+          fx()?.stars(ax, ay, 8, 0.7, ['#ffe066', '#ffffff', '#ff9ae0']);
+        });
         setCombo(event.combo);
         setGauge(event.gauge);
+        setAllySkills(state.allySkills ?? []);
       },
       [],
       end,
@@ -613,44 +808,47 @@ export function BattleScreen() {
         end,
       );
     }
-    tl.call(() => setOrbs(event.attack ? attackEvery : event.orbs), [], end);
-    flyMedals(tl, event, state, end + 0.06, SPECIAL_SECONDS - 0.1);
+    tl.call(() => setSlotOrbs(orbsAtImpact), [], end);
+    flyMedals(tl, event, state, end + 0.06, SPECIAL_SECONDS - 0.1, hitTarget);
     tl.to({}, { duration: 0.01 }, SPECIAL_SECONDS - 0.01);
     run(tl);
   };
 
   const afterHit = (event: HitEvent, state: BattleState) => {
+    setAoePop(null);
     setAnswered(state.results);
-    setHp(event.hpAfter);
-    setHpFill(event.hpAfter);
-    hpProxy.current.v = event.hpAfter;
     setGauge(event.gauge);
     setCombo(event.combo);
     if (event.enemyDefeated) {
-      setOrbs(0);
+      syncField(state);
+      setSlotOrbs(activeField(state).map(() => 0));
       playDefeat(event, state);
       return;
     }
     if (event.lost) {
+      syncField(state);
       // おおモヤの かべ: 9問で モヤが のこった →「おしい！ あと ○○！」
       playRetreat(state);
       return;
     }
     if (event.dizzied) {
+      syncField(state);
       playDizzy(event, state);
       return;
     }
-    if (event.attack) {
-      playAttack(event.attack, event, state);
+    const atkList = event.attacks && event.attacks.length > 0 ? event.attacks : event.attack ? [event.attack] : [];
+    if (atkList.length > 0) {
+      syncField(state, false);
+      playAttackSeq(atkList, 0, event, state);
       return;
     }
+    syncField(state);
     resume(event, state);
   };
 
   /** 演出が ぜんぶ おわって、次の問題へ。 */
   const resume = (event: HitEvent, state: BattleState) => {
-    setOrbs(event.orbs);
-    setOrbFire(false);
+    syncField(state);
     setCharge(state.charge ?? 0);
     if (event.feverStarted) setFeverKey((k) => k + 1);
     // ぬし: 1しゅう（9問）ごとに おこって こうげきが つよく なる
@@ -667,10 +865,10 @@ export function BattleScreen() {
   const playRage = (level: number, state: BattleState) => {
     setPhase('anim');
     setRage(level);
-    setBanner(`${enemyName}が おこった！ こうげきUP！`);
-    const E = enemyRef.current;
+    setBanner(`${leaderName}が おこった！ こうげきUP！`);
+    const E = enemyRefs.current[0];
     const Bn = bannerRef.current;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(0);
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
     tl.call(() => fx()?.ring(ex, ey, '#ff5d5d', 200), [], 0.05)
       .fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.02)
@@ -681,28 +879,35 @@ export function BattleScreen() {
     run(tl);
   };
 
-  /* ───── てきの こうげき「モヤモヤだま」（0.9秒・タップでスキップ）。まちがいとは 関係なく、よこくどおりに とんでくる ───── */
-  const playAttack = (attack: AttackEvent, event: HitEvent, state: BattleState) => {
+  /* ───── てきの こうげき「モヤモヤだま」（1体ずつ 順番に 0.9秒・タップでスキップ） ───── */
+  const playAttackSeq = (attacks: readonly AttackEvent[], idx: number, event: HitEvent, state: BattleState) => {
+    const attack = attacks[idx];
+    const hasMore = idx + 1 < attacks.length;
+    const atkSlot = attack.attackerIndex ?? 0;
+    const atkEvery = everyOf(atkSlot);
+    const nextOrbsAfter = enemyOrbsLit(state, atkSlot);
     setPhase('anim');
-    setOrbs(attackEvery);
-    setOrbFire(true);
+    setSlotOrbs((prev) => prev.map((v, i) => (i === atkSlot ? atkEvery : v)));
+    setAttackingSlot(atkSlot);
     setLoss(attack.damage);
-    setCharge(attack.charge);
+    if (atkSlot === 0) setCharge(attack.charge);
     const P = partnerRef.current;
-    const E = enemyRef.current;
+    const E = enemyRefs.current[atkSlot];
     const B = ballRef.current;
     const Sh = shieldRef.current;
     const K = kakinRef.current;
     const Ls = lossRef.current;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(atkSlot);
     const [px, py] = partnerCenter;
-    // 3すくみで とくいな子が いれば「ガード！」（なかまが 前に出る。あいぼう自身が とくいなら その場で はじく）。
-    // いなければ 🛡の なかまが 前に出て うけとめる「カキン！」
-    const roleGuard = attack.blocked > 0 ? roleOwners(allies, 'def')[0] : undefined;
-    const guardSlot = attack.guard ? (attack.guardSlot ?? -1) : roleGuard ? allies.indexOf(roleGuard) : -1;
+    // 🛡スキル「てっぺきバリア！」を 優先。つぎに 3すくみ「ガード！」・🛡ロール「カキン！」
+    const barrierFull = !!attack.barrierBlocked;
+    const barrierHalfUsed = !!attack.barrierHalved;
+    const barrierUsed = barrierFull || barrierHalfUsed;
+    const roleGuard = !barrierUsed && attack.blocked > 0 ? roleOwners(allies, 'def')[0] : undefined;
+    const guardSlot = barrierUsed ? -1 : attack.guard ? (attack.guardSlot ?? -1) : roleGuard ? allies.indexOf(roleGuard) : -1;
     const guardEl = guardSlot >= 0 ? allyRefs.current[guardSlot] : null;
-    const shielded = attack.guard || !!guardEl;
-    setGuardWord(attack.guard ? 'ガード！' : 'カキン！');
+    const shielded = barrierUsed || attack.guard || !!guardEl;
+    setGuardWord(barrierFull ? 'バリア！' : barrierHalfUsed ? 'はんげん！' : attack.guard ? 'ガード！' : 'カキン！');
     // たまが 当たる場所: 盾が あれば あいぼうの 手前
     const hitX = px + L.partnerSize * (shielded ? 0.52 : 0.18);
     const hitY = py + (shielded ? L.partnerSize * 0.08 : 0);
@@ -712,11 +917,19 @@ export function BattleScreen() {
       onComplete: () => {
         setTeamHp(attack.hpAfter);
         teamProxy.current.v = attack.hpAfter;
-        setCharge(0);
+        setSlotOrbs((prev) => prev.map((v, i) => (i === atkSlot ? nextOrbsAfter : v)));
+        setAttackingSlot(null);
+        if (atkSlot === 0) setCharge(0);
+        if (barrierFull) setBarrier((n) => Math.max(0, n - 1));
+        else if (barrierHalfUsed) setBarrierHalf((n) => Math.max(0, n - 1));
+        const cont = () => {
+          if (hasMore) playAttackSeq(attacks, idx + 1, event, state);
+          else resume(event, state);
+        };
         // ぬしの かべ: みんなの げんきが 0 →「おしい！」で てったい（ふっかつしない）
         if (attack.retreat) playRetreat(state);
-        else if (attack.down) playRevive(attack, event, state);
-        else resume(event, state);
+        else if (attack.down) playRevive(attack, cont, state);
+        else cont();
       },
     });
     // てきが ためて、モヤモヤだまを うつ
@@ -726,7 +939,7 @@ export function BattleScreen() {
       .set(B, { x: ex - px, y: ey - py, opacity: 1, scale: 0.4 }, 0.16)
       .to(B, { x: hitX - px, y: hitY - py, scale: 1, duration: impact - 0.18, ease: 'power1.in' }, 0.18);
     if (shielded) {
-      // 「カキン！／ガード！」: なかまが あいぼうの 前に とびだして はじく（あいぼうが とくいな時は 盾だけ）
+      // 「バリア！／カキン！／ガード！」
       if (guardEl) {
         const [ax, ay] = allyCenter(guardSlot);
         tl.to(guardEl, { x: hitX - L.allySize * 0.5 - ax, y: hitY - ay, duration: 0.2, ease: 'power2.out' }, 0.2).to(
@@ -735,12 +948,13 @@ export function BattleScreen() {
           ATTACK_SECONDS - 0.22,
         );
       }
+      const shieldColor = barrierUsed ? '#56e3ff' : '#9be7ff';
       tl.set(Sh, { opacity: 1, scale: 0.4 }, 0.34)
-        .to(Sh, { scale: 1.15, duration: 0.12, ease: 'back.out(3)' }, 0.34)
+        .to(Sh, { scale: barrierFull ? 1.3 : 1.15, duration: 0.12, ease: 'back.out(3)' }, 0.34)
         .call(
           () => {
-            fx()?.ring(hitX, hitY, '#9be7ff', 120);
-            fx()?.stars(hitX, hitY, 10, 0.8, ['#9be7ff', '#ffffff', '#ffe066']);
+            fx()?.ring(hitX, hitY, shieldColor, barrierFull ? 150 : 120);
+            fx()?.stars(hitX, hitY, barrierFull ? 14 : 10, 0.85, [shieldColor, '#ffffff', '#ffe066']);
           },
           [],
           impact,
@@ -752,40 +966,71 @@ export function BattleScreen() {
     } else {
       tl.call(() => fx()?.ring(hitX, hitY, '#c9a7ff', 110), [], impact).to(B, { opacity: 0, scale: 1.6, duration: 0.1 }, impact);
     }
-    // あいぼうが のけぞる（盾が あれば すこしだけ）
-    const recoil = shielded ? 0.35 : 1;
-    tl.to(P, { x: -18 * recoil, rotation: -9 * recoil, duration: 0.08, ease: 'power3.out' }, impact).to(P, { x: 0, rotation: 0, duration: 0.26, ease: 'elastic.out(1, 0.5)' }, impact + 0.08);
-    // げんきが へる（小さな数字）
-    tl.call(() => setTeamHit((n) => n + 1), [], impact)
-      .to(teamProxy.current, { v: attack.hpAfter, duration: 0.3, ease: 'power2.out', onUpdate: () => setTeamHp(Math.round(teamProxy.current.v)) }, impact)
-      .fromTo(Ls, { opacity: 0, y: 6, scale: 0.6 }, { opacity: 1, y: -10, scale: 1, duration: 0.14, ease: 'back.out(2)' }, impact)
-      .to(Ls, { opacity: 0, y: -22, duration: 0.14 }, ATTACK_SECONDS - 0.14);
+    // あいぼうが のけぞる（完全バリアは 0・盾ありは すこしだけ）
+    const recoil = barrierFull ? 0 : shielded ? 0.35 : 1;
+    if (recoil > 0) {
+      tl.to(P, { x: -18 * recoil, rotation: -9 * recoil, duration: 0.08, ease: 'power3.out' }, impact).to(P, { x: 0, rotation: 0, duration: 0.26, ease: 'elastic.out(1, 0.5)' }, impact + 0.08);
+    }
+    // げんきが へる（0の時は 数字を 出さない）
+    if (attack.damage > 0) {
+      tl.call(() => setTeamHit((n) => n + 1), [], impact)
+        .to(teamProxy.current, { v: attack.hpAfter, duration: 0.3, ease: 'power2.out', onUpdate: () => setTeamHp(Math.round(teamProxy.current.v)) }, impact)
+        .fromTo(Ls, { opacity: 0, y: 6, scale: 0.6 }, { opacity: 1, y: -10, scale: 1, duration: 0.14, ease: 'back.out(2)' }, impact)
+        .to(Ls, { opacity: 0, y: -22, duration: 0.14 }, ATTACK_SECONDS - 0.14);
+    }
     tl.to({}, { duration: 0.01 }, ATTACK_SECONDS - 0.01);
     run(tl);
   };
 
   /* ───── げんきが 0: 負けない。「みんなの げんきを わけた！」で はんぶん ふっかつ（1.2秒・タップでスキップ） ───── */
-  const playRevive = (attack: AttackEvent, event: HitEvent, state: BattleState) => {
+  const playRevive = (attack: AttackEvent, onDone: () => void, state: BattleState) => {
     setBanner('みんなの げんきを わけた！');
     setRegen(attack.regen);
     const P = partnerRef.current;
     const Bn = bannerRef.current;
     const Rg = regenRef.current;
     const [px, py] = partnerCenter;
+    const regenProxy = hpProxies.current[0];
     const tl = gsap.timeline({
       onComplete: () => {
         setTeamHp(attack.hpRevived);
         teamProxy.current.v = attack.hpRevived;
-        setHp(attack.enemyHpAfter);
-        setHpFill(attack.enemyHpAfter);
-        hpProxy.current.v = attack.enemyHpAfter;
-        resume(event, state);
+        if (attack.regen > 0) {
+          const f = activeField(state);
+          setDisplayHps(f.map((e) => e.hp));
+          setHpFills(f.map((e) => e.hp));
+          hpProxies.current = f.map((e) => ({ v: e.hp }));
+        }
+        onDone();
       },
     });
     // おおモヤの かべ: そのあいだに てきの モヤが すこし もどる
-    if (attack.regen > 0) {
-      tl.call(() => setHpFill(attack.enemyHpAfter), [], 0.5)
-        .to(hpProxy.current, { v: attack.enemyHpAfter, duration: 0.4, ease: 'power1.out', onUpdate: () => setHp(Math.round(hpProxy.current.v)) }, 0.5)
+    if (attack.regen > 0 && regenProxy) {
+      tl.call(
+        () =>
+          setHpFills((prev) => {
+            const next = prev.slice();
+            next[0] = attack.enemyHpAfter;
+            return next;
+          }),
+        [],
+        0.5,
+      )
+        .to(
+          regenProxy,
+          {
+            v: attack.enemyHpAfter,
+            duration: 0.4,
+            ease: 'power1.out',
+            onUpdate: () =>
+              setDisplayHps((prev) => {
+                const next = prev.slice();
+                next[0] = Math.round(regenProxy.v);
+                return next;
+              }),
+          },
+          0.5,
+        )
         .fromTo(Rg, { opacity: 0, y: 8, scale: 0.7 }, { opacity: 1, y: 0, scale: 1, duration: 0.16, ease: 'back.out(2)' }, 0.5)
         .to(Rg, { opacity: 0, duration: 0.14 }, REVIVE_SECONDS - 0.16);
     }
@@ -820,14 +1065,14 @@ export function BattleScreen() {
   const playDizzy = (event: HitEvent, state: BattleState) => {
     setPhase('anim');
     setDizzy(true);
-    setOrbs(0);
-    setOrbFire(false);
+    setSlotOrbs(activeField(state).map(() => 0));
+    setAttackingSlot(null);
     setCharge(0);
-    setBanner(`${enemyName}は ふらふらだ！`);
+    setBanner(`${leaderName}は ふらふらだ！`);
     const Bn = bannerRef.current;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(0);
     const tl = gsap.timeline({ onComplete: () => resume(event, state) });
-    tl.call(() => fx()?.stars(ex, ey - enemySize * 0.3, 14, 0.9, ['#ffe066', '#ffffff']), [], 0)
+    tl.call(() => fx()?.stars(ex, ey - slotOf(0).size * 0.3, 14, 0.9, ['#ffe066', '#ffffff']), [], 0)
       .fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.02)
       .to(Bn, { opacity: 0, duration: 0.15 }, 0.85)
       .to({}, { duration: 0.01 }, 0.99);
@@ -844,17 +1089,17 @@ export function BattleScreen() {
     setBanner(
       isBoss
         ? isNushi
-          ? `${enemyName}の モヤが はれた！`
+          ? `${leaderName}の モヤが はれた！`
           : `${wallTile !== null ? wallName(wallTile) : 'おおモヤ'}を はらした！`
         : event.drop
-          ? `${enemyName}が なかまに なった！`
+          ? `${leaderName}が なかまに なった！`
           : event.attackPrevented
             ? 'こうげきの まえに モヤが はれた！'
             : 'モヤが はれた！',
     );
-    const E = enemyRef.current;
+    const enemiesEl = field.map((_, i) => enemyRefs.current[i]).filter((el): el is HTMLDivElement => !!el);
     const Bn = bannerRef.current;
-    const [ex, ey] = enemyCenter;
+    const [ex, ey] = slotCenter(0);
     const end = isBoss ? 1.9 : event.drop ? BAG_FLY_AT + BAG_FLY_SECONDS + 0.16 : 1.3;
     const tl = gsap.timeline({ onComplete: () => (event.finished ? finish(state) : nextEnemy(state)) });
     tl.call(
@@ -865,9 +1110,10 @@ export function BattleScreen() {
       },
       [],
       0,
-    )
-      .fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.05)
-      .to(E, { y: -46, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.12);
+    ).fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.05);
+    enemiesEl.forEach((el, i) => {
+      tl.to(el, { y: -46, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.12 + i * 0.04);
+    });
     // みんなで バンザイ（もとからある 1.3秒の中で）
     tl.to(partnerRef.current, { y: -26, duration: 0.15, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.16);
     allyEls().forEach((el, i) => {
@@ -878,37 +1124,43 @@ export function BattleScreen() {
     } else if (event.drop) {
       // なかまに なった: 0.4秒だけ バッグに とびこむ（あけるのは リザルト）
       const [bx, by] = bagCenter;
-      tl.to(E, { x: bx - ex, y: by - ey, scale: 0.14, rotation: -24, duration: BAG_FLY_SECONDS, ease: 'power2.in' }, BAG_FLY_AT)
-        .set(E, { opacity: 0 }, BAG_FLY_AT + BAG_FLY_SECONDS)
-        .call(
-          () => {
-            setBag(state.drops.length);
-            fx()?.ring(bx, by, '#ffe066', 70);
-            fx()?.stars(bx, by, 8, 0.6, ['#ffe066', '#ffffff', '#ff8fb4']);
-          },
-          [],
-          BAG_FLY_AT + BAG_FLY_SECONDS,
-        )
-        .fromTo(bagRef.current, { scale: 1 }, { scale: 1.3, duration: 0.07, ease: 'power2.out', yoyo: true, repeat: 1 }, BAG_FLY_AT + BAG_FLY_SECONDS);
+      const flySlot = Math.max(0, event.hits?.findIndex((h) => h.drop === event.drop) ?? 0);
+      const flyIndex = event.hits?.[flySlot]?.index ?? 0;
+      const [fx0, fy0] = slotCenter(flyIndex);
+      enemiesEl.forEach((el, i) => {
+        if (i === flyIndex) {
+          tl.to(el, { x: bx - fx0, y: by - fy0, scale: 0.14, rotation: -24, duration: BAG_FLY_SECONDS, ease: 'power2.in' }, BAG_FLY_AT).set(
+            el,
+            { opacity: 0 },
+            BAG_FLY_AT + BAG_FLY_SECONDS,
+          );
+        } else {
+          tl.to(el, { x: L.leaveX, opacity: 0, duration: 0.36, ease: 'power2.in' }, 0.84);
+        }
+      });
+      tl.call(
+        () => {
+          setBag(state.drops.length);
+          fx()?.ring(bx, by, '#ffe066', 70);
+          fx()?.stars(bx, by, 8, 0.6, ['#ffe066', '#ffffff', '#ff8fb4']);
+        },
+        [],
+        BAG_FLY_AT + BAG_FLY_SECONDS,
+      ).fromTo(bagRef.current, { scale: 1 }, { scale: 1.3, duration: 0.07, ease: 'power2.out', yoyo: true, repeat: 1 }, BAG_FLY_AT + BAG_FLY_SECONDS);
     } else {
-      tl.to(E, { x: L.leaveX, opacity: 0, duration: 0.36, ease: 'power2.in' }, 0.84);
+      enemiesEl.forEach((el) => tl.to(el, { x: L.leaveX, opacity: 0, duration: 0.36, ease: 'power2.in' }, 0.84));
     }
     tl.to(Bn, { opacity: 0, duration: 0.15 }, end - 0.15).to({}, { duration: 0.01 }, end - 0.01);
     run(tl);
   };
 
   const nextEnemy = (state: BattleState) => {
-    const idx = state.enemyIndex;
-    setEnemyIdx(idx);
-    setHp(state.enemies[idx].hp);
-    setHpFill(state.enemies[idx].hp);
-    hpProxy.current.v = state.enemies[idx].hp;
-    // よこくの たまは てきが かわっても つづく（3問ごと）
-    setOrbs(state.results.length % attackEvery);
-    setOrbFire(false);
+    setEnemyIdx(state.enemyIndex);
+    syncField(state);
     setHappy(false);
     setRevealed(false);
-    playEnter(state);
+    // 新しいウェーブの敵スロットが DOM にそろってから 登場アニメを はじめる
+    later(() => playEnter(state), 20);
   };
 
   /* ───── かべバトルで 負けた:「おしい！ あと ○○！」で てったい（メダル・おぼえ度・チケット・スタンプは ぜんぶ もちかえる） ───── */
@@ -916,10 +1168,10 @@ export function BattleScreen() {
     setPhase('leave');
     setHintOpen(false);
     setRetreating(true);
-    setOrbs(0);
-    setOrbFire(false);
+    setSlotOrbs(activeField(state).map(() => 0));
+    setAttackingSlot(null);
     setCharge(0);
-    const left = state.enemies[state.enemyIndex].hp;
+    const left = waveRemainingHp(state).remaining;
     setBanner(`おしい！ あと ${left}！`);
     const P = partnerRef.current;
     const Bn = bannerRef.current;
@@ -948,14 +1200,14 @@ export function BattleScreen() {
   /* ───── まちがい: 責めない。「ひらり」→「おしい！」→ ブロック図 → もういちど（げんきも ひっさつゲージも へらない） ───── */
   const playMiss = (event: MissEvent, state: BattleState) => {
     const P = partnerRef.current;
-    const E = enemyRef.current;
+    const E = enemyRefs.current[targetEnemyIndex(state)];
     const Dg = dodgeRef.current;
     const Ms = missRef.current;
     setCombo(0);
     // かべの スリル: まちがえると モヤモヤだまが 1つ すすむ（げんきは へらない）
     if (event.orbAdvanced) {
       later(() => {
-        setOrbs(event.orbs);
+        setSlotOrbs(activeField(state).map((_, i) => enemyOrbsLit(state, i)));
         setOrbJump((n) => n + 1);
       }, 380);
     }
@@ -989,14 +1241,91 @@ export function BattleScreen() {
   const onAnswer = (choice: number) => {
     if (phaseRef.current !== 'ask' || paused) return;
     if (isAnswerLocked(shownAtRef.current, performance.now())) return; // 出題直後0.4秒ロック
+    setHealPop(null);
+    setBarrierPop(null);
     const before = battleRef.current;
-    const enemyMax = before.enemies[before.enemyIndex].maxHp;
+    const preField = activeField(before);
+    const hitTarget = targetEnemyIndex(before);
     const { state, event } = answer(before, choice);
     battleRef.current = state;
     setPicked(choice);
     setPhase('anim'); // 連打防止: 演出が終わるまで次の答えは受けつけない
-    if (event.type === 'hit') playHit(event, state, enemyMax);
-    else playMiss(event, state);
+    if (event.type === 'hit') {
+      if (event.skillsFired?.length) {
+        setAllySkills((prev) => prev.map((sk, idx) => (event.skillsFired!.includes(idx) ? { ...sk, gauge: 0, armed: false } : sk)));
+      }
+      playHit(event, state, preField, hitTarget);
+    } else playMiss(event, state);
+  };
+
+  const onSelectEnemy = (idx: number) => {
+    const p = phaseRef.current;
+    if (paused || (p !== 'ask' && p !== 'teach')) return;
+    const before = battleRef.current;
+    const next = selectTarget(before, idx);
+    if (next === before) return;
+    battleRef.current = next;
+    setTargetIdx(targetEnemyIndex(next));
+    const [tx, ty] = slotCenter(idx);
+    fx()?.ring(tx, ty, '#ffe066', 90);
+    const el = enemyRefs.current[idx];
+    if (el) gsap.fromTo(el, { scale: 0.94 }, { scale: 1, duration: 0.16, ease: 'back.out(2)' });
+  };
+
+  const onTapAllySkill = (slot: number) => {
+    const p = phaseRef.current;
+    if (paused || (p !== 'ask' && p !== 'teach')) return;
+    const res = useAllySkill(battleRef.current, slot);
+    if (!res) return;
+    battleRef.current = res.state;
+    setAllySkills(res.state.allySkills ?? []);
+    const [ax, ay] = allyCenter(slot);
+    const ev = res.event;
+    const el = allyRefs.current[slot];
+    if (ev.action === 'noop') {
+      say(slot, ev.reason ?? 'いまは だいじょうぶ！');
+      if (el) gsap.fromTo(el, { x: -4 }, { x: 0, duration: 0.2, ease: 'elastic.out(1, 0.3)' });
+      return;
+    }
+    if (ev.action === 'unarmed') {
+      say(slot, 'やめたよ');
+      return;
+    }
+    if (ev.action === 'armed') {
+      say(slot, ev.skill.kind === 'atk' ? 'ぜんたいアタック！' : 'パワーチャージ！');
+      const color = TYPE_COLOR[MONS[ev.id].type];
+      fx()?.ring(ax, ay, color, 110);
+      fx()?.stars(ax, ay, 10, 0.75, [color, '#ffe066', '#ffffff']);
+      if (el) gsap.fromTo(el, { y: 0 }, { y: -14, duration: 0.12, ease: 'power2.out', yoyo: true, repeat: 1 });
+      return;
+    }
+    if (ev.skill.kind === 'hp') {
+      const healed = ev.healed ?? 0;
+      setTeamHp(res.state.partyHp);
+      teamProxy.current.v = res.state.partyHp;
+      popKey.current += 1;
+      setHealPop({ key: popKey.current, amount: healed });
+      say(slot, `${ev.skill.name}！ +${healed}`);
+      const [px, py] = partnerCenter;
+      fx()?.hearts(px, py - L.partnerSize * 0.1, 16);
+      fx()?.ring(px, py, '#4fd180', 140);
+      fx()?.stars(ax, ay, 8, 0.7, ['#68e896', '#ffffff']);
+      gsap.fromTo(partnerRef.current, { y: 0 }, { y: -20, duration: 0.14, ease: 'power2.out', yoyo: true, repeat: 1 });
+      return;
+    }
+    if (ev.skill.kind === 'def') {
+      const nextBarrier = res.state.barrier ?? 0;
+      const nextHalf = res.state.barrierHalf ?? 0;
+      setBarrier(nextBarrier);
+      setBarrierHalf(nextHalf);
+      popKey.current += 1;
+      setBarrierPop({ key: popKey.current, text: nextBarrier > 1 ? `バリア ×${nextBarrier}！` : 'バリア！' });
+      say(slot, `${ev.skill.name}！`);
+      const [px, py] = partnerCenter;
+      fx()?.ring(px, py, '#63c7ff', 150);
+      fx()?.stars(px, py, 14, 0.85, ['#9be7ff', '#ffffff', '#63c7ff']);
+      gsap.fromTo(partnerRef.current, { scale: 0.96 }, { scale: 1, duration: 0.2, ease: 'back.out(2)' });
+    }
   };
 
   const onHint = () => {
@@ -1040,8 +1369,8 @@ export function BattleScreen() {
     shownAtRef.current = performance.now();
   };
 
-  const enemyCenterRef = useRef(enemyCenter);
-  enemyCenterRef.current = enemyCenter;
+  const enemyCenterRef = useRef(slotCenter(0));
+  enemyCenterRef.current = slotCenter(0);
 
   useEffect(() => {
     playEnter(initial);
@@ -1074,7 +1403,12 @@ export function BattleScreen() {
 
   const showQuestion = phase === 'ask' || phase === 'anim' || phase === 'teach';
   const gems = isNushi ? Array.from({ length: 9 }, (_, i) => answered.some((r) => r.b === i + 1)) : undefined;
-  const hazeOpacity = happy ? 0 : dizzy ? 0.12 : Math.min(1, 0.25 + 0.65 * (hpFill / maxHp) + charge * 0.14);
+  const hazeOf = (idx: number) => {
+    const e = field[idx];
+    if (!e) return 0;
+    const fill = hpFills[idx] ?? e.hp;
+    return happy ? 0 : dizzy && idx === 0 ? 0.12 : Math.min(1, 0.25 + 0.65 * (fill / Math.max(1, e.maxHp)) + (idx === 0 ? charge * 0.14 : 0));
+  };
 
   // たてむきの寸法は CSS変数で わたす（styles-portrait.css が使う）
   const pv = L.portrait;
@@ -1088,23 +1422,26 @@ export function BattleScreen() {
       } as CSSProperties)
     : undefined;
   const [cx, cy] = enemyCenter;
-  const wordPos = pv ? { left: Math.max(8, cx - enemySize / 2 - 250), top: cy - 110 } : { left: cx - 390, top: cy - 150 };
-  const dodgePos = pv ? { left: cx - 50, top: enemyBox.top - 44 } : { left: cx - 40, top: cy - 170 };
+  const wordPos = pv ? { left: Math.max(8, cx - enemySize / 2 - 250), top: Math.max(136, cy - 110) } : { left: Math.max(296, cx - 390), top: Math.max(140, cy - 150) };
+  const dodgePos = pv ? { left: cx - 50, top: Math.max(120, enemyBox.top - 44) } : { left: cx - 40, top: Math.max(138, cy - 170) };
   const multiW = pv ? 220 : 300;
 
   // ひっさつボタンの ようす
   const full = gauge >= SPECIAL_GAUGE_MAX;
   const specialState = lastQuestion ? 'finish' : armed ? 'armed' : full ? 'ready' : 'charging';
   const specialLabel = lastQuestion ? 'フィニッシュ' : armed ? 'かまえ！' : 'ひっさつ';
-  const orbW = orbsWidth(attackEvery, L.orbSize, L.orbGap);
+  const orbW = orbsWidth(activeEvery, L.orbSize, L.orbGap);
   // 次の正解の あとに こうげきが くる
-  const orbWarn = !dizzy && !orbFire && orbs >= attackEvery - 1 && !lastQuestion;
+  const orbWarn = !dizzy && !orbFire && orbs >= activeEvery - 1 && !lastQuestion;
   const allyColors = allies.map((id) => TYPE_COLOR[MONS[id].type]);
   const ghostAllyBg = allyColors.length > 1 ? `linear-gradient(90deg, ${allyColors[0]}, ${allyColors[1]})` : (allyColors[0] ?? '#ffd23f');
+  const hasBarrier = barrier > 0 || barrierHalf > 0;
+  const totalBarrier = barrier + barrierHalf;
+  const canTapField = !paused && (phase === 'ask' || phase === 'teach');
 
   return (
     <div
-      className={`screen battle-screen${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${retreating ? ' is-retreating' : ''}`}
+      className={`screen battle-screen${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${multi ? ' is-multi-enemy' : ''}${retreating ? ' is-retreating' : ''}`}
       style={rootVars}
       onPointerDown={onSkip}
     >
@@ -1127,7 +1464,7 @@ export function BattleScreen() {
               return <span key={i} className={`pip${cls}${gap}`} />;
             })}
           </div>
-          <div key={medalPulse} className={medalPulse > 0 ? 'medal-pulse' : undefined}>
+          <div key={`medal-${medalPulse}`} className={medalPulse > 0 ? 'medal-pulse' : undefined}>
             <MedalCounter value={medals} />
           </div>
         </header>
@@ -1138,20 +1475,35 @@ export function BattleScreen() {
 
         {/* みんなの げんき（HP）。へるのは モヤモヤだまの 時だけ */}
         <div className="team-hp" style={L.teamHp} aria-label={`げんき ${teamHp}`}>
-          <span key={teamHit} className={`team-hp-bar${teamHit > 0 ? ' team-hp-hit' : ''}`}>
+          <span key={`th-${teamHit}`} className={`team-hp-bar${teamHit > 0 ? ' team-hp-hit' : ''}`}>
             <span className={`team-hp-fill${teamHp / team.maxHp < 0.3 ? ' team-hp-low' : ''}`} style={{ width: `${(teamHp / team.maxHp) * 100}%` }} />
             <span className="team-hp-text">
               <HeartIcon size={pv ? 17 : 21} />
               げんき {teamHp}
             </span>
           </span>
+          {hasBarrier && (
+            <span className="barrier-pill" aria-label={`バリア ${totalBarrier}かい`}>
+              <ShieldIcon size={pv ? 14 : 17} /> バリア{totalBarrier > 1 ? ` ×${totalBarrier}` : ''}
+            </span>
+          )}
         </div>
         <div className="pop-loss" ref={lossRef} style={{ left: L.teamHp.left + L.teamHp.width - 46, top: L.teamHp.top - 4 }}>
           −{loss}
         </div>
+        {healPop && (
+          <div key={`heal-${healPop.key}`} className="pop-heal" style={{ left: L.partnerBox.left + L.partnerSize * 0.45, top: L.partnerBox.top - 30 }}>
+            +{healPop.amount}
+          </div>
+        )}
+        {barrierPop && (
+          <div key={`bar-${barrierPop.key}`} className="pop-barrier" style={{ left: L.partnerBox.left + L.partnerSize * 0.4, top: L.partnerBox.top - 26 }}>
+            {barrierPop.text}
+          </div>
+        )}
 
         {combo >= 2 && (
-          <span key={combo} className="combo-badge" style={L.combo}>
+          <span key={`combo-${combo}`} className="combo-badge" style={L.combo}>
             <b>{combo}</b>コンボ！
           </span>
         )}
@@ -1159,7 +1511,8 @@ export function BattleScreen() {
         <div className="fighter-info fighter-right">
           <span className="fighter-name">
             {venueTag && <span className={`venue-tag${dungeon ? ' venue-tag-dungeon' : ''}`}>{venueTag}</span>}
-            {enemyName} <TypeBadge type={enemyMon.type} />
+            {multi && activeTarget > 0 && <span className="minion-tag">おとも</span>}
+            {enemyName} <TypeBadge type={targetedMon.type} />
           </span>
         </div>
 
@@ -1168,14 +1521,14 @@ export function BattleScreen() {
           <span
             className={`orbs${orbWarn ? ' orbs-warn' : ''}${orbFire ? ' orbs-fire' : ''}${dizzy ? ' orbs-off' : ''}`}
             style={{ width: orbW, gap: L.orbGap }}
-            aria-label={`モヤモヤだま ${orbs} / ${attackEvery}`}
+            aria-label={`モヤモヤだま ${orbs} / ${activeEvery}`}
           >
-            {Array.from({ length: attackEvery }, (_, i) => (
+            {Array.from({ length: activeEvery }, (_, i) => (
               <span key={`${i}-${i < orbs}`} className={`orb${i < orbs ? ' orb-on' : ''}`} style={{ width: L.orbSize, height: L.orbSize }} />
             ))}
           </span>
           {orbJump > 0 && (
-            <span key={orbJump} className="orb-jump-note">
+            <span key={`oj-${orbJump}`} className="orb-jump-note">
               たまが すすんだ！
             </span>
           )}
@@ -1211,7 +1564,7 @@ export function BattleScreen() {
           </span>
         </div>
 
-        <div className={`battle-partner${armed ? ' is-armed' : ''}`} ref={partnerRef} style={L.partnerBox}>
+        <div className={`battle-partner${armed ? ' is-armed' : ''}${hasBarrier ? ' has-barrier' : ''}`} ref={partnerRef} style={L.partnerBox}>
           <Mon id={partnerId} size={L.partnerSize} bob={phase === 'ask'} />
           {showQuestion && affinity.partner !== 'even' && (
             <span className={`affinity-mark affinity-${affinity.partner} affinity-partner`} aria-label={affinity.partner === 'good' ? 'とくい' : 'にがて'}>
@@ -1220,32 +1573,65 @@ export function BattleScreen() {
           )}
         </div>
 
-        {allies.map((id, i) => (
-          <div
-            key={id}
-            className="battle-ally"
-            ref={(el) => {
-              allyRefs.current[i] = el;
-            }}
-            style={{ ...L.allyBoxes[i], width: L.allySize, height: L.allySize }}
-          >
-            <Mon
-              id={id}
-              size={L.allySize}
-              shiny={!!save.collection[id]?.shiny}
-              gems={9}
-              aura
-              bob={phase === 'ask'}
-              className="ally-in"
-              style={{ animationDelay: `${0.15 + i * 0.12}s` }}
-            />
-            {showQuestion && affinity.allies[i] !== 'even' && (
-              <span className={`affinity-mark affinity-${affinity.allies[i]}`} aria-label={affinity.allies[i] === 'good' ? 'とくい' : 'にがて'}>
-                {MATCHUP_MARK[affinity.allies[i]]}
-              </span>
-            )}
-          </div>
-        ))}
+        {allies.map((id, i) => {
+          const sk = allySkills[i];
+          const skDef = skillOf(id);
+          const gaugeFull = !!sk && sk.gauge >= sk.maxGauge;
+          const skillArmed = !!sk?.armed;
+          const readySkill = canTapField && !!sk && (gaugeFull || skillArmed);
+          return (
+            <button
+              type="button"
+              key={id}
+              className={`battle-ally${gaugeFull ? ' is-skill-ready' : ''}${skillArmed ? ' is-skill-armed' : ''}${sk ? ` skill-role-${sk.kind}` : ''}`}
+              ref={(el) => {
+                allyRefs.current[i] = el;
+              }}
+              style={{ ...L.allyBoxes[i], width: L.allySize, height: L.allySize }}
+              onPointerDown={(e) => {
+                if (readySkill) e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTapAllySkill(i);
+              }}
+              disabled={!readySkill}
+              aria-label={
+                skDef
+                  ? `${MONS[id].name} の ${skDef.name}${skillArmed ? '（かまえ中・タップで とりけし）' : gaugeFull ? '（スキルOK！タップで はつどう）' : `（あと ${Math.max(0, sk.maxGauge - (sk?.gauge ?? 0))}かい）`}`
+                  : MONS[id].name
+              }
+            >
+              {(gaugeFull || skillArmed) && (
+                <span className={`ally-skill-badge${skillArmed ? ' is-armed' : ''}`}>
+                  {skillArmed ? 'かまえ中！' : 'スキルOK！'}
+                </span>
+              )}
+              <Mon
+                id={id}
+                size={L.allySize}
+                shiny={!!save.collection[id]?.shiny}
+                gems={9}
+                aura
+                bob={phase === 'ask'}
+                className="ally-in"
+                style={{ animationDelay: `${0.15 + i * 0.12}s` }}
+              />
+              {showQuestion && affinity.allies[i] !== 'even' && (
+                <span className={`affinity-mark affinity-${affinity.allies[i]}`} aria-label={affinity.allies[i] === 'good' ? 'とくい' : 'にがて'}>
+                  {MATCHUP_MARK[affinity.allies[i]]}
+                </span>
+              )}
+              {sk && (
+                <span className="ally-skill-gauge" aria-hidden="true">
+                  {Array.from({ length: sk.maxGauge }, (_, g) => (
+                    <span key={g} className={`ally-skill-pip${g < sk.gauge ? ' is-on' : ''}`} />
+                  ))}
+                </span>
+              )}
+            </button>
+          );
+        })}
 
         {/* バッグ: この ぼうけんで なかまに なった子が 入る（あけるのは リザルト）。ぬしバトルには ない */}
         {!isBoss && (
@@ -1259,25 +1645,119 @@ export function BattleScreen() {
           </div>
         )}
 
-        <div
-          className={`battle-enemy${dizzy ? ' is-dizzy' : ''}${charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
-          ref={enemyRef}
-          style={{ ...enemyBox, width: enemySize, height: enemySize }}
-        >
-          <div className="haze" style={{ opacity: hazeOpacity }} aria-hidden="true">
-            <span />
-            <span />
-            <span />
+        {!multi ? (
+          <div
+            className={`battle-enemy${dizzy ? ' is-dizzy' : ''}${charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
+            ref={(el) => {
+              enemyRefs.current[0] = el;
+            }}
+            style={{ ...enemyBox, width: enemySize, height: enemySize }}
+          >
+            <div className="haze" style={{ opacity: hazeOf(0) }} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <Mon id={targetedId} size={enemySize} gems={gems} shiny={shadowBoss} bob={phase === 'ask'} />
+            {dizzy && (
+              <span className="dizzy-stars" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            )}
           </div>
-          <Mon id={enemyId} size={enemySize} gems={gems} shiny={shadowBoss} bob={phase === 'ask'} />
-          {dizzy && (
-            <span className="dizzy-stars" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-          )}
-        </div>
+        ) : (
+          field.map((e, i) => {
+            const slot = slotOf(i);
+            const eId = e.id ?? enemyIds[enemyIdx];
+            const eMon = MONS[eId] ?? targetedMon;
+            const eHp = displayHps[i] ?? e.hp;
+            const eFill = hpFills[i] ?? e.hp;
+            const eEvery = everyOf(i);
+            const eOrbs = slotOrbs[i] ?? 0;
+            const eDead = i > 0 && e.hp <= 0;
+            const isTarget = i === activeTarget && !eDead;
+            const eCanTap = canTapField && e.hp > 0;
+            return (
+              <div key={`${enemyIdx}-${i}`} className="battle-enemy-group">
+                <button
+                  type="button"
+                  className={`battle-enemy battle-enemy-slot${isTarget ? ' is-targeted' : ''}${eDead ? ' is-defeated' : ''}${i === 0 && dizzy ? ' is-dizzy' : ''}${i === 0 && charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${i === 0 && rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
+                  ref={(el) => {
+                    enemyRefs.current[i] = el as unknown as HTMLDivElement | null;
+                  }}
+                  style={{ ...slot.box, width: slot.size, height: slot.size }}
+                  onPointerDown={(ev) => {
+                    if (eCanTap) ev.stopPropagation();
+                  }}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    if (eCanTap) onSelectEnemy(i);
+                  }}
+                  disabled={!eCanTap}
+                  aria-label={`${eMon.name}${isTarget ? '（ねらっている てき）' : 'を ねらう'} モヤ ${eHp}`}
+                >
+                  {isTarget && (
+                    <span className="target-reticle" aria-hidden="true">
+                      🎯
+                    </span>
+                  )}
+                  <div className="haze" style={{ opacity: eDead ? 0 : hazeOf(i) }} aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  <Mon id={eId} size={slot.size} gems={i === 0 ? gems : undefined} shiny={shadowBoss && i === 0} bob={phase === 'ask' && e.hp > 0} />
+                  {i === 0 && dizzy && (
+                    <span className="dizzy-stars" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={`mini-moya-row${isTarget ? ' is-targeted' : ''}${eDead ? ' is-defeated' : ''}${attackingSlot === i ? ' is-attacking' : ''}`}
+                  style={slot.bar}
+                  onPointerDown={(ev) => {
+                    if (eCanTap) ev.stopPropagation();
+                  }}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    if (eCanTap) onSelectEnemy(i);
+                  }}
+                  disabled={!eCanTap}
+                  aria-label={`${eMon.name} モヤ ${eHp}`}
+                >
+                  <span className="mini-orbs" aria-hidden="true">
+                    {Array.from({ length: eEvery }, (_, k) => (
+                      <span key={k} className={`mini-orb${k < eOrbs ? ' is-on' : ''}`} />
+                    ))}
+                  </span>
+                  <span className="mini-hp-bar">
+                    <span className="mini-hp-fill" style={{ width: `${(eFill / Math.max(1, e.maxHp)) * 100}%` }} />
+                    <span className="mini-hp-num">{eDead ? '0' : eHp}</span>
+                  </span>
+                  <TypeDot type={eMon.type} size={pv ? 13 : 15} />
+                </button>
+              </div>
+            );
+          })
+        )}
+
+        {aoePop &&
+          aoePop.hits.map((h) => {
+            const [sx] = slotCenter(h.index);
+            const s = slotOf(h.index);
+            return (
+              <div key={`${aoePop.key}-${h.index}`} className="pop-aoe-dmg" style={{ left: sx - 70, top: s.box.top + s.size * 0.14, width: 140 }}>
+                {h.damage}
+                {h.bonus > 0 && <small> +{h.bonus}</small>}
+              </div>
+            );
+          })}
 
         {hintOpen && showQuestion && (
           <div className={`hint-card${phase === 'teach' ? ' hint-teach' : ''}`}>
@@ -1384,14 +1864,18 @@ export function BattleScreen() {
           {guardWord}
         </div>
 
-        {/* ひっさつの カットイン */}
+        {/* ひっさつ・パワーチャージの カットイン */}
         <div className="special-dim" ref={dimRef} aria-hidden="true" />
         <div className={`special-cutin special-cutin-${cutin}`} ref={cutinRef} style={{ top: pv ? Math.max(150, L.partnerBox.top - 20) : 236 }}>
-          <Mon id={partnerId} size={pv ? 120 : 160} />
+          <Mon id={cutin === 'skill' && cutinAllyId ? cutinAllyId : partnerId} size={pv ? 120 : 160} shiny={cutin === 'skill' && cutinAllyId ? !!save.collection[cutinAllyId]?.shiny : false} />
           <span className="special-cutin-text">
             {cutin === 'finish' ? (
               <>
                 みんなで <span>フィニッシュ！</span>
+              </>
+            ) : cutin === 'skill' ? (
+              <>
+                パワー <span>チャージ！</span>
               </>
             ) : (
               'ひっさつ！'
@@ -1406,7 +1890,7 @@ export function BattleScreen() {
         </div>
         {callout && allies[callout.slot] && (
           <div
-            key={callout.key}
+            key={`call-${callout.key}`}
             className="ally-callout ally-callout-cheer"
             style={{ left: L.cheer.left, bottom: stage.h - L.cheer.bottom, maxWidth: L.cheer.maxWidth }}
           >
@@ -1414,7 +1898,7 @@ export function BattleScreen() {
           </div>
         )}
         {feverKey > 0 && (
-          <div key={feverKey} className="fever-burst">
+          <div key={`fev-${feverKey}`} className="fever-burst">
             フィーバー！
             <small>メダル 2ばい</small>
           </div>

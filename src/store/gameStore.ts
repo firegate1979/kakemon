@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { MONS, PARTNERS, wildRarityOf, type PartnerKey } from '../data/monsters';
 import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
+import { waveRemainingHp } from '../engine/battle';
 import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
 import { completeDungeon, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
@@ -46,6 +47,7 @@ import {
   WALL_REWARD,
   wallEnemy,
   wallEnemyId,
+  wallMinions,
   wallRage,
   wallWon,
   type WallForecast,
@@ -278,6 +280,7 @@ export function nextWallOf(save: SaveData, dan: number = save.currentDan): WallT
 export interface WallOutlook {
   tile: WallTile;
   enemy: EnemyPlan;
+  minions: EnemyPlan[];
   forecast: WallForecast;
   /** りゆう（1ぎょう） */
   reason: string;
@@ -294,6 +297,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
   const won = wallWon(stage, tile);
   const losses = won ? 0 : wallLosses(stage, tile);
   const enemy = wallEnemy(dan, tile, save.difficulty, losses);
+  const minions = wallMinions(dan, tile, save.difficulty, losses);
   const mine = partyMine(save);
   const party = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
   const team = teamStats(party, save.partnerStage === 2, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan));
@@ -304,6 +308,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
     expectedAccuracy(masteryOf(save, dan)),
     WALL_REGEN,
     tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
+    minions,
   );
   const revenge = Math.round(revengeCut(losses, save.difficulty) * 100);
   const reason = forecastReason(forecast, enemy.type, {
@@ -311,7 +316,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
     canEvolve: evolvableBases(save.collection, save.evoPoints).length > 0,
     revenge,
   });
-  return { tile, enemy, forecast, reason, losses, revenge, won };
+  return { tile, enemy, minions, forecast, reason, losses, revenge, won };
 }
 
 /**
@@ -324,9 +329,11 @@ export function recommendFor(save: SaveData): Party {
   const tile = save.partner ? nextWallOf(save) : null;
   if (tile !== null) {
     const dan = save.currentDan;
+    const losses = wallLosses(stageProgress(save, dan), tile);
     return recommendForWall(partyMine(save), PARTY_POOL, {
       dan,
-      enemy: wallEnemy(dan, tile, save.difficulty, wallLosses(stageProgress(save, dan), tile)),
+      enemy: wallEnemy(dan, tile, save.difficulty, losses),
+      minions: wallMinions(dan, tile, save.difficulty, losses),
       evolved: save.partnerStage === 2,
       partnerType,
       accuracy: expectedAccuracy(masteryOf(save, dan)),
@@ -594,18 +601,27 @@ export const useGame = create<GameStore>()(
         const gained = earned + grant.medalBonus;
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
-        const met = wallEnemyHere ? [wallEnemyHere] : battle.enemies.slice(0, battle.enemyIndex + 1).flatMap((e) => (e.id && !noDrops ? [e.id] : []));
+        const met = wallEnemyHere
+          ? [wallEnemyHere, ...(battle.field?.slice(1) ?? []).flatMap((e) => (e.id ? [e.id] : []))]
+          : battle.enemies.slice(0, battle.enemyIndex + 1).flatMap((e, i) => {
+              if (noDrops) return [];
+              const ids =
+                i === battle.enemyIndex && battle.field?.length
+                  ? battle.field.map((f) => f.id)
+                  : [e.id, ...(e.minions?.map((m) => m.id) ?? [])];
+              return ids.filter((id): id is string => !!id);
+            });
         const rewardMons = wallReward?.mon && wallEnemyHere ? [wallEnemyHere] : [];
         const { collection, results: drops } = applyDrops(markSeen(save.collection, met), noDrops ? rewardMons : battle.drops);
-        const foe = battle.enemies[battle.enemyIndex];
+        const wallRem = waveRemainingHp(battle);
         const wall: WallSummary | null =
           wallTile === null
             ? null
             : {
                 tile: wallTile,
                 won,
-                remaining: won ? 0 : (foe?.hp ?? 0),
-                maxHp: foe?.maxHp ?? 0,
+                remaining: won ? 0 : wallRem.remaining,
+                maxHp: wallRem.maxHp,
                 firstWin: wallFirstWin,
                 rewardMedals: wallReward?.medals ?? 0,
                 rewardMon: rewardMons.length > 0 ? (drops[0] ?? null) : null,

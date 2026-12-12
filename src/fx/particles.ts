@@ -6,7 +6,7 @@ import { STAGE_H, STAGE_W } from '../layout/stage';
 
 export { STAGE_H, STAGE_W };
 
-type Kind = 'star' | 'spark' | 'medal' | 'confetti' | 'ring';
+type Kind = 'star' | 'spark' | 'medal' | 'confetti' | 'ring' | 'heart';
 
 interface Particle {
   kind: Kind;
@@ -34,9 +34,18 @@ interface Particle {
 }
 
 const STAR_COLORS = ['#fff7ae', '#ffd23f', '#ffffff', '#ffb347', '#9be7ff'];
+const HEART_COLORS = ['#ff6f91', '#ff9ec4', '#7bd86a', '#a8f08a', '#ffffff'];
 const CONFETTI_COLORS = ['#ff5d8f', '#ffd23f', '#4dc3ff', '#7bd86a', '#c07bff', '#ff9f43'];
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+function heartPath(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.9);
+  ctx.bezierCurveTo(-r * 1.15, r * 0.2, -r * 1.15, -r * 0.85, 0, -r * 0.32);
+  ctx.bezierCurveTo(r * 1.15, -r * 0.85, r * 1.15, r * 0.2, 0, r * 0.9);
+  ctx.closePath();
+}
 
 function starPath(ctx: CanvasRenderingContext2D, r: number) {
   ctx.beginPath();
@@ -149,6 +158,28 @@ export class ParticleSystem {
   /** 光の輪がひろがる。 */
   ring(x: number, y: number, color = '#ffffff', size = 150) {
     this.add({ kind: 'ring', x, y, life: 0.42, size, color });
+  }
+
+  /** ハートが ふわっと のぼる（かいふくスキル）。 */
+  hearts(x: number, y: number, count = 14) {
+    const n = this.count(count);
+    for (let i = 0; i < n; i++) {
+      this.add({
+        kind: 'heart',
+        x: x + rand(-48, 48),
+        y: y + rand(-18, 22),
+        vx: rand(-55, 55),
+        vy: rand(-220, -110),
+        gravity: -40,
+        drag: 1.1,
+        life: rand(0.75, 1.15),
+        delay: rand(0, 0.16),
+        size: rand(10, 17),
+        rot: rand(-0.28, 0.28),
+        spin: rand(-1.5, 1.5),
+        color: HEART_COLORS[i % HEART_COLORS.length],
+      });
+    }
   }
 
   /** メダルが とびだして カウンターへ すいこまれる。 */
@@ -326,6 +357,18 @@ export class ParticleSystem {
         ctx.arc(0, 0, p.size * (0.25 + e * 0.75), 0, Math.PI * 2);
         ctx.lineWidth = 14 * (1 - t) + 2;
         ctx.strokeStyle = p.color;
+        ctx.stroke();
+        break;
+      }
+      case 'heart': {
+        const s = t < 0.18 ? t / 0.18 : 1 - Math.max(0, (t - 0.65) / 0.35);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = Math.min(1, s + 0.15);
+        heartPath(ctx, p.size * Math.max(0.1, s));
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#241445';
         ctx.stroke();
         break;
       }

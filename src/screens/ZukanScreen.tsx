@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
-import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, TypeBadge } from '../components/ui';
+import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, SkillBox, TypeBadge } from '../components/ui';
 import { isBossId, LEGEND_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
 import { STAGE_ORDER, stageOf } from '../data/stages';
 import { isSeen } from '../engine/drops';
@@ -249,6 +249,7 @@ export function ZukanScreen() {
                   ) : (
                     <RoleList roles={rolesOf(entry.monId)} size={24} />
                   )}
+                  <SkillBox monId={entry.monId} compact={portrait} />
                 </div>
               )}
               {entry.kizuna !== null && (

@@ -63,6 +63,8 @@ export interface TeamStats {
   partnerType?: MonType;
   /** 3すくみ用: なかまの ぞくせい（スロット順） */
   allyTypes?: MonType[];
+  /** バトルの アクティブスキル用: なかまの id（スロット順） */
+  allyIds?: string[];
   /** しまの「つよさの たんい」（わたさない時は 5 ＝ 5のしま） */
   unit?: number;
 }
@@ -101,7 +103,7 @@ export function teamStats(
     specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
   if (unit !== BASE_UNIT) stats.unit = unit;
-  return partnerType ? { ...stats, partnerType, allyTypes: members.map((id) => typeOf(id)) } : stats;
+  return partnerType ? { ...stats, partnerType, allyTypes: members.map((id) => typeOf(id)), allyIds: members.slice() } : stats;
 }
 
 /** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5。ほかの しまは たんい ぶん）。 */

@@ -23,14 +23,15 @@
  *
  * 数字は ぜんぶ「5のしま かんさん」で もち、しまの たんい（scaleForDan）に なおして つかう。
  */
-import { ISLAND_MONS, MONS, rarityOf, rolesOf, typeOf, type MonType, type Role } from '../data/monsters';
+import { ISLAND_MONS, MONS, rarityOf, rolesOf, typeOf, wildRarityOf, type MonType, type Role } from '../data/monsters';
 import { enemyAttackWith, pursuitWith, PARTNER_PURSUIT, teamMatchup, TRIANGLE, weakAgainst } from './affinity';
 import type { Collection } from './gacha';
 import { damageTaken, PARTY_SIZE, rolePower, teamStats, type Party, type TeamStats } from './party';
 import { makeQuestion } from './questions';
 import { pick, shuffle, type Rng } from './rng';
-import { BASE_UNIT, scaled, unitOf } from './scale';
+import { BASE_UNIT, scaled, toUnit, unitOf } from './scale';
 import { ADVENTURE_CHOICES, BOSS_CHOICES, scaleForDan, type BattlePlan, type Difficulty, type EnemyPlan } from './session';
+import { skillAoeBonusValue, skillHealValue, skillOf } from './skills';
 import { MAX_MASTERY, MULTIPLIERS, type MasteryMap } from './types';
 
 /** かべの マス: 3 = おおモヤ③ / 6 = おおモヤ⑥ / 7 = ぬし。 */
@@ -172,6 +173,60 @@ export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 
   return e;
 }
 
+/**
+ * かべのおとも（同じ しまの やせいモンから えらぶ）。
+ * - おおモヤ③⑥: おとも 1体（計 2体）
+ * - ぬし 1のしま: おとも 1体（計 2体）
+ * - ぬし 5のしま以降: おとも 2体（計 3体）
+ */
+export function wallMinionIds(dan: number, tile: WallTile): string[] {
+  const island = ISLAND_MONS[dan] ?? ISLAND_MONS[5];
+  const leaderId = wallEnemyId(dan, tile);
+  const candidates = island.wildIds.filter((id) => id !== leaderId);
+  const r1 = candidates.filter((id) => rarityOf(id) === 1);
+  const r2 = candidates.filter((id) => rarityOf(id) === 2);
+  if (tile === 3) return [r1[0] ?? candidates[0]].filter(Boolean);
+  if (tile === 6) return [r1[1] ?? r1[0] ?? candidates[0]].filter(Boolean);
+  if (dan === 1) return [r1[0] ?? candidates[0]].filter(Boolean);
+  const first = r1[0] ?? candidates[0];
+  const diffType = (id: string) => id !== first && typeOf(id) !== typeOf(first);
+  const second = r2.find(diffType) ?? r1.find(diffType) ?? r2.find((id) => id !== first) ?? r1.find((id) => id !== first) ?? candidates.find((id) => id !== first);
+  return [first, second].filter((id): id is string => !!id);
+}
+
+/** かべの おとも（しまの たんいに なおした 数字）。 */
+export function wallMinions(dan: number, tile: WallTile, difficulty: Difficulty = 'normal', losses = 0): EnemyPlan[] {
+  const base = wallBase(dan, tile);
+  const d = WALL_DIFFICULTY[difficulty];
+  const cut = revengeCut(losses, difficulty);
+  const easyExtra = difficulty === 'easy' ? 0.85 : 1;
+  const ids = wallMinionIds(dan, tile);
+  const specs: { hpRatio: number; atkRatio: number; attackEvery: number }[] =
+    tile !== NUSHI_TILE
+      ? [{ hpRatio: 0.2, atkRatio: 0.5, attackEvery: 3 }]
+      : dan === 1
+        ? [{ hpRatio: 0.18, atkRatio: 0.4, attackEvery: 4 }]
+        : [
+            { hpRatio: 0.16, atkRatio: 0.35, attackEvery: 4 },
+            { hpRatio: 0.13, atkRatio: 0.3, attackEvery: 5 },
+          ];
+  return ids.map((id, idx) => {
+    const spec = specs[Math.min(idx, specs.length - 1)];
+    const five: EnemyPlan = {
+      hp: round5(Math.max(30, base.hp * spec.hpRatio * d.hpMul * easyExtra * (1 - cut))),
+      attack: round5(Math.max(5, base.attack * spec.atkRatio * d.attackMul)),
+    };
+    return {
+      ...scaleForDan(five, dan),
+      id,
+      type: typeOf(id),
+      rarity: wildRarityOf(id),
+      minion: true,
+      attackEvery: spec.attackEvery,
+    };
+  });
+}
+
 export interface WallOptions {
   dan: number;
   tile: WallTile;
@@ -183,11 +238,14 @@ export interface WallOptions {
 }
 
 /**
- * かべバトルの よてい: だん×1〜だん×9 を 1回ずつ（ばらばら・さいごの 問題は ×6〜×9）。てきは 1体。
+ * かべバトルの よてい: だん×1〜だん×9 を 1回ずつ（ばらばら・さいごの 問題は ×6〜×9）。
+ * おおモヤは 計2体、ぬしは 1のしま2体／5のしま以降3体。
  * 出題・問題数・おぼえ度の 判定は つよさの せっていにも パーティにも よらない。
  */
 export function buildWall(rng: Rng, opts: WallOptions): BattlePlan {
   const { dan, tile } = opts;
+  const difficulty = opts.difficulty ?? 'normal';
+  const losses = opts.losses ?? 0;
   const endless = tile === NUSHI_TILE;
   const last = pick(rng, MULTIPLIERS.filter((b) => b >= WALL_LAST_FROM));
   const order = [...shuffle(rng, MULTIPLIERS.filter((b) => b !== last)), last];
@@ -204,11 +262,13 @@ export function buildWall(rng: Rng, opts: WallOptions): BattlePlan {
   // ぬしは 4たく、おおモヤは いつもの ぼうけんと 同じ 3たく
   const choices = tile === NUSHI_TILE ? BOSS_CHOICES : ADVENTURE_CHOICES;
   const questions = order.map((b) => makeQuestion(b, choices, rng, dan));
+  const leader = wallEnemy(dan, tile, difficulty, losses);
+  const minions = wallMinions(dan, tile, difficulty, losses);
   return {
     questions,
-    enemies: [wallEnemy(dan, tile, opts.difficulty ?? 'normal', opts.losses ?? 0)],
+    enemies: [{ ...leader, ...(minions.length > 0 ? { minions } : {}) }],
     attackEvery: WALL_ATTACK_EVERY,
-    wall: { regen: WALL_REGEN, thrill: opts.thrill === true, ...(endless ? { endless: true, rage: wallRage(dan, tile, opts.difficulty ?? 'normal') } : {}) },
+    wall: { regen: WALL_REGEN, thrill: opts.thrill === true, ...(endless ? { endless: true, rage: wallRage(dan, tile, difficulty) } : {}) },
   };
 }
 
@@ -257,6 +317,8 @@ export function forecastWall(
   regen = WALL_REGEN,
   /** ぬし（たおせるまで つづく）: 1しゅうごとに ふえる こうげき（しまの たんい）。わたすと ぬしの ルールで みこむ */
   endless: { rage: number } | null = null,
+  /** おとも（わたした時は 複数敵＋スキル込みで みこむ） */
+  minions: readonly Pick<EnemyPlan, 'hp' | 'attack' | 'type' | 'attackEvery'>[] = [],
 ): WallForecast {
   const unit = team.unit ?? BASE_UNIT;
   const acc = Math.max(0, Math.min(1, accuracy));
@@ -266,6 +328,98 @@ export function forecastWall(
     team.pursuits.reduce((n, v, i) => n + pursuitWith(v, affinity.allies[i] ?? 'even'), 0) + (affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
   const hitWith = (attack: number) => damageTaken(enemyAttackWith(attack, affinity.guard, affinity.exposed, unit), team.defense, unit);
   const hit = hitWith(enemy.attack);
+  if (minions.length > 0) {
+    const totalHp = enemy.hp + minions.reduce((n, m) => n + m.hp, 0);
+    const skills = (team.allyIds ?? []).map((id) => skillOf(id)).filter((sk): sk is NonNullable<typeof sk> => sk !== null);
+    const minionAff = minions.map((m) => teamMatchup(team.partnerType, team.allyTypes ?? [], m.type));
+    const minionHitWith = (idx: number) => {
+      const m = minions[idx];
+      const af = minionAff[idx];
+      return damageTaken(enemyAttackWith(m.attack, af.guard, af.exposed, unit), team.defense, unit);
+    };
+    const minionHps = minions.map((m) => m.hp);
+    let partyHp = team.maxHp;
+    let expected = 0;
+    let firstTries = 0;
+    let specials = 0;
+    let downs = 0;
+    let barrier = 0;
+    let barrierHalf = 0;
+    const skillFired = skills.map(() => 0);
+    const applyBlock = (rawDmg: number) => {
+      if (rawDmg <= 0) return 0;
+      if (barrier > 0) {
+        barrier -= 1;
+        return 0;
+      }
+      if (barrierHalf > 0) {
+        barrierHalf -= 1;
+        return toUnit(rawDmg / 2, unit);
+      }
+      return rawDmg;
+    };
+    const limit = endless ? 200 : total;
+    for (let n = 1; n <= limit && (endless ? partyHp > 0 : true); n++) {
+      let dmg = dan * 5 + perAnswer * acc;
+      if (Math.floor(firstTries / 5) > specials) {
+        specials += 1;
+        dmg += (team.specialHits - 1) * dan * 5;
+      }
+      if (!endless && n === total) dmg += (team.specialHits - 1) * dan * 7.5;
+      const aliveMinions = minionHps.filter((h) => h > 0).length;
+      skills.forEach((sk, idx) => {
+        if (Math.floor(firstTries / sk.maxGauge) > skillFired[idx]) {
+          skillFired[idx] += 1;
+          if (sk.kind === 'hp') partyHp = Math.min(team.maxHp, partyHp + skillHealValue(sk, unit));
+          else if (sk.kind === 'def') {
+            barrier = Math.max(barrier, sk.barrierHits);
+            barrierHalf = Math.max(barrierHalf, sk.barrierHalfHits);
+          } else if (sk.kind === 'sp') dmg += sk.extraHits * dan * 5;
+          else if (sk.kind === 'atk') dmg += (dan * 5 + skillAoeBonusValue(sk, unit)) * aliveMinions + skillAoeBonusValue(sk, unit);
+        }
+      });
+      expected += dmg;
+      let rem = dmg;
+      for (let i = 0; i < minionHps.length && rem > 0; i++) {
+        if (minionHps[i] <= 0) continue;
+        const cut = Math.min(minionHps[i], rem);
+        minionHps[i] -= cut;
+        rem -= cut;
+      }
+      firstTries += acc;
+      if (expected >= totalHp) break;
+      const canAttack = endless || n < total;
+      if (canAttack) {
+        let turnDmg = 0;
+        if (n % WALL_ATTACK_EVERY === 0) {
+          const bossAtk = endless ? enemy.attack + Math.floor((n - 1) / MULTIPLIERS.length) * endless.rage : enemy.attack;
+          turnDmg += applyBlock(hitWith(bossAtk));
+        }
+        minions.forEach((m, idx) => {
+          if (minionHps[idx] > 0 && n % (m.attackEvery ?? 3) === 0) turnDmg += applyBlock(minionHitWith(idx));
+        });
+        if (turnDmg > 0) {
+          partyHp -= turnDmg;
+          if (partyHp <= 0) {
+            downs += 1;
+            if (endless) break;
+            partyHp = Math.ceil(team.maxHp / 2);
+            expected -= Math.round(enemy.hp * regen);
+          }
+        }
+      }
+    }
+    const ratio = totalHp > 0 ? Math.max(0, expected) / totalHp : 9;
+    return {
+      level: ratio >= FORECAST_GOOD ? 'good' : ratio >= FORECAST_EVEN ? 'even' : 'hard',
+      ratio,
+      expected: Math.round(Math.max(0, expected)),
+      hp: totalHp,
+      downs,
+      guard: affinity.guard,
+      goodAlly: affinity.allies.includes('good'),
+    };
+  }
   if (endless) {
     // ぬし（たおせるまで つづく）: げんきが なくなる までに へらせる モヤ（その 問題で たおせば こうげきは こない）
     let partyHp = team.maxHp;
@@ -352,6 +506,8 @@ export function forecastReason(f: WallForecast, enemyType: MonType | undefined, 
 export interface WallRecommendContext {
   dan: number;
   enemy: Pick<EnemyPlan, 'hp' | 'attack' | 'type'>;
+  /** おとも（いる時は 複数敵＋スキル込みで 予報する） */
+  minions?: readonly Pick<EnemyPlan, 'hp' | 'attack' | 'type' | 'attackEvery'>[];
   /** あいぼうが しんか している */
   evolved: boolean;
   partnerType?: MonType;
@@ -375,7 +531,15 @@ export function recommendForWall(
   if (mine.length === 0) return [];
   const unit = unitOf(ctx.dan);
   const score = (party: readonly string[]) => {
-    const f = forecastWall(teamStats(party, ctx.evolved, roles, ctx.partnerType, unit), ctx.enemy, ctx.dan, ctx.accuracy, WALL_REGEN, ctx.endless ?? null);
+    const f = forecastWall(
+      teamStats(party, ctx.evolved, roles, ctx.partnerType, unit),
+      ctx.enemy,
+      ctx.dan,
+      ctx.accuracy,
+      WALL_REGEN,
+      ctx.endless ?? null,
+      ctx.minions,
+    );
     return { ratio: f.ratio, downs: f.downs, power: party.reduce((n, id) => n + rolePower(id, roles), 0) };
   };
   const combos: string[][] = [];

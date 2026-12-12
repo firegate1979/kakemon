@@ -443,3 +443,107 @@ describe('バッグ（ぼうけんで なかまに なった子が とびこむ�
     expect(tall.enemyRow).toEqual({ left: 276, top: 106, width: 250, height: 24 });
   });
 });
+
+describe('複数敵（2〜3体）でも 式・ヒント・選択肢・なかまと 重ならない', () => {
+  interface R {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }
+  const of = (r: { left: number; top: number; width: number; height: number }): R => ({ left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height });
+  const sq = (b: { left: number; top: number }, size: number): R => ({ left: b.left, top: b.top, right: b.left + size, bottom: b.top + size });
+  const overlaps = (a: R, b: R) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it('iPad よこむき（1024×768）: 2体・3体 どのてき・ミニゲージも 式・ヒント・選択肢・ひっさつと 重ならない', () => {
+    const fixedParts: R[] = [
+      { left: 322, top: 76, right: 702, bottom: 184 }, // 式
+      { left: 417, top: 198, right: 607, bottom: 198 + 9 * 20 + 8 * blockGap(20) + 86 }, // ヒント
+      { left: 0, top: 596, right: 1024, bottom: 736 }, // 選択肢
+    ];
+    for (const enemyCount of [2, 3] as const) {
+      for (const [isBoss, choices] of [[false, 3], [true, 4]] as const) {
+        const L = battleLayout({ w: 1024, h: 768, portrait: false }, isBoss, choices, enemyCount);
+        expect(L.enemySlots).toHaveLength(enemyCount);
+        const partner = sq(L.partnerBox, L.partnerSize);
+        const ui = [...fixedParts, partner, of(L.teamHp), of(L.enemyRow), of(L.special), of(L.specialGauge), ...L.allyBoxes.map((b) => sq(b, L.allySize))];
+        for (let i = 0; i < L.enemySlots.length; i++) {
+          const slot = L.enemySlots[i];
+          const body = of(slot.bounds);
+          const bar = of(slot.bar);
+          for (const rect of [body, bar]) {
+            expect(rect.left).toBeGreaterThanOrEqual(0);
+            expect(rect.right).toBeLessThanOrEqual(1024);
+            expect(rect.top).toBeGreaterThanOrEqual(0);
+            expect(rect.bottom).toBeLessThanOrEqual(768);
+            for (const other of ui) {
+              expect(overlaps(rect, other), `count=${enemyCount} boss=${isBoss} i=${i}`).toBe(false);
+            }
+          }
+          expect(overlaps(sq(slot.box, slot.size), bar), `self bar overlap i=${i}`).toBe(false);
+          for (let j = i + 1; j < L.enemySlots.length; j++) {
+            const otherSlot = L.enemySlots[j];
+            expect(overlaps(body, of(otherSlot.bounds)), `slot overlap ${i}-${j}`).toBe(false);
+            expect(overlaps(body, of(otherSlot.bar)), `slot bar overlap ${i}-${j}`).toBe(false);
+            expect(overlaps(bar, of(otherSlot.bounds)), `bar slot overlap ${i}-${j}`).toBe(false);
+            expect(overlaps(bar, of(otherSlot.bar)), `bar overlap ${i}-${j}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('スマホ たてむき（390×844 H=1169 および H=900〜1200）: 2体・3体で 重なり・はみ出しゼロ', () => {
+    const heights = [1169];
+    for (let h = PORTRAIT_MIN_H; h <= PORTRAIT_MAX_H; h += 25) heights.push(h);
+    for (const h of heights) {
+      for (const enemyCount of [2, 3] as const) {
+        for (const [isBoss, choices] of [[false, 3], [true, 4]] as const) {
+          const L = battleLayout({ w: PORTRAIT_W, h, portrait: true }, isBoss, choices, enemyCount);
+          const p = L.portrait!;
+          const tag = `h=${h} count=${enemyCount} boss=${isBoss}`;
+          expect(L.enemySlots).toHaveLength(enemyCount);
+          const partner = sq(L.partnerBox, L.partnerSize);
+          const allies = L.allyBoxes.map((b) => sq(b, L.allySize));
+          const ui: R[] = [
+            { left: 0, top: 0, right: PORTRAIT_W, bottom: 64 },
+            of(L.teamHp),
+            of(L.enemyRow),
+            { left: L.combo.left, top: L.combo.top, right: L.combo.left + 150, bottom: L.combo.top + PORTRAIT_COMBO_H },
+            partner,
+            ...allies,
+            { left: 0, top: p.questionTop, right: PORTRAIT_W, bottom: p.questionTop + p.questionHeight },
+            of(L.special),
+            of(L.specialGauge),
+          ];
+          expect(overlaps(allies[0], allies[1]), tag).toBe(false);
+          for (const a of allies) {
+            expect(overlaps(a, partner), tag).toBe(false);
+            expect(a.bottom, tag).toBeLessThanOrEqual(p.questionTop);
+          }
+          for (let i = 0; i < L.enemySlots.length; i++) {
+            const slot = L.enemySlots[i];
+            const body = of(slot.bounds);
+            const bar = of(slot.bar);
+            for (const rect of [body, bar]) {
+              expect(rect.left, tag).toBeGreaterThanOrEqual(0);
+              expect(rect.right, tag).toBeLessThanOrEqual(PORTRAIT_W);
+              expect(rect.bottom, tag).toBeLessThanOrEqual(p.questionTop);
+              for (const other of ui) {
+                expect(overlaps(rect, other), `${tag} i=${i} vs ${JSON.stringify(other)}`).toBe(false);
+              }
+            }
+            expect(overlaps(sq(slot.box, slot.size), bar), `${tag} self bar ${i}`).toBe(false);
+            for (let j = i + 1; j < L.enemySlots.length; j++) {
+              const otherSlot = L.enemySlots[j];
+              expect(overlaps(body, of(otherSlot.bounds)), `${tag} slot ${i}-${j}`).toBe(false);
+              expect(overlaps(body, of(otherSlot.bar)), `${tag} body-bar ${i}-${j}`).toBe(false);
+              expect(overlaps(bar, of(otherSlot.bounds)), `${tag} bar-body ${i}-${j}`).toBe(false);
+              expect(overlaps(bar, of(otherSlot.bar)), `${tag} bar-bar ${i}-${j}`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
+});

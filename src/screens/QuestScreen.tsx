@@ -925,9 +925,23 @@ export function QuestScreen() {
                   <span>{shadowBossModal ? `モヤ${wallEnemyMon.name}` : wallEnemyMon.name}</span>
                   <TypeBadge type={wallEnemyMon.type} />
                   <span className="wall-hp-pill">モヤ {outlook.enemy.hp}</span>
+                  {outlook.minions.length > 0 && (
+                    <span className="wall-minions-pill">＋おとも {outlook.minions.length}たい</span>
+                  )}
                   {outlook.revenge > 0 && <span className="wall-revenge-pill">リベンジ −{outlook.revenge}%！</span>}
                   {save.wallThrill && <span className="wall-thrill-pill">スリル ON</span>}
                 </p>
+                {outlook.minions.length > 0 && (
+                  <div className="wall-dialog-minions">
+                    {outlook.minions.map((m, idx) => (
+                      <span key={`${m.id}-${idx}`} className="wall-minion-chip">
+                        {m.id && <Mon id={m.id} size={22} />}
+                        <span>{m.id ? MONS[m.id]?.name : 'おとも'}</span>
+                        <span className="wall-minion-hp">HP {m.hp}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p className="wall-dialog-rule">
                   {isNushiModal ? 'たおせるまで つづく！ げんきが 0 に なる まえに たおそう！' : '9もん までに モヤを 0 に できたら かち！'}
                 </p>
