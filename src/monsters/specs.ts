@@ -7,6 +7,33 @@ import { SHINWA_ART } from './shinwaArt';
 import type { BossSpec, MonSpec } from './parts';
 
 export const MON_SPECS: Readonly<Record<string, MonSpec>> = {
+  hibotan: { body: 'kagaridai', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'hibana', pattern: 'suji', face: 'wink' },
+  akaren: { body: 'tokeiban', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'kagi', pattern: 'uroko', face: 'hoho' },
+  suminon: { body: 'mikazuki', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'tsuki', pattern: 'shizuku', face: 'muku' },
+  homuring: { body: 'yoake', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'neko', pattern: 'wa', face: 'kiri' },
+  akabera: { body: 'hako', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'maru', pattern: 'suji', face: 'utouto' },
+  akagiki: { body: 'kumogata', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'hire', pattern: 'uroko', face: 'pakkun' },
+  kitsuen: { body: 'maru', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'usagi', pattern: 'shizuku', face: 'neko', extras: ['wa'] },
+  reppika: { body: 'tori', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'happa', pattern: 'wa', face: 'niko', extras: ['kirakira'] },
+
+  kagetiku: { body: 'mikazuki', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'neko', pattern: 'uroko', face: 'muku' },
+  nemuzuki: { body: 'yoake', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'maru', pattern: 'shizuku', face: 'kiri' },
+  kurokoma: { body: 'hako', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'hire', pattern: 'wa', face: 'utouto' },
+  tokihane: { body: 'kumogata', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'usagi', pattern: 'suji', face: 'pakkun' },
+  kagetsubo: { body: 'maru', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'happa', pattern: 'uroko', face: 'neko' },
+  kurobari: { body: 'tori', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'hibana', pattern: 'shizuku', face: 'niko' },
+  mawarin: { body: 'kagaridai', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'kagi', pattern: 'wa', face: 'wink', extras: ['wa'] },
+  yomigane: { body: 'tokeiban', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'tsuki', pattern: 'suji', face: 'hoho', extras: ['kirakira'] },
+
+  tsukumo: { body: 'hako', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'usagi', pattern: 'shizuku', face: 'utouto' },
+  susupii: { body: 'kumogata', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'happa', pattern: 'wa', face: 'pakkun' },
+  mochirin: { body: 'maru', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'hibana', pattern: 'suji', face: 'neko' },
+  hikarimo: { body: 'tori', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'kagi', pattern: 'uroko', face: 'niko' },
+  ginmimi: { body: 'kagaridai', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'tsuki', pattern: 'shizuku', face: 'wink' },
+  komochi: { body: 'tokeiban', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'neko', pattern: 'wa', face: 'hoho' },
+  tsukibue: { body: 'mikazuki', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'maru', pattern: 'suji', face: 'muku', extras: ['wa'] },
+  ginhane: { body: 'yoake', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'hire', pattern: 'uroko', face: 'kiri', extras: ['kirakira'] },
+
   /* ───── 1のしま（1）───── */
   hitotsume: { body: 'maru', motif: { on: 'eye', kind: 'hitotsume', count: 1 }, tail: 'maru' },
   hitoha: { body: 'futa', motif: { on: 'crest', kind: 'happa', count: 1 }, ears: 'maru', face: 'neko' },
@@ -89,7 +116,19 @@ export const MON_SPECS: Readonly<Record<string, MonSpec>> = {
   amateru: { body: 'tori', motif: { on: 'orbit', kind: 'magatama', count: 9 }, tail: 'honoo', face: 'kuchibashi', arms: 'none', extras: ['tsubasa', 'wa', 'kirakira'] },
 };
 
+export const CONTINENT_SPECIAL_SPECS: Readonly<Record<string, MonSpec>> = {
+  zoroen: { body: 'kagaridai', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'hibana', pattern: 'uroko', face: 'wink', extras: ['kanmuri', 'kirakira'] },
+  goukarei: { body: 'tokeiban', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'hibana', pattern: 'shizuku', face: 'kiri', extras: ['tsubasa', 'kirakira'] },
+  yoruguru: { body: 'mikazuki', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'kagi', pattern: 'shizuku', face: 'wink', extras: ['kanmuri', 'kirakira'] },
+  tokikage: { body: 'yoake', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'kagi', pattern: 'wa', face: 'kiri', extras: ['tsubasa', 'kirakira'] },
+  mangekko: { body: 'hako', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'tsuki', pattern: 'wa', face: 'wink', extras: ['kanmuri', 'kirakira'] },
+  tsukishiro: { body: 'kumogata', motif: { on: 'bundle', kind: 'hoshi', count: 15 }, ears: 'tsuki', pattern: 'suji', face: 'kiri', extras: ['tsubasa', 'kirakira'] },
+};
+
 export const BOSS_SPECS: Readonly<Record<string, BossSpec>> = {
+  enzunk: { crown: { kind: 'ten', count: 11 }, horns: 'tsuno', tail: 'honoo' },
+  tokicchi: { crown: { kind: 'shikaku', count: 12 }, horns: 'iwa', tail: 'rokkaku' },
+  mochicchi: { crown: { kind: 'hoshi', count: 15 }, horns: 'hanabira', tail: 'hana' },
   icchi: { crown: { kind: 'sugi', count: 1 }, horns: 'none', tail: 'happa' },
   nicchi: { crown: { kind: 'shizuku', count: 2 }, horns: 'hire', tail: 'hire' },
   jucchi: { crown: { kind: 'honoo', count: 10 }, horns: 'iwa', tail: 'honoo' },
@@ -115,12 +154,12 @@ export const HAND_DRAWN_IDS: readonly string[] = [
 
 /** その子の 絵が あるか（手がき・モンビルダー・ぬしビルダーの どれか）。 */
 export function hasArt(id: string): boolean {
-  return HAND_DRAWN_IDS.includes(id) || id in MON_SPECS || id in BOSS_SPECS;
+  return HAND_DRAWN_IDS.includes(id) || id in MON_SPECS || id in BOSS_SPECS || Object.hasOwn(CONTINENT_SPECIAL_SPECS, id);
 }
 
 const LEGEND_ART_IDS: readonly string[] = ['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou'];
 
 /** ぬしと ★4 でんせつは 240×240 の 絵（ほかは 200×200）。 */
 export function viewOf(id: string): number {
-  return id === 'gotchi' || id in BOSS_SPECS || LEGEND_ART_IDS.includes(id) || Object.hasOwn(SHINWA_ART, id) ? 240 : 200;
+  return id === 'gotchi' || id in BOSS_SPECS || Object.hasOwn(CONTINENT_SPECIAL_SPECS, id) || LEGEND_ART_IDS.includes(id) || Object.hasOwn(SHINWA_ART, id) ? 240 : 200;
 }

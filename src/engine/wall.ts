@@ -59,6 +59,10 @@ export const NUSHI_WALL: Readonly<Record<number, { hp: number; attack: number; r
   7: { hp: 1160, attack: 50, rage: 25 },
   8: { hp: 1260, attack: 55, rage: 25 },
   9: { hp: 1380, attack: 60, rage: 30 },
+  11: { hp: 1380, attack: 60, rage: 30 },
+  // やみ・ひかりは 3すくみの ガードが ないぶん、モヤと こうげきを ひかえめに。
+  12: { hp: 1080, attack: 45, rage: 20 },
+  15: { hp: 1130, attack: 45, rage: 20 },
 };
 export const WALL_BASE: Readonly<Record<number, { hp: number; attack: number }>> = NUSHI_WALL;
 const LAST_BASE = NUSHI_WALL[9];

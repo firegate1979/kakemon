@@ -8,6 +8,7 @@ import {
   maneLayout,
   orbitLayout,
   tailLayout,
+  VIEW_MAX,
   type ArmKind,
   type BodyAnchors,
   type BodyKind,
@@ -20,6 +21,7 @@ import {
   type MarkKind,
   type MonSpec,
   type OrbitKind,
+  type PatternKind,
   type TailKind,
 } from './parts';
 
@@ -38,6 +40,18 @@ function Body({ kind }: { kind: BodyKind }) {
   const belly = <ellipse cx={a.belly.cx} cy={a.belly.cy} rx={a.belly.rx} ry={a.belly.ry} fill={B} {...flat} />;
   const shine = <Shine x={a.shine[0]} y={a.shine[1]} />;
   switch (kind) {
+    case 'kagaridai':
+      return <><path d="M48 178 L41 116 L60 63 L82 75 L99 47 L118 75 L143 63 L160 116 L151 178 Q100 194 48 178 Z" fill={A} />{belly}{shine}</>;
+    case 'tokeiban':
+      return <><path d="M51 67 Q100 47 149 67 L163 110 L156 169 Q100 194 44 169 L37 110 Z" fill={A} />{belly}{shine}</>;
+    case 'mikazuki':
+      return <><path d="M112 50 C52 48 31 104 53 150 C75 196 144 202 164 153 C140 172 116 160 109 139 C101 114 146 84 112 50 Z" fill={A} />{belly}{shine}</>;
+    case 'yoake':
+      return <><path d="M43 166 Q32 137 56 103 L76 64 Q99 45 122 64 L144 103 Q168 137 157 166 Q100 196 43 166 Z" fill={A} />{belly}{shine}</>;
+    case 'hako':
+      return <><path d="M52 76 L144 65 Q151 66 157 80 L168 148 Q171 169 151 178 L54 187 Q38 185 36 166 L35 104 Q36 82 52 76 Z" fill={A} />{belly}{shine}</>;
+    case 'kumogata':
+      return <><path d="M44 165 C27 154 32 119 51 111 C49 86 69 72 85 77 C102 48 139 62 142 90 C165 92 176 119 162 136 C176 159 155 181 128 178 C96 193 55 185 44 165 Z" fill={A} />{belly}{shine}</>;
     case 'maru':
       return (
         <>
@@ -141,6 +155,8 @@ function Face({ a, kind, oneEye }: { a: BodyAnchors; kind: FaceKind; oneEye: boo
       <circle cx={mx} cy={y} r={r * 1.75} fill="#fff" strokeWidth={4} />
       <Eye x={mx} y={y + 1} r={r * 1.2} />
     </g>
+  ) : kind === 'wink' ? (
+    <><Eye x={x1} y={y} r={r} /><path d={`M${x2 - r} ${y} q${r} ${-r} ${r * 2} 0`} fill="none" /></>
   ) : kind === 'utouto' ? (
     <g fill="none" strokeWidth={4.5}>
       <path d={`M${x1 - r} ${y + 2} Q${x1} ${y - r} ${x1 + r} ${y + 2}`} />
@@ -159,6 +175,12 @@ function Face({ a, kind, oneEye }: { a: BodyAnchors; kind: FaceKind; oneEye: boo
           <CatMouth x={mx} y={mouthY} />
         </>
       );
+      break;
+    case 'hoho':
+      mouth = <Smile x={mx} y={mouthY - 4} w={27} open />;
+      break;
+    case 'muku':
+      mouth = <ellipse cx={mx} cy={mouthY} rx={5} ry={4} fill={C} strokeWidth={2} />;
       break;
     case 'pakkun':
       mouth = <Smile x={mx} y={mouthY - 2} w={22} open />;
@@ -394,6 +416,12 @@ function TailPart({ kind }: { kind: TailKind }) {
 
 function EarPart({ kind }: { kind: EarKind }) {
   switch (kind) {
+    case 'hibana':
+      return <path d="M0 8 Q-18 -1 -14 -24 L-5 -14 L4 -29 Q16 -7 0 8 Z" fill={C} />;
+    case 'kagi':
+      return <path d="M-5 6 V-18 H-12 V-31 H12 V-18 H5 V6 Z" fill={C} />;
+    case 'tsuki':
+      return <path d="M-3 7 C-20 -3 -17 -26 1 -30 C-7 -15 1 -7 14 -10 C10 0 6 5 -3 7 Z" fill={C} />;
     case 'neko':
       return (
         <>
@@ -638,10 +666,11 @@ function ExtraBack({ kind, a }: { kind: ExtraKind; a: BodyAnchors }) {
   );
   const [lx, ly] = a.arms[0];
   const [rx, ry] = a.arms[1];
+  const widthScale = Math.min(1, (VIEW_MAX - 3 - Math.max(rx - 8, 192 - lx)) / 76);
   return (
     <>
-      <g transform={`translate(${rx - 8} ${ry - 18})`}>{wing}</g>
-      <g transform={`translate(${lx + 8} ${ly - 18}) scale(-1 1)`}>{wing}</g>
+      <g transform={`translate(${rx - 8} ${ry - 18}) scale(${widthScale} 1)`}>{wing}</g>
+      <g transform={`translate(${lx + 8} ${ly - 18}) scale(${-widthScale} 1)`}>{wing}</g>
     </>
   );
 }
@@ -686,6 +715,33 @@ function ExtraFront({ kind, a }: { kind: ExtraKind; a: BodyAnchors }) {
 }
 
 /* ───── くみたて ───── */
+
+/** A bar of ten and up to nine separate pieces share a fixed, bounded badge. */
+function TenAndOnes({ count, kind }: { count: number; kind: MarkKind }) {
+  return (
+    <g strokeWidth={1.4} aria-hidden="true">
+      <rect x={-34} y={-11} width={18} height={22} rx={3} fill={C} />
+      <path d="M-25 -10 V10 M-34 -6 H-16 M-34 -2 H-16 M-34 2 H-16 M-34 6 H-16" fill="none" opacity={0.65} strokeWidth={1} />
+      {Array.from({ length: count - 10 }, (_, i) => (
+        <g key={i} transform={`translate(${-6 + (i % 5) * 9} ${i < 5 ? -5 : 5})`}>
+          <MarkPart kind={kind} r={3.4} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Pattern({ kind, a }: { kind: PatternKind; a: BodyAnchors }) {
+  const { cx, cy, rx } = a.belly;
+  return (
+    <g transform={`translate(${cx} ${cy + 13}) scale(${Math.min(1, rx / 36)})`} stroke={D} strokeWidth={2.5} fill="none">
+      {kind === 'suji' && <path d="M-26 2 L-18 -3 M-9 2 L-1 -3 M8 2 L16 -3" />}
+      {kind === 'uroko' && <path d="M-26 0 Q-20 8 -14 0 Q-8 8 -2 0 Q4 8 10 0 Q16 8 22 0" />}
+      {kind === 'shizuku' && <path d="M-19 -4 Q-28 6 -19 6 Q-10 6 -19 -4 Z M12 -4 Q3 6 12 6 Q21 6 12 -4 Z" />}
+      {kind === 'wa' && <><circle cx={-15} r={4} /><circle cx={0} r={4} /><circle cx={15} r={4} /></>}
+    </g>
+  );
+}
 
 function Assembled({ spec }: { spec: MonSpec }) {
   const a = BODIES[spec.body];
@@ -737,6 +793,12 @@ function Assembled({ spec }: { spec: MonSpec }) {
           </g>
         ))}
       <Body kind={spec.body} />
+      {spec.pattern && <Pattern kind={spec.pattern} a={a} />}
+      {m.on === 'bundle' && (
+        <g transform={`translate(${a.belly.cx} ${a.belly.cy - 3}) scale(${Math.min(1, a.belly.rx / 38)})`}>
+          <TenAndOnes count={m.count} kind={m.kind} />
+        </g>
+      )}
       {m.on === 'belly' &&
         bellyLayout(spec.body, m.count).map((p, i) => (
           <g key={`s${i}`} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
@@ -789,6 +851,9 @@ const GEM_Y = [156, 178, 200];
 
 function BossCrown({ crown }: { crown: BossSpec['crown'] }) {
   const n = crown.count;
+  if (crown.kind === 'ten' || crown.kind === 'hoshi' || crown.kind === 'shikaku') {
+    return <g transform="translate(120 57) scale(1.45)"><rect x={-41} y={-15} width={82} height={30} rx={11} fill={B} strokeWidth={3} /><TenAndOnes count={n} kind={crown.kind} /></g>;
+  }
   // かんむりの 土台（きんの わ）の 上に、だんの 数だけ かざりを ならべる
   const span = n <= 1 ? 0 : n <= 3 ? 28 * (n - 1) + 6 : Math.min(88, 14 * (n - 1));
   const xs = Array.from({ length: n }, (_, i) => 120 + (n <= 1 ? 0 : -span / 2 + (span * i) / (n - 1)));

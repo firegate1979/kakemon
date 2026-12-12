@@ -338,6 +338,39 @@ function Crystal({ x, y, w = 26, h = 76 }: { x: number; y: number; w?: number; h
 
 /** しまごとの けしき（とおくの 山の うしろ）。 */
 function SceneBack({ theme }: { theme: IslandTheme }) {
+  if (theme === 'kaen') return (
+    <g>
+      <circle cx={541} cy={190} r={87} fill="#ffd496" opacity=".7" />
+      <path d="M0 410 L135 292 L220 335 L383 218 L516 340 L664 262 L798 331 L942 237 L1024 320 V580 H0 Z" fill="#963751" />
+      {[95, 249, 794, 933].map((x, i) => (
+        <g key={x} transform={`translate(${x} ${i % 2 ? 414 : 382})`}>
+          <path d="M-45 54 L-24 -44 H24 L47 54 Z" fill="#542944" />
+          <path d="M-23 -45 C-52 -81 -1 -100 -10 -153 C28 -132 14 -105 27 -90 Q44 -68 23 -44 Z" fill="#ff8249" />
+          <path d="M-12 -45 Q-26 -64 3 -100 Q1 -79 16 -67 Q28 -51 14 -45 Z" fill="#ffe385" />
+        </g>
+      ))}
+    </g>
+  );
+  if (theme === 'tokei') return (
+    <g>
+      {[116, 213, 365, 651, 780, 920].map((x, i) => <circle key={x} cx={x} cy={85 + (i * 47) % 134} r={3 + i % 3} fill="#d6eeff" />)}
+      <path d="M0 427 L130 339 L275 413 L424 354 H597 L745 395 L918 334 L1024 420 V550 H0 Z" fill="#382e68" />
+      <path d="M419 427 V234 H445 V196 L512 113 L579 196 V234 H605 V427 Z" fill="#302344" stroke="#8268a4" strokeWidth={8} />
+      <circle cx={512} cy={250} r={52} fill="#f7ddaa" stroke="#ad825b" strokeWidth={9} />
+      <path d="M512 220 V250 L540 260 M512 288 V294 M471 250 H477 M547 250 H553" fill="none" stroke="#523b58" strokeWidth={6} strokeLinecap="round" />
+      <path d="M487 426 V339 Q512 311 537 339 V426 Z" fill="#645283" />
+    </g>
+  );
+  if (theme === 'tsukimi') return (
+    <g>
+      <circle cx={511} cy={163} r={94} fill="#fff5be" />
+      <circle cx={482} cy={135} r={18} fill="#f1d797" opacity=".55" />
+      <circle cx={550} cy={187} r={24} fill="#f1d797" opacity=".5" />
+      <path d="M0 425 Q180 244 372 376 Q542 419 682 343 Q853 263 1024 407 V550 H0 Z" fill="#7370a7" />
+      <path d="M319 446 L368 397 H655 L708 446 Z" fill="#e1ac77" stroke="#76506f" strokeWidth={6} />
+      {[98, 151, 857, 924].map((x, i) => <path key={x} transform={`translate(${x} ${404 + i % 2 * 29})`} d="M0 34 Q12 -9 -9 -53 M3 21 Q-7 -9 -31 -24 M3 12 Q21 -12 31 -14" stroke="#f7d98e" strokeWidth={6} fill="none" strokeLinecap="round" />)}
+    </g>
+  );
   if (theme === 'mori') {
     const trees: [number, number, number][] = [
       [90, 478, 0.9],

@@ -280,8 +280,8 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(fix({ introDans: 'x' }).introDans).toEqual([]);
     // たおした ぬしは ひらいている ことに なる
     expect(fix({ stages: { 5: { bossDefeated: true } } }).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
-    expect(Object.keys(fix({ stages: null }).stages)).toHaveLength(10);
-    expect(Object.keys(fix({ masteryByDan: 'x' }).masteryByDan)).toHaveLength(10);
+    expect(Object.keys(fix({ stages: null }).stages)).toHaveLength(19);
+    expect(Object.keys(fix({ masteryByDan: 'x' }).masteryByDan)).toHaveLength(19);
     // ポイントは 0〜99・ベースに できる子だけ
     expect(fix({ evoPoints: { hitoden: 250, koinobon: 40.7, ryusei: 50, gurenoh: 30, gotchi: 10, nazo: 5, hanago: -3 } }).evoPoints).toEqual({ hitoden: 99, koinobon: 40, ryusei: 50 });
     expect(fix({ evoPoints: null }).evoPoints).toEqual({});
@@ -301,7 +301,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     const now = mergeSave({ ...freshSave(), masteryByDan: { 5: { 3: fact } } as SaveData['masteryByDan'] });
     expect(now.masteryByDan[5][3]).toEqual(fact);
     expect(Object.keys(now.masteryByDan[5])).toHaveLength(9);
-    expect(Object.keys(now.masteryByDan)).toHaveLength(10);
+    expect(Object.keys(now.masteryByDan)).toHaveLength(19);
   });
 });
 

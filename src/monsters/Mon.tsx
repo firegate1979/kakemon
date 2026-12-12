@@ -24,7 +24,7 @@ import {
 import { BuiltBoss, BuiltMon } from './builder';
 import { Daijuoh, Gurenoh, Sunraio, Tsukikagerou, Uzumaking } from './legends';
 import { SHINWA_ART } from './shinwaArt';
-import { BOSS_SPECS, MON_SPECS, viewOf } from './specs';
+import { BOSS_SPECS, CONTINENT_SPECIAL_SPECS, MON_SPECS, viewOf } from './specs';
 
 interface MonProps {
   id: string;
@@ -78,6 +78,13 @@ function drawMon(id: string, gems?: number | boolean[]): ReactNode {
   if (special) return special();
   const hand = ART[id];
   if (hand) return hand(gems);
+  const continental = CONTINENT_SPECIAL_SPECS[id];
+  if (continental) return (
+    <>
+      <path d="M120 14 L220 83 L200 195 L120 222 L40 195 L20 83 Z" fill="none" stroke={"var(--c)"} strokeWidth={MONS[id].rarity === 5 ? 8 : 4} />
+      <g transform="translate(20 18)"><BuiltMon spec={continental} /></g>
+    </>
+  );
   const spec = MON_SPECS[id];
   if (spec) return <BuiltMon spec={spec} />;
   const boss = BOSS_SPECS[id];

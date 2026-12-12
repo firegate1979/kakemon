@@ -1,5 +1,5 @@
 import { LEGEND_IDS, MYTH_IDS, rarityOf, typeOf, WILD_IDS } from '../data/monsters';
-import { STAGE_ORDER } from '../data/stages';
+import { FIRST_ISLAND_ORDER } from '../data/stages';
 import { spareCount } from './fusion';
 import type { Collection } from './gacha';
 import { allMastered } from './mastery';
@@ -21,6 +21,9 @@ export const MYTH_HINT: Readonly<Record<string, string>> = {
   shionami: 'みずの ★4 と、みずの ★3 の あまりで しんか！',
   morinushi: 'くさの ★4 と、くさの ★3 の あまりで しんか！',
   akebono: 'サンライオと ツキカゲロウを ならべて とくべつがったい！',
+  goukarei: '11のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
+  tokikage: '12のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
+  tsukishiro: '15のしまの ★4 と ぬしの しるし3こ、9もんの おぼえ度2で きわみに！',
   kukunokami: 'ぬし 10たいに かって、90もんを おぼえ度2に しよう！',
 };
 
@@ -82,6 +85,6 @@ export function grantMythShards(
 
 export function awardKuku(collection: Collection, stages: Readonly<Record<number, { bossDefeated: boolean }>>, mastery: Readonly<Record<number, MasteryMap>>): Collection {
   if (owns(collection, KUKU_REWARD)) return collection;
-  if (!STAGE_ORDER.every((dan) => stages[dan]?.bossDefeated && allMastered(mastery[dan] ?? {}))) return collection;
+  if (!FIRST_ISLAND_ORDER.every((dan) => stages[dan]?.bossDefeated && allMastered(mastery[dan] ?? {}))) return collection;
   return { ...collection, [KUKU_REWARD]: { count: 1, kizuna: 0, shiny: true, seen: true } };
 }

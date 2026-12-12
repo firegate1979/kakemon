@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_ID, BOSS_IDS, WILD_5, WILD_IDS } from './monsters';
-import { homeDanOf, isStageDan, LEGACY_DAN, nextDan, nextPlayableDan, PLAYABLE_DANS, prevDan, STAGE_ORDER, STAGES, START_DAN, stageOf } from './stages';
+import { CONTINENT_ORDER, FIRST_ISLAND_ORDER, homeDanOf, isStageDan, LEGACY_DAN, nextDan, nextPlayableDan, PLAYABLE_DANS, prevDan, STAGE_ORDER, STAGES, START_DAN, stageOf } from './stages';
 
 describe('しま（ステージ）の定義', () => {
-  it('しまは 10こ。順番は 1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9', () => {
-    expect(STAGE_ORDER).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
-    expect(STAGES.map((s) => s.dan)).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
-    expect(new Set(STAGE_ORDER).size).toBe(10);
-    expect(STAGES.map((s) => s.name)).toEqual(['1のしま', '5のしま', '2のしま', '10のしま', '3のしま', '4のしま', '6のしま', '7のしま', '8のしま', '9のしま']);
+  it('ちずの 2ページに 19しまが じゅんばんに ならぶ', () => {
+    expect(FIRST_ISLAND_ORDER).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
+    expect(CONTINENT_ORDER).toEqual([11, 12, 15, 13, 14, 16, 18, 17, 19]);
+    expect(STAGES.map((s) => s.dan)).toEqual([...FIRST_ISLAND_ORDER, ...CONTINENT_ORDER]);
+    expect(new Set(STAGE_ORDER).size).toBe(19);
+    expect(STAGES.map((s) => s.name)).toEqual(STAGE_ORDER.map((dan) => `${dan}のしま`));
   });
 
-  it('全10しま すべて あそべる（1のしまから はじまる）', () => {
-    expect(PLAYABLE_DANS).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
+  it('13しまが あそべる（1のしまから はじまる）', () => {
+    expect(PLAYABLE_DANS).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9, 11, 12, 15]);
     expect(START_DAN).toBe(1);
     expect(LEGACY_DAN).toBe(5);
     expect(stageOf(5)).toMatchObject({ dan: 5, name: '5のしま', playable: true, bossId: BOSS_ID, type: 'ひかり', theme: 'hoshi' });
@@ -26,9 +27,12 @@ describe('しま（ステージ）の定義', () => {
     expect(stageOf(8)).toMatchObject({ place: 'はっぽんあしの うみ', type: 'みず', theme: 'umi', bossId: 'hacchi' });
     expect(stageOf(9)).toMatchObject({ place: 'きゅうびの とうげ', type: 'ほのお', theme: 'touge', bossId: 'kyucchi' });
     for (const s of STAGES) {
-      expect(s.playable).toBe(true);
-      expect(s.bossId).not.toBeNull();
-      expect(s.theme).not.toBe('moya');
+      if (PLAYABLE_DANS.includes(s.dan)) {
+        expect(s.bossId).not.toBeNull();
+        expect(s.theme).not.toBe('moya');
+      } else {
+        expect(s).toMatchObject({ playable: false, bossId: null, theme: 'moya', wildIds: [] });
+      }
     }
   });
 
@@ -49,7 +53,7 @@ describe('しま（ステージ）の定義', () => {
     expect(homeDanOf('hibaby')).toBeNull();
   });
 
-  it('順番で 次の しま・前の しま（9のしまが さいご）', () => {
+  it('順番で 次の しま・前の しま（11のしまから たいりく）', () => {
     expect(nextDan(1)).toBe(5);
     expect(nextDan(5)).toBe(2);
     expect(nextDan(2)).toBe(10);
@@ -59,7 +63,8 @@ describe('しま（ステージ）の定義', () => {
     expect(nextDan(6)).toBe(7);
     expect(nextDan(7)).toBe(8);
     expect(nextDan(8)).toBe(9);
-    expect(nextDan(9)).toBeNull();
+    expect(nextDan(9)).toBe(11);
+    expect(nextDan(19)).toBeNull();
     // おさらいは 前の しまから（さいしょの しまには ない）
     expect(prevDan(1)).toBeNull();
     expect(prevDan(5)).toBe(1);
@@ -71,7 +76,7 @@ describe('しま（ステージ）の定義', () => {
     expect(prevDan(7)).toBe(6);
     expect(prevDan(8)).toBe(7);
     expect(prevDan(9)).toBe(8);
-    // ぬしを たおすと ひらく 次の「あそべる」しま（9のしまの 先は ない）
+    // ぬしを たおすと ひらく 次の「あそべる」しま（15のしままで）
     expect(nextPlayableDan(1)).toBe(5);
     expect(nextPlayableDan(5)).toBe(2);
     expect(nextPlayableDan(2)).toBe(10);
@@ -81,15 +86,20 @@ describe('しま（ステージ）の定義', () => {
     expect(nextPlayableDan(6)).toBe(7);
     expect(nextPlayableDan(7)).toBe(8);
     expect(nextPlayableDan(8)).toBe(9);
-    expect(nextPlayableDan(9)).toBeNull();
+    expect(prevDan(11)).toBe(9);
+    expect(nextPlayableDan(9)).toBe(11);
+    expect(nextPlayableDan(11)).toBe(12);
+    expect(nextPlayableDan(12)).toBe(15);
+    expect(nextPlayableDan(15)).toBeNull();
   });
 
   it('知らない だんは しまでは ない', () => {
     expect(isStageDan(5)).toBe(true);
     expect(isStageDan(10)).toBe(true);
     expect(isStageDan(0)).toBe(false);
-    expect(isStageDan(11)).toBe(false);
+    expect(isStageDan(11)).toBe(true);
+    expect(isStageDan(20)).toBe(false);
     expect(isStageDan('5')).toBe(false);
-    expect(() => stageOf(11)).toThrow();
+    expect(() => stageOf(20)).toThrow();
   });
 });

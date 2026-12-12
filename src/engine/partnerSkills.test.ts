@@ -18,7 +18,7 @@ const plan: BattlePlan = {
 
 describe('島が進むと、同じ段の単位で比べた敵と仲間が強くなる', () => {
   it('島順を使い、おともも同じ倍率になる', () => {
-    expect(STAGE_ORDER.map(islandPower)).toEqual([1, 1, 1, 1.05, 1.05, 1.05, 1.05, 1.10, 1.10, 1.10]);
+    expect(STAGE_ORDER.slice(0, 10).map(islandPower)).toEqual([1, 1, 1, 1.05, 1.05, 1.05, 1.05, 1.10, 1.10, 1.10]);
     const enemy = { hp: 100, attack: 20, minions: [{ hp: 40, attack: 10 }] };
     expect(scaleEnemyForIsland(enemy, 1)).toEqual(enemy);
     expect(scaleEnemyForIsland(enemy, 10)).toMatchObject({ hp: 105, attack: 21 });

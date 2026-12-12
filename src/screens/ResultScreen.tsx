@@ -201,7 +201,7 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -319,9 +319,10 @@ export function ResultScreen() {
                 <b>+{summary.diceEarned}</b>
               </li>
             )}
-            {(summary.kukuJoined || summary.mythShardsEarned > 0) && (
+            {(summary.kukuJoined || summary.mythShardsEarned > 0 || !!summary.bossMarksEarned) && (
               <li className="result-shinwa">
                 {summary.kukuJoined && <strong>ククノカミが なかまに！</strong>}
+                {!!summary.bossMarksEarned && <span>ぬしの しるし <strong>+{summary.bossMarksEarned}</strong></span>}
                 {summary.mythShardsEarned > 0 && <span>しんわの かけら <strong>+{summary.mythShardsEarned}</strong></span>}
               </li>
             )}

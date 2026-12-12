@@ -1,0 +1,54 @@
+.map-pages {
+  position: absolute;
+  inset: 73px 14px auto;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.map-pages .btn {
+  min-width: 0;
+  font-size: 20px;
+  min-height: 39px;
+  padding: 3px 12px;
+}
+
+.map-pages .btn[aria-pressed='true'] {
+  background: #ffdf69;
+}
+
+.map-screen .map-grid { top: 127px; }
+.is-portrait .map-screen .map-grid { top: 128px; }
+.is-portrait .map-pages { top: 68px; }
+.is-portrait .map-card-open { grid-template-columns: auto minmax(0, 1fr); }
+.is-portrait .map-place { white-space: normal; line-height: 1.15; }
+
+.map-theme-kaen { background: linear-gradient(#fff2c4, #ffac78); }
+.map-theme-tokei { background: linear-gradient(#eee5ff, #bba9ee); }
+.map-theme-tsukimi { background: linear-gradient(#fff9d7, #ecc5e8); }
+.bd-theme-kaen { background: linear-gradient(#963e64, #ffcb88); }
+.bd-theme-tokei { background: linear-gradient(#24214a, #a08dbb); }
+.bd-theme-tsukimi { background: linear-gradient(#53468b, #e5babb); }
+
+.bd-theme-kaen .bd-hill-far { fill: #ba675a; }
+.bd-theme-kaen .bd-hill-near { fill: #96465b; }
+.bd-theme-kaen .bd-ground { fill: #b86559; }
+.bd-theme-tokei .bd-hill-far { fill: #65578a; }
+.bd-theme-tokei .bd-hill-near { fill: #484474; }
+.bd-theme-tokei .bd-ground { fill: #6e6795; }
+.bd-theme-tsukimi .bd-hill-far { fill: #a988af; }
+.bd-theme-tsukimi .bd-hill-near { fill: #756d9d; }
+.bd-theme-tsukimi .bd-ground { fill: #a489b7; }
+
+.blocks-split { display: flex; align-items: center; gap: 8px; }
+.blocks-ten, .blocks-ones { display: flex; }
+.blocks-ten { background: #fff2cc; border-radius: 3px; outline: 1px solid #b67324; }
+.blocks-split-label { font-size: 17px; line-height: 1.15; white-space: nowrap; align-self: center; }
+
+.question-three-digits .question-inner { gap: 8px; }
+.question-three-digits .q-num { font-size: 57px; }
+.question-three-digits .q-op { font-size: 38px; }
+.is-portrait .question-three-digits .q-num { font-size: 64px; }
+.battle-screen .pop-three-digits { font-size: 116px; }
+.is-portrait .battle-screen .pop-three-digits { font-size: 103px; }
+.is-portrait .battle-screen:has(.question-three-digits) .choices-4:not(.choices-grid) .choice { font-size: 48px; padding-inline: 1px; }

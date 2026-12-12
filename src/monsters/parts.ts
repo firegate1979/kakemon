@@ -9,17 +9,18 @@
  * 部品は「スロット」を 1つずつ つかう。同じ スロットを 2つの 部品が つかう（＝パーツが かぶる）設計図は テストで はじく。
  */
 
-export type BodyKind = 'maru' | 'futa' | 'shizuku' | 'tamago' | 'yoko' | 'obake' | 'kinoko' | 'tori';
-export const BODY_KINDS: readonly BodyKind[] = ['maru', 'futa', 'shizuku', 'tamago', 'yoko', 'obake', 'kinoko', 'tori'];
+export type BodyKind = 'maru' | 'futa' | 'shizuku' | 'tamago' | 'yoko' | 'obake' | 'kinoko' | 'tori' | 'kagaridai' | 'tokeiban' | 'mikazuki' | 'yoake' | 'hako' | 'kumogata';
+export const BODY_KINDS: readonly BodyKind[] = ['maru', 'futa', 'shizuku', 'tamago', 'yoko', 'obake', 'kinoko', 'tori', 'kagaridai', 'tokeiban', 'mikazuki', 'yoake', 'hako', 'kumogata'];
 
 export type CrestKind = 'tsuno' | 'happa' | 'honoo' | 'toge' | 'hane' | 'tama' | 'hoshi' | 'sugi' | 'shikaku' | 'rokkaku' | 'hana' | 'shizuku';
 export type TailKind = 'maru' | 'happa' | 'honoo' | 'hire' | 'naga' | 'fusa' | 'ribbon' | 'ashi' | 'kitsune';
 export type MarkKind = 'ten' | 'hoshi' | 'shikaku' | 'rokkaku' | 'hana' | 'awa';
 export type OrbitKind = 'awa' | 'hoshi' | 'hinoko' | 'shikaku' | 'rokkaku' | 'hanabira' | 'magatama';
 export type ManeKind = 'hanabira' | 'honoo' | 'clover' | 'hachinosu';
-export type EarKind = 'neko' | 'maru' | 'usagi' | 'hire' | 'happa';
+export type PatternKind = 'suji' | 'uroko' | 'shizuku' | 'wa';
+export type EarKind = 'hibana' | 'kagi' | 'tsuki' | 'neko' | 'maru' | 'usagi' | 'hire' | 'happa';
 export type ArmKind = 'maru' | 'hasami' | 'hane' | 'none';
-export type FaceKind = 'niko' | 'neko' | 'pakkun' | 'kiri' | 'utouto' | 'kuchibashi';
+export type FaceKind = 'wink' | 'hoho' | 'muku' | 'niko' | 'neko' | 'pakkun' | 'kiri' | 'utouto' | 'kuchibashi';
 export type ExtraKind = 'tsubasa' | 'wa' | 'kirakira' | 'hige' | 'kanmuri';
 
 /** 段の数字モチーフ: count は かならず その しまの だん。 */
@@ -29,6 +30,7 @@ export type Motif =
   | { on: 'belly'; kind: MarkKind; count: number }
   | { on: 'orbit'; kind: OrbitKind; count: number }
   | { on: 'mane'; kind: ManeKind; count: number }
+  | { on: 'bundle'; kind: 'ten' | 'hoshi' | 'shikaku'; count: number }
   | { on: 'eye'; kind: 'hitotsume'; count: 1 }
   | { on: 'arms'; kind: 'hasami'; count: 2 }
   | { on: 'twin'; kind: 'futago'; count: 2 };
@@ -38,6 +40,7 @@ export interface MonSpec {
   /** 段の数字モチーフ（その しまの だんの 数だけ ならぶ） */
   motif: Motif;
   ears?: EarKind;
+  pattern?: PatternKind;
   /** かざりの しっぽ（1ぽん） */
   tail?: TailKind;
   arms?: ArmKind;
@@ -49,7 +52,7 @@ export interface MonSpec {
 /** ぬしの 設計図（からだは 共通の 大きな土台。かんむり・つの・しっぽ が しまごとに ちがう）。 */
 export interface BossSpec {
   /** かんむりの かざり（その しまの だんの 数だけ ならぶ） */
-  crown: { kind: 'sugi' | 'shizuku' | 'honoo' | 'happa' | 'yotsuba' | 'rokkaku' | 'hana' | 'awa' | 'kitsune'; count: number };
+  crown: { kind: 'ten' | 'hoshi' | 'shikaku' | 'sugi' | 'shizuku' | 'honoo' | 'happa' | 'yotsuba' | 'rokkaku' | 'hana' | 'awa' | 'kitsune'; count: number };
   horns: 'none' | 'tsuno' | 'hire' | 'iwa' | 'eda' | 'crystal' | 'hanabira' | 'sango' | 'kitsune';
   tail: 'happa' | 'hire' | 'honoo' | 'mitsuba' | 'yotsuba' | 'rokkaku' | 'hana' | 'ashi' | 'kyubi';
 }
@@ -90,7 +93,23 @@ export interface BodyAnchors {
   defaultArms: ArmKind;
 }
 
+const continentalAnchors: BodyAnchors = {
+  head: { cx: 100, cy: 117, rx: 56, ry: 57 },
+  crestCenter: 0, crestCenterMany: 0, crestSpread: 120, crestMax: 8,
+  eyes: { x1: 80, x2: 120, y: 105, r: 10 },
+  mouth: [100, 121], cheeks: { x1: 62, x2: 138, y: 120 },
+  belly: { cx: 100, cy: 151, rx: 43, ry: 22 },
+  tail: [150, 155], ears: [[62, 83], [138, 83]], arms: [[48, 141], [152, 141]],
+  shine: [72, 88], orbitOk: true, maneOk: true, defaultArms: 'maru',
+};
+
 export const BODIES: Record<BodyKind, BodyAnchors> = {
+  kagaridai: continentalAnchors,
+  tokeiban: { ...continentalAnchors, ears: [[58, 74], [142, 74]] },
+  mikazuki: { ...continentalAnchors, eyes: { x1: 70, x2: 96, y: 107, r: 8 }, mouth: [82, 122], cheeks: { x1: 59, x2: 99, y: 120 }, belly: { cx: 96, cy: 156, rx: 37, ry: 19 }, defaultArms: 'none' },
+  yoake: { ...continentalAnchors, ears: [[70, 86], [130, 86]], defaultArms: 'hane' },
+  hako: { ...continentalAnchors, ears: [[52, 81], [146, 73]] },
+  kumogata: { ...continentalAnchors, ears: [[62, 101], [138, 91]] },
   maru: {
     head: { cx: 100, cy: 122, rx: 60, ry: 56 },
     crestCenter: 0, crestCenterMany: 0, crestSpread: 150, crestMax: 10,
@@ -210,6 +229,7 @@ export function motifSlots(m: Motif): Slot[] {
     case 'tail':
       // リボンは 体の りょうわきから さがる
       return m.kind === 'ribbon' ? ['tail', 'arms'] : ['tail'];
+    case 'bundle':
     case 'belly':
       return ['belly'];
     case 'orbit':
@@ -257,7 +277,8 @@ export function specProblems(spec: MonSpec): string[] {
   const a = BODIES[spec.body];
   const m = spec.motif;
   const out: string[] = [];
-  if (!Number.isInteger(m.count) || m.count < 1 || m.count > 10) out.push('count');
+  const [min, max] = m.on === 'bundle' ? [11, 19] : [1, 10];
+  if (!Number.isInteger(m.count) || m.count < min || m.count > max) out.push('count');
   if (m.on === 'crest' && m.count > a.crestMax) out.push('crest-too-many');
   if (m.on === 'orbit' && !a.orbitOk) out.push('orbit-on-wide-body');
   if (m.on === 'mane' && !a.maneOk) out.push('mane-on-this-body');
@@ -403,7 +424,7 @@ export function tailLayout(body: BodyKind, kind: TailKind, count: number): TailI
   }
   const step = count <= 1 ? 0 : Math.min(38, 112 / (count - 1));
   // よこに 長い体は しっぽが 絵の わくから はみ出さないよう 小さめに する
-  const fit = body === 'yoko' ? 0.76 : 1;
+  const fit = body === 'yoko' ? 0.62 : 1;
   const scale = (count <= 2 ? 1 : count === 3 ? 0.9 : count <= 5 ? 0.74 : 0.6) * fit;
   return Array.from({ length: count }, (_, i) => ({ x: a.tail[0], y: a.tail[1], rot: -26 + (i - (count - 1) / 2) * step, scale, flip: false }));
 }
@@ -421,7 +442,7 @@ export function maneLayout(body: BodyKind, count: number): Petal[] {
   const step = few ? 62 : 360 / count;
   const start = few ? -((count - 1) / 2) * step : step / 2;
   const rx = few ? 25 : Math.max(10, Math.min(16, (Math.PI * (h.rx + h.ry)) / count / 2.1));
-  const ry = few ? 30 : 23;
+  const ry = few ? 30 : body === 'tamago' ? 16 : 23;
   return Array.from({ length: count }, (_, i) => {
     const p = onEllipse({ ...h, rx: h.rx + 2, ry: h.ry + 2 }, start + i * step, few ? 8 : 5);
     return { ...p, rx, ry };

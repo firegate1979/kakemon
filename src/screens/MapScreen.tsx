@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { CrownIcon, MedalCounter, TypeBadge } from '../components/ui';
+import { CONTINENT_MONS } from '../data/continentMons';
 import { MONS } from '../data/monsters';
-import { prevDan, STAGES, type StageDef } from '../data/stages';
+import { CONTINENT_ORDER, FIRST_ISLAND_ORDER, prevDan, stageOf, STAGE_ORDER, type StageDef } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
 import { useStage } from '../layout/StageContext';
 import { tallness } from '../layout/stage';
@@ -12,7 +13,7 @@ import { hasSaveData, stageProgress } from '../store/saveData';
 type IslandState = 'open' | 'fog' | 'soon';
 
 /**
- * しまえらび（ちず）: 10この しまが 順番に ならぶ（よこむき 5×2・たてむき 2×5。スクロールなし）。
+ * しまえらび（ちず）: 地域ごとに しまが 順番に ならぶ（よこむき 5×2・たてむき 2×5）。
  * - ひらいた しまを タップすると、その しまの すごろくマップへ 直接 すすむ（はじめての しまは とびいしから）。ぬしを たおすと 次の しまの モヤが はれる。
  * - 1まいに: だんの 数・ばしょの 名前・ぞくせい・ぬし（かげ／おうかん）・ずかんの すすみぐあい。
  */
@@ -22,6 +23,7 @@ export function MapScreen() {
   const selectIsland = useGame((s) => s.selectIsland);
   const { portrait, h } = useStage();
   const [note, setNote] = useState<string | null>(null);
+  const [continent, setContinent] = useState(save.currentDan > 10);
   const k = portrait ? tallness(h) : 0;
   const artSize = portrait ? Math.round(70 + 32 * k) : 104;
 
@@ -51,21 +53,28 @@ export function MapScreen() {
         <MedalCounter value={save.medals} />
       </header>
 
-      <div className="map-grid">
-        {STAGES.map((s, i) => {
+      <div className="map-pages" role="group" aria-label="ちずの ページ">
+        <button type="button" className="btn btn-small" aria-pressed={!continent} onClick={() => { setContinent(false); setNote(null); }}>はじまりの しまじま</button>
+        <button type="button" className="btn btn-small" aria-pressed={continent} onClick={() => { setContinent(true); setNote(null); }}>でんせつの たいりく</button>
+      </div>
+      <div className="map-grid" aria-label={continent ? 'でんせつの たいりく' : 'はじまりの しまじま'}>
+        {(continent ? CONTINENT_ORDER : FIRST_ISLAND_ORDER).map((dan) => {
+          const s = stageOf(dan);
           const state = stateOf(s);
           const progress = stageProgress(save, s.dan);
           const here = state === 'open' && s.dan === save.currentDan;
-          const total = s.wildIds.length + (s.bossId ? 1 : 0);
-          const found = ownedCount(save.collection, s.wildIds) + (progress.bossDefeated ? 1 : 0);
+          const roster = CONTINENT_MONS[s.dan as keyof typeof CONTINENT_MONS];
+          const collectible = roster ? [...s.wildIds, roster.legendId, roster.kiwamiId] : s.wildIds;
+          const total = collectible.length + Number(!!s.bossId);
+          const found = ownedCount(save.collection, collectible) + Number(progress.bossDefeated);
           return (
             <button
               key={s.dan}
               className={`map-card map-card-${state} map-theme-${s.theme}${here ? ' map-card-here' : ''}`}
               onClick={() => onPick(s)}
-              aria-label={state === 'open' ? `${s.name} ${s.place}` : `${s.name}（まだ モヤの 中）`}
+              aria-label={state === 'open' ? `${s.name} ${s.place}` : `${s.name}（${state === 'soon' ? 'じゅんびちゅう' : 'まだ モヤの 中'}）`}
             >
-              <span className="map-step">{i + 1}</span>
+              <span className="map-step">{STAGE_ORDER.indexOf(s.dan) + 1}</span>
               <span className={`map-name${s.dan >= 10 ? ' map-name-wide' : ''}`}>
                 <b>{s.dan}</b>のしま
               </span>

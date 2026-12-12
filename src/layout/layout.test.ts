@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { battleLayout, blockGap, fitHintBlock, orbsWidth, PORTRAIT_COMBO_H } from './battleLayout';
+import { battleLayout, blockGap, damagePopCenter, fitHintBlock, orbsWidth, PORTRAIT_COMBO_H } from './battleLayout';
 import { computeStage, isPortrait, PORTRAIT_MAX_H, PORTRAIT_MIN_H, PORTRAIT_W, STAGE_H, STAGE_W, tallness } from './stage';
 
 describe('ステージの大きさ', () => {
+  it('大きく はずむ 3けたの ダメージを 左右の はしで きらない', () => {
+    expect(damagePopCenter(920, 1024)).toBe(844);
+    expect(damagePopCenter(35, 540)).toBe(180);
+    expect(damagePopCenter(496, 1024)).toBe(496);
+  });
   it('iPad よこむき（1024×768）は これまでどおり 等倍の固定ステージ', () => {
     expect(computeStage(1024, 768)).toEqual({ w: STAGE_W, h: STAGE_H, portrait: false, scale: 1, offsetX: 0, offsetY: 0 });
   });

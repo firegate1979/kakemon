@@ -1,3 +1,5 @@
+import { CONTINENT_DEFS, CONTINENT_EVOLUTIONS, CONTINENT_MONS, CONTINENT_ROSTER } from './continentMons';
+
 export type MonType = 'ほのお' | 'みず' | 'くさ' | 'ひかり' | 'やみ';
 export type MonKind = 'partner' | 'wild' | 'boss' | 'legend' | 'myth';
 export type PartnerKey = 'fire' | 'water' | 'grass';
@@ -116,6 +118,7 @@ const grassShiny = { a: '#ffd166', b: '#fffbe8', c: '#f08a24', d: '#8fe3ff', o: 
 const pal = (a: string, b: string, c: string, d: string, o: string): Palette => ({ a, b, c, d, o });
 
 export const MONS: Record<string, MonDef> = {
+  ...CONTINENT_DEFS,
   homuri: {
     id: 'homuri', name: 'ホムリ', type: 'ほのお', kind: 'partner',
     desc: 'しっぽの ひが げんきの しるし。うれしいと ぴょんぴょん はねる。',
@@ -904,7 +907,7 @@ export const WILD_7 = ['nanatama', 'nanaten', 'nanahane', 'nanairo', 'nanahoshi'
 export const WILD_8 = ['takohachi', 'ikahachi', 'awaya', 'kurahachi', 'hatsuboshi', 'okutoh', 'shinkai'] as const;
 export const WILD_9 = ['konkyu', 'kudama', 'kokonoe', 'kyubiko', 'onibiku', 'kyubioh', 'amateru'] as const;
 
-/** しま（だん）ごとの やせいモン と ぬし。全10しま せいぞろい。 */
+/** あそべる しま（だん）ごとの やせいモン と ぬし。 */
 export const ISLAND_MONS: Readonly<Record<number, { wildIds: readonly string[]; bossId: string }>> = {
   1: { wildIds: WILD_1, bossId: 'icchi' },
   5: { wildIds: WILD_5, bossId: 'gotchi' },
@@ -916,19 +919,21 @@ export const ISLAND_MONS: Readonly<Record<number, { wildIds: readonly string[]; 
   7: { wildIds: WILD_7, bossId: 'nanacchi' },
   8: { wildIds: WILD_8, bossId: 'hacchi' },
   9: { wildIds: WILD_9, bossId: 'kyucchi' },
+  ...CONTINENT_ROSTER,
 };
 
 /** やせいモン ぜんぶ（5のしまの 12ひきが 先。ドロップ・ガチャ・がったいの 対象）。 */
 export const WILD_IDS: readonly string[] = [
   ...WILD_5, ...WILD_1, ...WILD_2, ...WILD_10, ...WILD_3,
   ...WILD_4, ...WILD_6, ...WILD_7, ...WILD_8, ...WILD_9,
+  ...Object.values(CONTINENT_ROSTER).flatMap((island) => island.wildIds),
 ];
 
 /** ★4 でんせつ（2世代、各世代は ほのお・みず・くさ・ひかり・やみ の じゅん）。がったい しんか だけで あえる。ガチャ・ドロップ・てきには 出ない。 */
 export const LEGEND_IDS: readonly string[] = ['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou',
-  'kagaribi', 'minamigami', 'futabamori', 'hoshiori', 'yorunagi'];
+  'kagaribi', 'minamigami', 'futabamori', 'hoshiori', 'yorunagi', ...Object.values(CONTINENT_MONS).map((island) => island.legendId)];
 
-export const MYTH_IDS = ['honootori', 'shionami', 'morinushi', 'akebono', 'kukunokami'] as const;
+export const MYTH_IDS = ['honootori', 'shionami', 'morinushi', 'akebono', 'kukunokami', ...Object.values(CONTINENT_MONS).map((island) => island.kiwamiId)] as const;
 
 export function isMythId(id: string): boolean {
   return rarityOf(id) === 5;
@@ -960,8 +965,8 @@ export function rolesOf(id: string): Role[] {
 /** 5のしまの ぬし（さいしょに できた ぬし）。 */
 export const BOSS_ID = 'gotchi';
 
-/** ぬし ぜんぶ（しまの 順番: 1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）。 */
-export const BOSS_IDS: readonly string[] = ['icchi', 'gotchi', 'nicchi', 'jucchi', 'sacchi', 'yocchi', 'rocchi', 'nanacchi', 'hacchi', 'kyucchi'];
+/** ぬし ぜんぶ（しまの 順番）。 */
+export const BOSS_IDS: readonly string[] = ['icchi', 'gotchi', 'nicchi', 'jucchi', 'sacchi', 'yocchi', 'rocchi', 'nanacchi', 'hacchi', 'kyucchi', ...Object.values(CONTINENT_MONS).map((island) => island.bossId)];
 
 export function isBossId(id: string): boolean {
   return BOSS_IDS.includes(id);
@@ -990,6 +995,7 @@ export function typeOf(id: string): MonType {
  * - ひかりの子: チクタン → ゴエンニャ → ニジペガ
  */
 export const EVOLVES_TO: Readonly<Record<string, string>> = {
+  ...CONTINENT_EVOLUTIONS,
   hitoden: 'koinobon',
   tentogo: 'koinobon',
   hanago: 'sakukon',

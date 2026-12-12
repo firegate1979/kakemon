@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_IDS, evolvesTo, ISLAND_MONS, LEGEND_IDS, MONS, MYTH_IDS, rarityOf, ROLE_VALUES, WILD_IDS } from '../data/monsters';
-import { STAGE_ORDER } from '../data/stages';
+import { FIRST_ISLAND_ORDER } from '../data/stages';
 import { drawWithTicket, freshDaily } from './daily';
 import type { Collection } from './gacha';
 import { seededRng } from './rng';
@@ -40,12 +40,12 @@ describe('Phase 4A: しんわ', () => {
   });
 
   it('90もん と ぬし10たいを そろえた時だけ ククノカミが 1ぴき くわわる', () => {
-    const mastery = Object.fromEntries(STAGE_ORDER.map((dan) => [
+    const mastery = Object.fromEntries(FIRST_ISLAND_ORDER.map((dan) => [
       dan, Object.fromEntries(MULTIPLIERS.map((b) => [b, { ...initialMastery()[b], level: 2 as const }])),
     ]));
-    const stages = Object.fromEntries(STAGE_ORDER.map((dan) => [dan, { bossDefeated: true }]));
-    expect(MULTIPLIERS.length * STAGE_ORDER.length).toBe(90);
-    const firstDan = STAGE_ORDER[0];
+    const stages = Object.fromEntries(FIRST_ISLAND_ORDER.map((dan) => [dan, { bossDefeated: true }]));
+    expect(MULTIPLIERS.length * FIRST_ISLAND_ORDER.length).toBe(90);
+    const firstDan = FIRST_ISLAND_ORDER[0];
     expect(awardKuku({}, { ...stages, [firstDan]: { bossDefeated: false } }, mastery)).toEqual({});
     expect(awardKuku({}, stages, { ...mastery, [firstDan]: initialMastery() })).toEqual({});
     const reward = awardKuku({}, stages, mastery);
@@ -98,7 +98,7 @@ describe('Phase 4A: しんわ', () => {
   });
 
   it('後半5しまの ★3 は 第2世代へ。旧ずかん番号は そのまま', () => {
-    const recent = LEGEND_IDS.slice(5);
+    const recent = LEGEND_IDS.slice(5, 10);
     for (const dan of [4, 6, 7, 8, 9]) {
       for (const id of ISLAND_MONS[dan].wildIds.filter((monId) => rarityOf(monId) === 3)) {
         expect(recent).toContain(evolvesTo(id));

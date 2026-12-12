@@ -267,7 +267,9 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
               <div>
                 <b>さいごの がったいを もどす</b>
                 <p>
-                  {lastFusion?.myth
+                  {lastFusion?.kiwami
+                    ? `${MONS[lastFusion.targetId]?.name ?? '？'}の きわみ進化（ぬしのしるしも戻ります）`
+                    : lastFusion?.myth
                     ? `${MONS[lastFusion.targetId]?.name ?? '？'}の しんわがったい（1回分だけ戻せます）`
                     : lastFusion
                     ? `${MONS[lastFusion.baseId]?.name ?? '？'} ＋ ${lastFusion.materials.map((m) => MONS[m]?.name ?? '？').join('・')}（1回分だけ戻せます）`

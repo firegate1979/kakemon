@@ -22,23 +22,31 @@ const ROW_COLORS = ['#ff8a5b', '#ffc93c', '#6fcf6f', '#4dc3ff', '#b58cff'];
 export function BlockDiagram({ rows, cols = 5, size = 24, labels = false, animate = true, highlightRow, labelSize }: Props) {
   const font = labelSize ?? size * 0.95;
   const gap = Math.max(3, Math.round(size / 7));
+  const split = cols > 10;
+  const block = (row: number, col: number, ones = false) => (
+    <span
+      key={col}
+      className="block"
+      style={{ width: size, height: size, background: split ? (ones ? '#4dc3ff' : '#ffb957') : ROW_COLORS[row % ROW_COLORS.length], borderRadius: size * 0.22 }}
+    />
+  );
   return (
     <div className={`blocks${animate ? ' blocks-animate' : ''}`} style={{ gap }}>
+      {split && <div className="blocks-split-label">10×{rows} と {cols - 10}×{rows} に わける</div>}
       {Array.from({ length: rows }, (_, r) => (
         <div
           key={r}
           className={`block-row${highlightRow === r + 1 ? ' block-row-hot' : ''}`}
           style={{ gap, animationDelay: animate ? `${r * 0.06}s` : undefined }}
         >
-          {Array.from({ length: cols }, (_, c) => (
-            <span
-              key={c}
-              className="block"
-              style={{ width: size, height: size, background: ROW_COLORS[r % ROW_COLORS.length], borderRadius: size * 0.22 }}
-            />
-          ))}
+          {split ? (
+            <div className="blocks-split">
+              <span className="blocks-ten" style={{ gap }}>{Array.from({ length: 10 }, (_, c) => block(r, c))}</span>
+              <span className="blocks-ones" style={{ gap }}>{Array.from({ length: cols - 10 }, (_, c) => block(r, c, true))}</span>
+            </div>
+          ) : Array.from({ length: cols }, (_, c) => block(r, c))}
           {labels && (
-            <span className="block-label" style={{ fontSize: font, minWidth: font * 2.1, lineHeight: `${size}px` }}>
+            <span className="block-label" style={{ fontSize: font, minWidth: font * (split ? 2.7 : 2.1), lineHeight: `${size}px` }}>
               {cols * (r + 1)}
             </span>
           )}

@@ -1,18 +1,14 @@
 /**
- * しま（ステージ）の定義。10この だんを この順で あそぶ。
- *
- *   1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9
- *
- * いまは 1〜10 の 全10しま すべて あそべる。
+ * しま（ステージ）の定義。はじまりの しまじまの 次に、でんせつの たいりくへ。
  * 強さの 数字（モヤ・ついげき など）は ぜんぶ「だん × ○」なので、しまが ふえても ここを 足すだけで いい。
  */
 import { ISLAND_MONS, type MonType } from './monsters';
 
 /** しまの 背景テーマ（Backdrop が 絵と 色を かえる）。moya = まだ モヤの 中。 */
-export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'moya';
+export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'kaen' | 'tokei' | 'tsukimi' | 'moya';
 
 export interface StageDef {
-  /** この しまの だん（1〜10） */
+  /** この しまの だん（1〜19） */
   dan: number;
   name: string;
   /** しまの 場所の 名前（いっぽんすぎの おか など）。まだ モヤの 中の しまは「？？？」 */
@@ -29,7 +25,9 @@ export interface StageDef {
 }
 
 /** しまの順番（先生の かくていルール）。 */
-export const STAGE_ORDER: readonly number[] = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
+export const FIRST_ISLAND_ORDER: readonly number[] = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
+export const CONTINENT_ORDER: readonly number[] = [11, 12, 15, 13, 14, 16, 18, 17, 19];
+export const STAGE_ORDER: readonly number[] = [...FIRST_ISLAND_ORDER, ...CONTINENT_ORDER];
 
 const INFO: Record<number, Pick<StageDef, 'place' | 'type' | 'theme'>> = {
   1: { place: 'いっぽんすぎの おか', type: 'くさ', theme: 'oka' },
@@ -42,12 +40,15 @@ const INFO: Record<number, Pick<StageDef, 'place' | 'type' | 'theme'>> = {
   7: { place: 'なないろ はなぞの', type: 'くさ', theme: 'hanazono' },
   8: { place: 'はっぽんあしの うみ', type: 'みず', theme: 'umi' },
   9: { place: 'きゅうびの とうげ', type: 'ほのお', theme: 'touge' },
+  11: { place: 'ぞろめの かえんばしら', type: 'ほのお', theme: 'kaen' },
+  12: { place: 'じゅうにじの とけいとう', type: 'やみ', theme: 'tokei' },
+  15: { place: 'じゅうごやの つきみだい', type: 'ひかり', theme: 'tsukimi' },
 };
 
 export const STAGES: readonly StageDef[] = STAGE_ORDER.map((dan) => ({
   dan,
   name: `${dan}のしま`,
-  ...INFO[dan],
+  ...(INFO[dan] ?? { place: '？？？', type: 'ひかり', theme: 'moya' }),
   playable: dan in ISLAND_MONS,
   bossId: ISLAND_MONS[dan]?.bossId ?? null,
   wildIds: ISLAND_MONS[dan]?.wildIds ?? [],

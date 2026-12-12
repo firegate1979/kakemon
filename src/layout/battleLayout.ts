@@ -98,6 +98,9 @@ const PORTRAIT_BAR_H = 24;
 /** たてむき: コンボの ふだの 高さ。 */
 export const PORTRAIT_COMBO_H = 46;
 
+/** ダメージの 3けたが 大きく はずんでも、画面の 外に でない 位置。 */
+export const damagePopCenter = (x: number, stageWidth: number): number => clamp(x, 180, stageWidth - 180);
+
 /** モヤモヤだま n この はば。 */
 export const orbsWidth = (n: number, size: number, gap: number) => (n <= 0 ? 0 : n * size + (n - 1) * gap);
 

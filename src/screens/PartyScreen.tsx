@@ -22,6 +22,7 @@ import { defeatedBossIds } from '../store/saveData';
 import { unitOf } from '../engine/scale';
 import { wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
+import { KIWAMI_RECIPES } from '../engine/kiwami';
 import { MYTH_RECIPES } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
@@ -100,7 +101,8 @@ export function PartyScreen() {
   const selHasMat = selCanBase && selected ? bestMaterials(save.collection, save.evoPoints, selected).length > 0 : false;
   const selEvoTarget = selCanBase && selected ? evolvesTo(selected) : null;
   const selTargetSeen = !!selEvoTarget && ((save.collection[selEvoTarget]?.count ?? 0) > 0 || save.collection[selEvoTarget]?.seen === true);
-  const selCanMyth = MYTH_RECIPES.some((r) => r.bases.some((id) => id === selected));
+  const selCanKiwami = KIWAMI_RECIPES.some((r) => r.base === selected);
+  const selCanMyth = selCanKiwami || MYTH_RECIPES.some((r) => r.bases.some((id) => id === selected));
   const showEvoBtn = selCanEvo || selHasMat || selCanMyth;
   const nextWall = nextWallOf(save);
 
@@ -393,7 +395,7 @@ export function PartyScreen() {
                       go('fusion');
                     }}
                   >
-                    {selCanMyth ? 'しんわへ ▶' : selCanEvo ? 'しんか させる ▶' : 'がったい ▶'}
+                    {selCanKiwami ? 'きわみへ ▶' : selCanMyth ? 'しんわへ ▶' : selCanEvo ? 'しんか させる ▶' : 'がったい ▶'}
                   </button>
                 )}
               </div>

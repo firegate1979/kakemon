@@ -26,6 +26,7 @@ import {
   type SugorokuNodeId,
 } from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
+import { KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { awardKuku, freshShinwa, MYTH_RECIPES, type ShinwaState } from '../engine/shinwa';
 import { SESSION_LENGTH, type Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
@@ -55,6 +56,8 @@ export interface StageProgress {
   bossUnlocked: boolean;
   /** ぬしを たおした */
   bossDefeated: boolean;
+  /** きわみに つかう この しまの ぬしの しるし。 */
+  bossMarks?: number;
   /** ぼうけんマップで これまでに クリアした マスの かず（0〜5）。コマが もどらない ための 記録。むかしのセーブには ない → 0 */
   questBest?: number;
   /** かべバトル: おおモヤ③・⑥に かった。むかしのセーブ（かべが できる まえ）は、もう とおりすぎた マスを「かった」ことに する */
@@ -306,7 +309,10 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
   if (typeof baseId !== 'string' || typeof targetId !== 'string' || !Array.isArray(materials)) return null;
   if (!materials.every((m): m is string => typeof m === 'string')) return null;
   const myth = v.myth === true;
-  if (myth) {
+  const kiwami = v.kiwami === true;
+  if (kiwami) {
+    if (myth || kiwamiRecipe(targetId)?.base !== baseId || materials.length !== 0 || v.evolutions !== 1) return null;
+  } else if (myth) {
     const recipe = MYTH_RECIPES.find((r) => r.target === targetId && r.bases.some((id) => id === baseId));
     if (!recipe || v.evolutions !== 1) return null;
     if ('partner' in recipe ? materials.length !== 0 : materials.length !== 1 || rarityOf(materials[0]) !== 3 || typeOf(materials[0]) !== typeOf(baseId)) return null;
@@ -321,6 +327,7 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     targetWasNew: v.targetWasNew === true,
     ...(v.shinyGained === true ? { shinyGained: true } : {}),
     ...(myth ? { myth: true } : {}),
+    ...(kiwami ? { kiwami: true } : {}),
   };
 }
 
@@ -386,6 +393,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     const s = stages[dan];
     const raw = isObject(rest.stages) ? (rest.stages as Record<number, unknown>)[dan] : undefined;
     const saved = isObject(raw) ? raw : {};
+    const marks = count(saved.bossMarks);
+    if (s.bossDefeated && marks > 0 && KIWAMI_RECIPES.some((recipe) => recipe.dan === dan)) s.bossMarks = marks;
     const passed = beforeWalls ? questCleared(masteryByDan[dan], s.bossUnlocked, s.questBest ?? 0) : 0;
     const wall6 = s.bossDefeated || (beforeWalls ? s.bossUnlocked : saved.wall6 === true);
     const wall3 = wall6 || (beforeWalls ? passed >= 3 : saved.wall3 === true);

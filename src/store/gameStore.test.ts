@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
 import { LEGEND_IDS, MYTH_IDS, WILD_IDS } from '../data/monsters';
 import { dayKey } from '../engine/daily';
-import { STAGE_ORDER, stageOf } from '../data/stages';
+import { FIRST_ISLAND_ORDER, stageOf } from '../data/stages';
 import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, DUNGEON_RECORD_BONUS, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
@@ -554,10 +554,12 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(beat(6).unlockedDan).toBe(7);
     expect(beat(7).unlockedDan).toBe(8);
     expect(beat(8).unlockedDan).toBe(9);
-    // 9のしまが さいご
-    expect(beat(9).unlockedDan).toBeNull();
-    expect(openDans(save())).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
-    expect(gachaPool(save())).toHaveLength(75);
+    expect(beat(9).unlockedDan).toBe(11);
+    expect(beat(11)).toMatchObject({ unlockedDan: 12, bossMarksEarned: 1 });
+    expect(beat(12)).toMatchObject({ unlockedDan: 15, bossMarksEarned: 1 });
+    expect(beat(15)).toMatchObject({ unlockedDan: null, bossMarksEarned: 1 });
+    expect(openDans(save())).toEqual([...FIRST_ISLAND_ORDER, 11, 12, 15]);
+    expect(gachaPool(save())).toHaveLength(99);
     // もういちど たおしても なにも ひらかない・しんかも しない
     const again = beat(1);
     expect(again).toMatchObject({ bossFirstDefeat: false, unlockedDan: null, partnerEvolved: false });
@@ -1264,9 +1266,9 @@ describe('Phase 4A の ごほうび（ストア）', () => {
 
   it('100たい きねんは 1回だけ。チケット・かけら・旧★4が 復元できる', () => {
     const save = fresh5();
-    const ids = [...WILD_IDS, ...LEGEND_IDS, ...MYTH_IDS];
-    const found = Object.fromEntries(ids.slice(0, -2).map((id) => [id, { count: 1, kizuna: 0, shiny: false }]));
-    const stages = Object.fromEntries(STAGE_ORDER.map((dan) => [dan, { unlocked: true, bossUnlocked: true, bossDefeated: true }]));
+    const ids = [...WILD_IDS.slice(0, 75), ...LEGEND_IDS.slice(0, 10), ...MYTH_IDS.slice(0, 3)];
+    const found = Object.fromEntries(ids.map((id) => [id, { count: 1, kizuna: 0, shiny: false }]));
+    const stages = Object.fromEntries(FIRST_ISLAND_ORDER.map((dan) => [dan, { unlocked: true, bossUnlocked: true, bossDefeated: true }]));
     useGame.setState({ save: { ...save, collection: found, stages, party: ['gurenoh', 'honootori'] } });
     const claim = useGame.getState().claimZukanAnniversary;
     expect(claim()).toBe(false);

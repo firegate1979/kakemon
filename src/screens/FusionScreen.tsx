@@ -33,6 +33,7 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
+import { KIWAMI_RECIPES } from '../engine/kiwami';
 import { MYTH_RECIPES } from '../engine/shinwa';
 import { ShinwaFusion } from './ShinwaFusion';
 import { hasRoom, isInParty } from '../engine/party';
@@ -65,7 +66,7 @@ export function FusionScreen() {
   const setFusionBase = useGame((s) => s.setFusionBase);
   const { portrait } = useStage();
   const reduced = save.reducedFx;
-  const [showShinwa, setShowShinwa] = useState(() => MYTH_RECIPES.some((r) => r.bases.some((id) => id === fusionBase)));
+  const [showShinwa, setShowShinwa] = useState(() => KIWAMI_RECIPES.some((r) => r.base === fusionBase) || MYTH_RECIPES.some((r) => r.bases.some((id) => id === fusionBase)));
   const { collection, evoPoints } = save;
   const ids = WILD_IDS as readonly string[];
 

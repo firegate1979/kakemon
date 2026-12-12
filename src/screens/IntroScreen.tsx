@@ -178,7 +178,7 @@ export function IntroScreen() {
       <aside className="intro-panel">
         <p className="intro-panel-title">{DAN}この ブロックが…</p>
         <div className="intro-blocks">
-          {step === 0 ? <p className="intro-panel-empty">とぶと ブロックが ふえるよ</p> : <BlockDiagram rows={step} cols={DAN} size={DAN > 5 ? Math.round(blockSize * 0.46) : blockSize} labelSize={DAN > 5 ? Math.round(blockSize * 0.46 * 1.25) : undefined} labels animate={false} highlightRow={step} />}
+          {step === 0 ? <p className="intro-panel-empty">とぶと ブロックが ふえるよ</p> : <BlockDiagram rows={step} cols={DAN} size={DAN > 10 ? (DAN > 15 ? 5 : 7) : DAN > 5 ? Math.round(blockSize * 0.46) : blockSize} labelSize={DAN > 10 ? 12 : DAN > 5 ? Math.round(blockSize * 0.46 * 1.25) : undefined} labels animate={false} highlightRow={step} />}
         </div>
         <p className="intro-equation">
           {step === 0 ? (

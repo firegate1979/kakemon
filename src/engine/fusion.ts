@@ -165,6 +165,8 @@ export interface FusionRecord {
   shinyGained?: boolean;
   /** しんわの がったい。materials には へった子だけを 入れる。 */
   myth?: true;
+  /** きわみの しんか。ぬしの しるしを つかう。 */
+  kiwami?: true;
 }
 
 export interface FusionState {
@@ -215,7 +217,7 @@ export function undoFusion(state: FusionState, record: FusionRecord): FusionStat
     const t = collection[record.targetId] ?? EMPTY;
     collection[record.targetId] = { ...t, count: Math.max(0, t.count - record.evolutions), ...(record.shinyGained ? { shiny: false } : {}) };
   }
-  return { collection, evoPoints: record.myth ? state.evoPoints : { ...state.evoPoints, [record.baseId]: record.pointsBefore } };
+  return { collection, evoPoints: record.myth || record.kiwami ? state.evoPoints : { ...state.evoPoints, [record.baseId]: record.pointsBefore } };
 }
 
 /** がったい画面の そざい候補 1ぴきぶん。 */

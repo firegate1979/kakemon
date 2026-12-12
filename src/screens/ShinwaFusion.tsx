@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RarityStars } from '../components/ui';
+import { KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe, kiwamiStatus } from '../engine/kiwami';
 import { MONS } from '../data/monsters';
 import { MYTH_COST, MYTH_HINT, MYTH_RECIPES, mythFusionsFor } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
@@ -7,15 +8,19 @@ import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
 
 export function ShinwaFusion({ initialBase }: { initialBase: string | null }) {
-  const { collection, mythShards } = useGame((s) => s.save);
+  const save = useGame((s) => s.save);
+  const { collection, mythShards } = save;
+  const evolveKiwami = useGame((s) => s.evolveKiwamiMon);
   const fuse = useGame((s) => s.fuseMythMons);
   const { portrait } = useStage();
-  const [target, setTarget] = useState<string>(() => MYTH_RECIPES.find((r) => r.bases.some((id) => id === initialBase))?.target ?? MYTH_RECIPES[0].target);
+  const [target, setTarget] = useState<string>(() => KIWAMI_RECIPES.find((r) => r.base === initialBase)?.target ?? MYTH_RECIPES.find((r) => r.bases.some((id) => id === initialBase))?.target ?? MYTH_RECIPES[0].target);
   const [pickedBase, setBase] = useState(initialBase ?? '');
   const [pickedMaterial, setMaterial] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [joined, setJoined] = useState<string | null>(null);
-  const recipe = MYTH_RECIPES.find((r) => r.target === target)!;
+  const kiwami = kiwamiRecipe(target);
+  const kiwamiProgress = kiwami ? kiwamiStatus(save, kiwami) : null;
+  const recipe = MYTH_RECIPES.find((r) => r.target === target) ?? MYTH_RECIPES[0];
   const special = 'partner' in recipe;
   const bases: readonly string[] = recipe.bases;
   const base = bases.includes(pickedBase) ? pickedBase : bases.find((id) => (collection[id]?.count ?? 0) > 0) ?? bases[0];
@@ -40,7 +45,43 @@ export function ShinwaFusion({ initialBase }: { initialBase: string | null }) {
             {'partner' in r ? 'ひかり×やみ' : MONS[r.target].type}
           </button>
         ))}
+        {KIWAMI_RECIPES.map((r) => (
+          <button key={r.target} type="button" className="btn btn-small" aria-pressed={target === r.target} onClick={() => chooseTarget(r.target)}>{r.dan}の きわみ</button>
+        ))}
       </div>
+      {kiwami && kiwamiProgress ? (
+          <>
+            <div className="shinwa-wallet">{kiwami.dan}のしまの ぬしの しるし <b>{kiwamiProgress.marks}</b> / {KIWAMI_COST}こ</div>
+            <p>ぬしに かつと しるしが 1こ もらえるよ。</p>
+            <p>{kiwami.dan}のだん 9もんの おぼえ度2 {kiwamiProgress.mastered ? '✓' : '（まだ）'}</p>
+            <div className="shinwa-bench">
+              <div className="shinwa-mon-slot">
+                <RarityStars rarity={4} />
+                <Mon id={kiwami.base} size={size} silhouette={!kiwamiProgress.haveBase} shiny={!!collection[kiwami.base]?.shiny} aura />
+                <strong>{MONS[kiwami.base].name}</strong>
+                <small>{kiwamiProgress.haveBase ? 'へらないよ' : 'まだ いないよ'}</small>
+              </div>
+              <span aria-hidden="true">→</span>
+              <div className="shinwa-mon-slot shinwa-target">
+                <RarityStars rarity={5} />
+                <Mon id={target} size={size} aura />
+                <strong>{MONS[target].name}</strong>
+                <small>きわみ</small>
+              </div>
+            </div>
+            {confirming && kiwamiProgress.ready && <p className="shinwa-confirm">しるしを {KIWAMI_COST}こ つかうよ。いいかな？</p>}
+            <div className="shinwa-buttons">
+              {confirming && <button type="button" className="btn btn-small" onClick={() => setConfirming(false)}>もどる</button>}
+              <button type="button" className="btn btn-primary" disabled={!kiwamiProgress.ready} onClick={() => {
+                if (!confirming) setConfirming(true);
+                else if (evolveKiwami(target)) {
+                  setConfirming(false);
+                  setJoined(target);
+                }
+              }}>{kiwamiProgress.joined ? 'なかまに なったよ' : confirming ? 'これで きまり！' : 'きわみに しんか'}</button>
+            </div>
+          </>
+      ) : <>
       <div className="shinwa-wallet">しんわの かけら <b>{mythShards}</b> / {MYTH_COST}こ</div>
       <p>{MYTH_HINT[target]}</p>
       <div className="shinwa-bench">
@@ -94,6 +135,7 @@ export function ShinwaFusion({ initialBase }: { initialBase: string | null }) {
           <li>スタンプ 7こ、ずかん 100たい（それぞれ 2こ）</li>
         </ul>
       </details>
+      </>}
       {joined && (
         <div className="shinwa-dialog-back">
           <section className="shinwa-dialog" role="dialog" aria-modal="true" aria-label="しんわが なかまに">

@@ -1,5 +1,6 @@
 import { LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, typeOf, type MonType, type Rarity } from '../data/monsters';
-import { STAGE_ORDER, stageOf } from '../data/stages';
+import { CONTINENT_MONS } from '../data/continentMons';
+import { FIRST_ISLAND_ORDER, CONTINENT_ORDER, stageOf } from '../data/stages';
 
 /** フィルターで ならべる ぞくせいの じゅんばん。 */
 export const FILTER_TYPES: readonly MonType[] = ['ほのお', 'みず', 'くさ', 'ひかり', 'やみ'];
@@ -46,7 +47,7 @@ export function buildZukanNoMap(): Record<string, number> {
     for (const formId of line.forms) map[formId] = 1;
   }
   let no = 2;
-  for (const dan of STAGE_ORDER) {
+  for (const dan of FIRST_ISLAND_ORDER) {
     const s = stageOf(dan);
     for (const id of s.wildIds) {
       map[id] = no;
@@ -57,9 +58,19 @@ export function buildZukanNoMap(): Record<string, number> {
       no++;
     }
   }
+  const continent = new Set<string>(Object.values(CONTINENT_MONS).flatMap((s) => [s.legendId, s.kiwamiId]));
   for (const id of [...LEGEND_IDS, ...MYTH_IDS]) {
-    map[id] = no;
-    no++;
+    if (!continent.has(id)) map[id] = no++;
+  }
+  for (const dan of CONTINENT_ORDER) {
+    const s = stageOf(dan);
+    if (!s.bossId) continue;
+    for (const id of [...s.wildIds, s.bossId]) map[id] = no++;
+    const island = CONTINENT_MONS[dan as keyof typeof CONTINENT_MONS];
+    if (island) {
+      map[island.legendId] = no++;
+      map[island.kiwamiId] = no++;
+    }
   }
   return map;
 }

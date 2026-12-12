@@ -53,6 +53,7 @@ import {
   type WallForecast,
   type WallTile,
 } from '../engine/wall';
+import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { ANNIVERSARY_COUNT, awardKuku, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
@@ -166,6 +167,7 @@ export interface SessionSummary {
   drops: DropResult[];
   /** この ぬしバトルで モヤが はれて ひらいた 次の しま（なければ null） */
   unlockedDan: number | null;
+  bossMarksEarned?: number;
   /** この ぬしバトルで あいぼうが しんかした（はじめて ぬしを たおした時 だけ） */
   partnerEvolved: boolean;
   /** おさらい（まえの しまの 3問）: どの だんで、いくつ いっぱつで できたか。おさらいなしは null */
@@ -271,6 +273,7 @@ interface GameStore {
   setWallThrill: (on: boolean) => void;
   /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
   fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
+  evolveKiwamiMon: (target: string) => boolean;
   fuseMythMons: (base: string, material: string, target: string) => boolean;
   claimZukanAnniversary: () => boolean;
   /** 保護者メニュー: さいごの がったいを もどす（1回分）。もどせたら true */
@@ -657,10 +660,13 @@ export const useGame = create<GameStore>()(
         const minNode = walls.wall6 ? SUGOROKU_WALL2_NODE : walls.wall3 ? SUGOROKU_WALL1_NODE : SUGOROKU_START;
         const prevNode = sugorokuNodeOf(stage);
         const keptNode = SUGOROKU_MAP[prevNode].step >= SUGOROKU_MAP[minNode].step ? prevNode : minNode;
+        const marksEarned = Number(isBoss && KIWAMI_RECIPES.some((recipe) => recipe.dan === dan));
+        const bossMarks = (stage.bossMarks ?? 0) + marksEarned;
         const nextStage: StageProgress = {
           unlocked: true,
           bossUnlocked,
           bossDefeated,
+          ...(bossMarks > 0 ? { bossMarks } : {}),
           ...(questBest > 0 ? { questBest } : {}),
           // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
           ...(walls.wall3 && !bossDefeated ? { wall3: true } : {}),
@@ -712,6 +718,7 @@ export const useGame = create<GameStore>()(
           // かべの ごほうびの子は かべの おしらせで 見せる（「きょうの なかま」の バッグには 入れない）
           drops: wall ? [] : drops,
           unlockedDan,
+          ...(marksEarned ? { bossMarksEarned: marksEarned } : {}),
           partnerEvolved,
           review,
           dungeon,
@@ -863,6 +870,22 @@ export const useGame = create<GameStore>()(
         }
       },
 
+      evolveKiwamiMon: (target) => {
+        const { save } = get();
+        const recipe = kiwamiRecipe(target);
+        if (!recipe) return false;
+        const collection = evolveKiwami(save, recipe);
+        if (!collection) return false;
+        const stage = stageProgress(save, recipe.dan);
+        const stages = { ...save.stages, [recipe.dan]: { ...stage, bossMarks: (stage.bossMarks ?? 0) - KIWAMI_COST } };
+        const lastFusion: FusionRecord = {
+          baseId: recipe.base, targetId: target, materials: [], pointsBefore: 0, pointsAfter: 0,
+          evolutions: 1, targetWasNew: true, shinyGained: collection[target].shiny, kiwami: true,
+        };
+        set({ save: { ...save, collection, stages, lastFusion } });
+        return true;
+      },
+
       fuseMythMons: (base, material, target) => {
         const { save } = get();
         const collection = fuseMyth(save.collection, save.mythShards, base, material, target);
@@ -894,7 +917,12 @@ export const useGame = create<GameStore>()(
         const record = save.lastFusion;
         if (!record) return false;
         const { collection, evoPoints } = undoFusion({ collection: save.collection, evoPoints: save.evoPoints }, record);
-        const next = { ...save, collection, evoPoints, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
+        const recipe = record.kiwami ? kiwamiRecipe(record.targetId) : undefined;
+        const stage = recipe ? stageProgress(save, recipe.dan) : null;
+        const stages = recipe && stage
+          ? { ...save.stages, [recipe.dan]: { ...stage, bossMarks: (stage.bossMarks ?? 0) + KIWAMI_COST } }
+          : save.stages;
+        const next = { ...save, collection, evoPoints, stages, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
         // しんか後の子が いなくなった時は、パーティからも 外れる（ほかの子は そのまま）
         set({ save: { ...next, party: normalizeParty(next.party, partyMine(next), PARTY_POOL) } });
         return true;

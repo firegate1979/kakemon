@@ -7,7 +7,7 @@ import { DAN, type Question } from './types';
  */
 export function makeChoices(b: number, count: number, rng: Rng, dan: number = DAN): number[] {
   const answer = dan * b;
-  const max = dan * 10; // とびかぞえで知っている範囲（5のだんなら 50 まで）
+  const max = dan * (dan > 10 ? 9 : 10); // たいりくでは ×1〜×9 の とびいしで みた 数
   const candidates: number[] = [];
   for (let reach = 3; candidates.length < count - 1; reach++) {
     candidates.length = 0;

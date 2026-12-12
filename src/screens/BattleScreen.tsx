@@ -46,7 +46,7 @@ import { pick } from '../engine/rng';
 import { buildAdventure, isFirstEver, planScaleDan, scaleEnemyForIsland, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
-import { battleLayout, orbsWidth } from '../layout/battleLayout';
+import { battleLayout, damagePopCenter, orbsWidth } from '../layout/battleLayout';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame, wallOutlook } from '../store/gameStore';
@@ -1579,7 +1579,7 @@ export function BattleScreen() {
           モヤ +{regen}
         </div>
 
-        <div className={`question-panel${showQuestion ? '' : ' question-hidden'}`}>
+        <div className={`question-panel${q.a > 10 ? ' question-three-digits' : ''}${showQuestion ? '' : ' question-hidden'}`}>
           {q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
           <span key={qKey} className="question-inner">
             <span className="q-num">{q.a}</span>
@@ -1792,7 +1792,7 @@ export function BattleScreen() {
               key={`${qKey}-${labels}`}
               rows={q.b}
               cols={q.a}
-              size={q.a > 5 ? Math.round(L.hintBlock(q.b) * 0.6) : L.hintBlock(q.b)}
+              size={q.a > 10 ? Math.min(12, Math.round(L.hintBlock(q.b) * 0.55)) : q.a > 5 ? Math.round(L.hintBlock(q.b) * 0.6) : L.hintBlock(q.b)}
               labelSize={q.a > 5 ? Math.round(L.hintBlock(q.b) * 0.9) : undefined}
               labels={labels}
             />
@@ -1852,7 +1852,7 @@ export function BattleScreen() {
         <div className="pop-word" ref={wordRef} style={wordPos}>
           {pop.word}
         </div>
-        <div className="pop-damage" ref={dmgRef} style={{ left: cx - 150, top: cy - 80 }}>
+        <div className={`pop-damage${pop.damage >= 100 ? ' pop-three-digits' : ''}`} ref={dmgRef} style={{ left: damagePopCenter(cx, stage.w) - 150, top: cy - 80 }}>
           {pop.damage}
         </div>
         {/* ひっさつの 連続ヒット: 出る数字は ぜんぶ 答え（45！45！45！） */}
