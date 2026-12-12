@@ -1,12 +1,10 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
-import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
-import { IslandTabs } from '../components/IslandTabs';
+import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { PartyFusionTabs } from '../components/PartyFusionTabs';
-import { evolvesTo, MONS, rarityOf, WILD_IDS } from '../data/monsters';
-import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
+import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
+import { evolvesTo, LEGEND_IDS, MONS, rarityOf, WILD_IDS } from '../data/monsters';
 import { isSeen } from '../engine/drops';
-import { hasRoom, isInParty } from '../engine/party';
 import {
   bestMaterials,
   canBeBase,
@@ -14,9 +12,9 @@ import {
   EVO_NEED,
   fusionError,
   initialFusionBase,
+  isSameType,
   materialPoints,
   MAX_MATERIALS,
-  isSameType,
   pointsOf,
   previewFusion,
   sameTypeBonus,
@@ -25,11 +23,21 @@ import {
   type FusionPreview,
   type FusionRecord,
 } from '../engine/fusion';
+import {
+  filterAndSortMonsters,
+  isFilterActive,
+  nextSortMode,
+  zukanNoOf,
+  type FilterableMonster,
+  type RarityFilter,
+  type SortMode,
+  type TypeFilter,
+} from '../engine/monsterFilter';
+import { hasRoom, isInParty } from '../engine/party';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { stageProgress } from '../store/saveData';
 
 /** ながおしの 長さ（まちがって おしても がったい しない）。 */
 export const HOLD_MS = 1000;
@@ -65,25 +73,31 @@ export function FusionScreen() {
   const [baseId, setBaseId] = useState<string | null>(() => initialFusionBase(collection, fusionBase));
   const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId) : []));
   useEffect(() => () => setFusionBase(null), [setFusionBase]);
-  // しまの タブ: ひらいた しま（と、もう 子が いる しま）。ベースの子の しま、未選択なら ベース候補がいる しまから はじまる
-  const dans = PLAYABLE_DANS.filter((d) => stageProgress(save, d).unlocked || stageOf(d).wildIds.some((id) => (collection[id]?.count ?? 0) > 0));
-  const hasBaseIn = (d: number) => stageOf(d).wildIds.some((id) => canBeBase(id) && (collection[id]?.count ?? 0) > 0);
-  const [islandTab, setIslandTab] = useState<number>(() => {
-    const home = baseId ? homeDanOf(baseId) : null;
-    if (home !== null && dans.includes(home)) return home;
-    if (dans.includes(save.currentDan) && hasBaseIn(save.currentDan)) return save.currentDan;
-    const evolveDan = evolvable.map(homeDanOf).find((d): d is number => d !== null && dans.includes(d));
-    if (evolveDan !== undefined) return evolveDan;
-    const ownDan = dans.find(hasBaseIn);
-    if (ownDan !== undefined) return ownDan;
-    return dans.includes(save.currentDan) ? save.currentDan : (dans[0] ?? save.currentDan);
-  });
-  const rosterIds = stageOf(islandTab).wildIds;
+
+  const countOf = (id: string) => collection[id]?.count ?? 0;
+  const [rarity, setRarity] = useState<RarityFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [sort, setSort] = useState<SortMode>('count');
+  const rosterScrollRef = useRef<HTMLDivElement>(null);
+
+  const ownedItems: FilterableMonster[] = [
+    ...ids
+      .filter((id) => countOf(id) > 0)
+      .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id), priority: 0 })),
+    ...LEGEND_IDS
+      .filter((id) => countOf(id) > 0)
+      .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id), priority: -1 })),
+  ];
+  const filteredItems = filterAndSortMonsters(ownedItems, { rarity, type: typeFilter, sort });
+
+  useEffect(() => {
+    if (rosterScrollRef.current) rosterScrollRef.current.scrollTop = 0;
+  }, [rarity, typeFilter, sort]);
+
   const [hold, setHold] = useState(0); // 0〜1
   const [played, setPlayed] = useState<Played | null>(null);
   const holdRef = useRef<{ raf: number; start: number } | null>(null);
 
-  const countOf = (id: string) => collection[id]?.count ?? 0;
   const used = (id: string) => materials.filter((m) => m === id).length;
   const spareLeft = (id: string) => spareCount(collection, id) - used(id);
   // そざいが 2ひき えらんである時に ほかの子を おすと、さいごの そざいと 入れかえる
@@ -168,8 +182,6 @@ export function FusionScreen() {
     stopHold();
     const base = baseId ?? evolvableBases(collection, evoPoints)[0] ?? ids.find((id) => canBeBase(id) && countOf(id) > 0 && bestMaterials(collection, evoPoints, id).length > 0) ?? null;
     if (!base) return;
-    const home = homeDanOf(base);
-    if (home !== null && dans.includes(home)) setIslandTab(home);
     setBaseId(base);
     setMaterials(bestMaterials(collection, evoPoints, base));
   };
@@ -190,7 +202,7 @@ export function FusionScreen() {
               : 'ながおしで しんか！'
             : 'ながおしで ポイントを ためよう';
 
-  const slotSize = portrait ? 78 : 120;
+  const slotSize = portrait ? 66 : 90;
   const pct = (v: number) => `${Math.min(100, (v / EVO_NEED) * 100)}%`;
 
   return (
@@ -198,8 +210,6 @@ export function FusionScreen() {
       <Backdrop variant="night" />
       <header className="home-head">
         <PartyFusionTabs active="fusion" />
-        {/* しまの タブ（「！」は しんか できる子が いる しま） */}
-        <IslandTabs dans={dans} value={islandTab} onChange={setIslandTab} badge={(d) => evolvable.some((id) => homeDanOf(id) === d)} className="fusion-tabs" />
         <button className="btn btn-small party-home" onClick={() => go('home')}>
           ホームへ
         </button>
@@ -303,41 +313,68 @@ export function FusionScreen() {
           </span>
         </div>
 
+        <MonsterFilterBar
+          rarity={rarity}
+          type={typeFilter}
+          sort={sort}
+          onRarityChange={setRarity}
+          onTypeChange={setTypeFilter}
+          onSortToggle={() => setSort((s) => nextSortMode(s, ['count', 'rarity']))}
+          rarityOptions={['all', 4, 3, 2, 1]}
+          count={filteredItems.length}
+          total={ownedItems.length}
+          className="fusion-filter"
+        />
+
         {/* もっている子（×いま いる数）。そざいに できるのは「あまり」だけ */}
-        <section className="fusion-roster">
-          {rosterIds.map((id) => {
-            const have = countOf(id);
-            const owned = have > 0;
-            const asBase = !baseId;
-            const left = spareLeft(id);
-            const enabled = !played && (asBase ? owned && canBeBase(id) : owned && canAdd(id));
-            const pts = baseId && owned ? materialPoints(baseId, id) : 0;
-            return (
-              <button
-                key={id}
-                className={`party-card fusion-card party-card-r${rarityOf(id)}${owned ? '' : ' party-card-unknown'}${enabled ? '' : ' fusion-card-off'}${baseId === id ? ' fusion-card-base' : ''}`}
-                onClick={() => onCard(id)}
-                disabled={!enabled}
-                aria-label={owned ? `${MONS[id].name}（×${have}）` : 'まだ あっていない子'}
-              >
-                <Mon id={id} size={portrait ? 52 : 62} silhouette={!owned} shiny={owned && !!collection[id]?.shiny} />
-                <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 13} />
-                {owned && <span className="fusion-card-count">×{have}</span>}
-                {owned && asBase && !canBeBase(id) && <span className="fusion-card-tag fusion-card-max">さいきょう</span>}
-                {owned && asBase && canBeBase(id) && evolvableSet.has(id) && <span className="fusion-card-tag fusion-card-evolve">▲しんか</span>}
-                {owned && asBase && canBeBase(id) && !evolvableSet.has(id) && pointsOf(evoPoints, id) > 0 && (
-                  <span className="fusion-card-tag fusion-card-pt">{pointsOf(evoPoints, id)}pt</span>
-                )}
-                {owned && baseId && left > 0 && (
-                  <span className={`fusion-card-tag${isSameType(baseId, id) ? ' fusion-card-same' : ''}`}>
-                    {isSameType(baseId, id) ? '◎' : ''}+{pts}
-                  </span>
-                )}
-                {owned && !asBase && left <= 0 && <span className="fusion-card-tag fusion-card-keep">{used(id) > 0 ? 'えらんだ' : 'のこす'}</span>}
-              </button>
-            );
-          })}
-        </section>
+        <div className="roster-scroll fusion-roster-scroll" data-scroll ref={rosterScrollRef}>
+          {filteredItems.length === 0 ? (
+            <MonsterListEmpty
+              filtered={isFilterActive({ rarity, type: typeFilter })}
+              emptyText="ぼうけんで なかまを あつめよう！"
+              onReset={() => {
+                setRarity('all');
+                setTypeFilter('all');
+              }}
+            />
+          ) : (
+            <section className="fusion-roster">
+              {filteredItems.map(({ id }) => {
+                const have = countOf(id);
+                const asBase = !baseId;
+                const left = spareLeft(id);
+                const enabled = !played && (asBase ? canBeBase(id) : canAdd(id));
+                const pts = baseId ? materialPoints(baseId, id) : 0;
+                return (
+                  <button
+                    key={id}
+                    className={`party-card fusion-card party-card-r${rarityOf(id)}${enabled ? '' : ' fusion-card-off'}${baseId === id ? ' fusion-card-base' : ''}`}
+                    onClick={() => onCard(id)}
+                    disabled={!enabled}
+                    aria-label={`${MONS[id].name}（×${have}）`}
+                  >
+                    <Mon id={id} size={portrait ? 48 : 54} shiny={!!collection[id]?.shiny} />
+                    <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 12} />
+                    <span className="fusion-card-count">×{have}</span>
+                    {!canBeBase(id) && (asBase || left <= 0) && <span className="fusion-card-tag fusion-card-max">さいきょう</span>}
+                    {asBase && canBeBase(id) && evolvableSet.has(id) && <span className="fusion-card-tag fusion-card-evolve">▲しんか</span>}
+                    {asBase && canBeBase(id) && !evolvableSet.has(id) && pointsOf(evoPoints, id) > 0 && (
+                      <span className="fusion-card-tag fusion-card-pt">{pointsOf(evoPoints, id)}pt</span>
+                    )}
+                    {!asBase && left > 0 && (
+                      <span className={`fusion-card-tag${isSameType(baseId, id) ? ' fusion-card-same' : ''}`}>
+                        {isSameType(baseId, id) ? '◎' : ''}+{pts}
+                      </span>
+                    )}
+                    {!asBase && canBeBase(id) && left <= 0 && (
+                      <span className="fusion-card-tag fusion-card-keep">{used(id) > 0 ? 'えらんだ' : 'のこす'}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </section>
+          )}
+        </div>
 
         <p className="fusion-rule">
           どの子も <b>さいごの 1ぴき</b>は ぜったいに へらないよ　<span>◎ おなじ ぞくせいは +{baseId ? sameTypeBonus(baseId) : SAME_TYPE_BONUS}pt</span>

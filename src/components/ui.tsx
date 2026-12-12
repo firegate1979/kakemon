@@ -32,6 +32,35 @@ export function TypeBadge({ type }: { type: MonType }) {
   );
 }
 
+/** 小さい まるの 中の しるし（ほのお・くさ・みず・ひかり・やみ）。字が 入らない 大きさの時に つかう。 */
+const TYPE_ICON: Record<MonType, string> = {
+  ほのお: 'M12.5 2c.8 3.6 5.5 6 5.5 11.2a6 6 0 0 1-12 0c0-2.4 1.1-4.2 2.4-5.4.2 1.9.9 3 2 3.3C10.200 7.800 10.700 4.900 12.500 2z',
+  くさ: 'M4.500 19.500C4.500 10.500 10.500 4.500 20 4.500c0 9.500-6 15-15.500 15zM7.500 16.500l6.500-6.500',
+  みず: 'M12 2.500c4.200 5 6.500 8.300 6.500 11.500a6.500 6.500 0 0 1-13 0c0-3.200 2.300-6.500 6.500-11.500z',
+  ひかり: 'M12 2.500l2.700 6.300 6.800.600-5.200 4.500 1.600 6.700L12 17l-5.900 3.600 1.600-6.700-5.200-4.500 6.800-.600z',
+  やみ: 'M15.500 3a9.200 9.200 0 1 0 5.500 13.800A7.600 7.600 0 0 1 15.500 3z',
+};
+
+/** ぞくせいの まる（アイコン / 文字）。 */
+export function TypeDot({ type, size = 30, iconOnly = false }: { type: MonType; size?: number; iconOnly?: boolean }) {
+  const showIcon = iconOnly || size < 44;
+  return (
+    <span
+      className="type-dot"
+      style={{ background: TYPE_COLOR[type], width: size, height: size, fontSize: Math.round(size * (type.length >= 3 ? 0.28 : 0.36)) }}
+      aria-label={type}
+    >
+      {showIcon ? (
+        <svg viewBox="0 0 24 24" width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} aria-hidden="true">
+          <path d={TYPE_ICON[type]} fill="#fff" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round" fillRule="evenodd" />
+        </svg>
+      ) : (
+        type
+      )}
+    </span>
+  );
+}
+
 /** 1問ぶんの ほうせき（おぼえ度 0: はいいろ / 1: うすく光る / 2: ぴかぴか）。 */
 export function Gem({ index, level, size = 44, pulse = false }: { index: number; level: Mastery; size?: number; pulse?: boolean }) {
   const color = GEM_COLORS[index];
