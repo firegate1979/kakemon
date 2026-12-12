@@ -168,16 +168,16 @@ export function PartyScreen() {
           <section className="party-team">
             <div className="party-slot party-slot-partner">
               <div className="party-slot-art">
-                <Mon id={partnerId} size={portrait ? 52 : 62} bob />
+                <Mon id={partnerId} size={portrait ? 44 : 58} bob />
               </div>
               <div className="party-slot-meta">
                 <span className="party-slot-label">あいぼう</span>
                 <span className="party-slot-name">{MONS[partnerId].name}</span>
+                <ul className="party-partner-skills" aria-label="おぼえた わざ">
+                  {partnerSkills.map((skill) => <li key={skill.id}>{skill.name} <b>{skill.cost}</b></li>)}
+                </ul>
+                {nextSkill && <small className="party-partner-next">あと{nextSkill.clears - clears}しま クリアで<br />{nextSkill.name}を おぼえる！</small>}
               </div>
-              <ul className="party-partner-skills" aria-label="おぼえた わざ">
-                {partnerSkills.map((skill) => <li key={skill.id}>{skill.name} <b>{skill.cost}</b></li>)}
-              </ul>
-              {nextSkill && <small className="party-partner-next">あと{nextSkill.clears - clears}しま クリアで<br />{nextSkill.name}を おぼえる！</small>}
             </div>
             {Array.from({ length: PARTY_SIZE }, (_, slot) => {
               const id = party[slot];

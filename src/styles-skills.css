@@ -44,6 +44,10 @@
 }
 .partner-skill-buttons .is-armed { background: #f0b7ff; }
 .is-portrait .partner-skill-buttons button { font-size: 18px; }
+.party-team .party-slot { height: 106px; }
+.is-portrait .party-team .party-slot { height: 104px; }
+.is-portrait .party-slot-partner .party-slot-art { width: 44px; }
+.is-portrait .question-hidden { transform: translateY(12px); }
 .party-partner-skills {
   padding: 0;
   margin: 2px 0 0;
@@ -52,7 +56,7 @@
   line-height: 1.2;
 }
 .party-partner-skills b { color: #643ca7; }
-.party-partner-next { text-align: center; font-size: 12px; line-height: 1.2; }
+.party-partner-next { font-size: 11px; line-height: 1.15; }
 .special-cutin-burst .special-cutin-text { color: #ffe066; text-shadow: 0 0 24px #ff6fb5; }
 
 /* ───────── 複数敵ターゲット選択 ＆ アクティブスキル ───────── */
