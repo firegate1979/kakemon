@@ -60,6 +60,7 @@ function introLayout(stage: { h: number; portrait: boolean }): IntroLayout {
 export function IntroScreen() {
   const save = useGame((s) => s.save);
   const finishIntro = useGame((s) => s.finishIntro);
+  const introReturnTo = useGame((s) => s.introReturnTo);
   const go = useGame((s) => s.go);
   const [step, setStep] = useState(0); // いま何こ とんだか
   const [busy, setBusy] = useState(false);
@@ -196,7 +197,7 @@ export function IntroScreen() {
         </button>
       )}
       {seen && !done && (
-        <button className="btn btn-small corner-btn" onClick={() => go('home')}>
+        <button className="btn btn-small corner-btn" onClick={() => go(introReturnTo)}>
           もどる
         </button>
       )}

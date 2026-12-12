@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
-import { HomeIcon, StonesIcon } from '../components/icons';
+import { HomeIcon, IslandIcon, StonesIcon } from '../components/icons';
 import { Backdrop, CrownIcon, Gem, MedalCounter, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, typeOf } from '../data/monsters';
 import { nextPlayableDan, stageOf } from '../data/stages';
@@ -180,10 +180,16 @@ export function QuestScreen() {
 
       <header className="home-head">
         <h1 className="home-title outlined">{island.name}</h1>
-        <button className="btn btn-small quest-home" onClick={() => go('home')}>
-          <HomeIcon size={stage.portrait ? 30 : 34} />
-          ホームへ
-        </button>
+        <div className="quest-nav">
+          <button className="btn btn-small quest-map" onClick={() => go('map')}>
+            <IslandIcon size={stage.portrait ? 20 : 34} />
+            しまえらびへ
+          </button>
+          <button className="btn btn-small quest-home" onClick={() => go('home')}>
+            <HomeIcon size={stage.portrait ? 20 : 32} />
+            ホーム
+          </button>
+        </div>
         <MedalCounter value={save.medals} />
       </header>
 

@@ -469,6 +469,28 @@ describe('かべの スリル（じかん＆まちがい）', () => {
     expect(s.results.map((r) => r.b).sort((a, b) => a - b)).toEqual([...MULTIPLIERS]);
     expect(s.results.every((r) => !r.firstTryCorrect)).toBe(true);
   });
+
+  it('スリル ON の「ふつう」でも、そだてた パーティなら 5のしま ぬしを たおしきれる（そだてていないと かてない）', () => {
+    const run = (party: string[], evolved: boolean, seed: number) => {
+      const rng = seededRng(seed);
+      const plan = buildWall(rng, { dan: 5, tile: 7, difficulty: 'normal', thrill: true });
+      let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS.fire.type, unitOf(5)));
+      let guard = 0;
+      while (!s.finished && guard++ < 500) {
+        if (canArm(s)) s = armSpecial(s);
+        if (s.misses === 0 && rng() > 0.85) s = miss(s).state;
+        else s = hit(s).state;
+      }
+      return s;
+    };
+    const wins = (party: string[], evolved: boolean) => {
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) if (run(party, evolved, seed).won) n++;
+      return n / 60;
+    };
+    expect(wins([], false)).toBeLessThan(0.1);
+    expect(wins(['ryusei', 'gokakun'], true)).toBeGreaterThan(0.6);
+  });
 });
 
 describe('かべの 予報 と おすすめ', () => {

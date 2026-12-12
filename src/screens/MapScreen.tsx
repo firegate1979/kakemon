@@ -14,7 +14,7 @@ type IslandState = 'open' | 'fog' | 'soon';
 
 /**
  * しまえらび（ちず）: 10この しまが 順番に ならぶ（よこむき 5×2・たてむき 2×5。スクロールなし）。
- * - ひらいた しまは いつでも 行き来できる。ぬしを たおすと 次の しまの モヤが はれる。
+ * - ひらいた しまを タップすると、その しまの すごろくマップへ 直接 すすむ（はじめての しまは とびいしから）。ぬしを たおすと 次の しまの モヤが はれる。
  * - 1まいに: だんの 数・ばしょの 名前・ぞくせい・ほうせき 9こ・ぬし（かげ／おうかん）・ずかんの すすみぐあい。
  */
 export function MapScreen() {
@@ -125,7 +125,7 @@ export function MapScreen() {
       )}
 
       <button className="btn btn-small map-back" onClick={() => go(hasSaveData(save) ? 'home' : 'title')}>
-        もどる
+        {hasSaveData(save) ? 'ホームへ' : 'もどる'}
       </button>
     </div>
   );

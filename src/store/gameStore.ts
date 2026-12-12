@@ -32,7 +32,23 @@ import {
 } from '../engine/wall';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
-import { bossOpen, freshSave, introSeen, masteryOf, mergeSave, openDans, partyMine, questWalls, stageProgress, wallLosses, type PlayRecord, type SaveData, type SavedData, type StageProgress } from './saveData';
+import {
+  bossOpen,
+  defaultWallThrill,
+  freshSave,
+  introSeen,
+  masteryOf,
+  mergeSave,
+  openDans,
+  partyMine,
+  questWalls,
+  stageProgress,
+  wallLosses,
+  type PlayRecord,
+  type SaveData,
+  type SavedData,
+  type StageProgress,
+} from './saveData';
 
 export { freshSave, type PlayRecord, type SaveData };
 
@@ -161,6 +177,8 @@ interface GameStore {
   pendingSwapBase: string | null;
   /** なかま画面の「しんか させる」で がったい画面に もっていく ベースの子（保存しない） */
   fusionBase: string | null;
+  /** とびいしを おえた・もどる時に どこへ かえるか（保存しない）。 */
+  introReturnTo: 'home' | 'quest';
   save: SaveData;
 
   go: (screen: Screen) => void;
@@ -168,7 +186,7 @@ interface GameStore {
   startNewGame: () => void;
   choosePartner: (key: PartnerKey) => void;
   finishIntro: () => void;
-  /** しまえらび: ひらいている しまへ いく（はじめての しまは とびいしから） */
+  /** しまえらび: ひらいている しまを えらんで すごろくマップへ（はじめての しまは とびいしから すごろくマップへ） */
   selectIsland: (dan: number) => void;
   /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
   unlockIsland: (dan: number) => boolean;
@@ -186,7 +204,7 @@ interface GameStore {
   /** なかま画面 → がったい画面: この子を ベースに して ひらく（null で けす） */
   setFusionBase: (id: string | null) => void;
   setReducedFx: (on: boolean) => void;
-  /** てきの つよさ。かべの スリルは「やりごたえ」で ON・ほかは OFF に そろえる（あとから べつに きりかえられる） */
+  /** てきの つよさ。かべの スリルは「ふつう」「やりごたえ」で ON・「やさしい」で OFF に そろえる（あとから べつに きりかえられる） */
   setDifficulty: (difficulty: Difficulty) => void;
   /** かべの スリル（じかん＆まちがい）の ON / OFF */
   setWallThrill: (on: boolean) => void;
@@ -277,33 +295,39 @@ export const useGame = create<GameStore>()(
       pendingJoin: null,
       pendingSwapBase: null,
       fusionBase: null,
+      introReturnTo: 'home',
       save: freshSave(),
 
-      go: (screen) => set({ screen }),
+      go: (screen) =>
+        set((s) => ({
+          screen,
+          ...(screen === 'intro' ? { introReturnTo: s.screen === 'quest' ? 'quest' : 'home' } : {}),
+        })),
 
       startFromTitle: () => {
         const { save } = get();
         if (!save.partner) set({ screen: 'choose' });
-        else if (!introSeen(save, save.currentDan)) set({ screen: 'intro' });
+        else if (!introSeen(save, save.currentDan)) set({ screen: 'intro', introReturnTo: 'home' });
         else set({ screen: 'home' });
       },
 
-      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null }),
+      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home' }),
 
-      choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro' })),
+      choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro', introReturnTo: 'home' })),
 
       finishIntro: () =>
         set((s) => {
           const dan = s.save.currentDan;
           const introDans = introSeen(s.save, dan) ? s.save.introDans : [...s.save.introDans, dan];
-          return { save: { ...s.save, introDone: true, introDans }, screen: 'home' };
+          return { save: { ...s.save, introDone: true, introDans }, screen: s.introReturnTo, introReturnTo: 'home' };
         }),
 
       selectIsland: (dan) => {
         const { save } = get();
         if (!isStageDan(dan) || !stageOf(dan).playable || !stageProgress(save, dan).unlocked) return;
         const next = { ...save, currentDan: dan };
-        set({ save: next, screen: introSeen(next, dan) ? 'home' : 'intro' });
+        if (introSeen(next, dan)) set({ save: next, screen: 'quest' });
+        else set({ save: next, screen: 'intro', introReturnTo: 'quest' });
       },
 
       unlockIsland: (dan) => {
@@ -536,7 +560,7 @@ export const useGame = create<GameStore>()(
 
       setReducedFx: (on) => set((s) => ({ save: { ...s.save, reducedFx: on } })),
 
-      setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty, wallThrill: difficulty === 'hard' } })),
+      setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty, wallThrill: defaultWallThrill(difficulty) } })),
 
       setWallThrill: (on) => set((s) => ({ save: { ...s.save, wallThrill: on } })),
 
@@ -564,9 +588,9 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
-      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null }),
+      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home' }),
 
-      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null }),
+      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home' }),
     }),
     {
       name: 'kakemon-phase0-save',

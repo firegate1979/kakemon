@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
-import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, IslandIcon, StonesIcon, ThemeIcon } from '../components/icons';
+import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, StonesIcon, ThemeIcon } from '../components/icons';
 import { Backdrop, MedalIcon, Gem, MedalCounter } from '../components/ui';
 import { LEGEND_IDS, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
@@ -14,7 +14,7 @@ import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { defeatedBossIds, masteryOf, openDans } from '../store/saveData';
+import { defeatedBossIds, masteryOf } from '../store/saveData';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -36,8 +36,6 @@ export function HomeScreen() {
   const island = stageOf(dan);
   const mastery = masteryOf(save, dan);
   const found = ownedCount(save.collection, WILD_IDS) + ownedCount(save.collection, LEGEND_IDS) + 1 + defeatedBossIds(save).length;
-  // ほかにも ひらいた しまが ある（しまえらびに「！」）
-  const islands = openDans(save).length;
   // きょうの ダンジョン: 日がわりの テーマ（端末の ローカル日付）。さいしょの ぼうけんを おえると ひらく
   const theme = dungeonThemeDef(today);
   const dPhase = dungeonPhase(save, today, save.sessionCount > 0);
@@ -64,11 +62,6 @@ export function HomeScreen() {
         <button className="home-title outlined" onClick={() => go('title')}>
           {island.name}
         </button>
-        {/* しまえらび（ちず）: ひらいた しまを 行き来する */}
-        <button className="btn btn-small home-map" onClick={() => go('map')} aria-label={`しまえらび（ひらいた しま ${islands}）`}>
-          <IslandIcon size={stage.portrait ? 34 : 40} />
-          しまえらび
-        </button>
         <MedalCounter value={save.medals} />
       </header>
 
@@ -88,14 +81,14 @@ export function HomeScreen() {
       </div>
 
       <nav className="home-menu">
-        {/* ぼうけん: いまの しまの すごろくマップへ（マスを タップで バトル） */}
-        <button className={`btn btn-primary btn-adventure${cleared ? '' : ' btn-adventure-daily'}`} onClick={() => go('quest')}>
+        {/* ぼうけん: しまえらび地図へ（しまを タップで その島の すごろくマップへ） */}
+        <button className={`btn btn-primary btn-adventure${cleared ? '' : ' btn-adventure-daily'}`} onClick={() => go('map')}>
           <span className="btn-art">
             <AdventureIcon size={stage.portrait ? 78 : 96} />
           </span>
           <span className="btn-main">ぼうけん</span>
           <span className="btn-sub">
-            {cleared ? 'やせいの かけモンと 12もん' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで きょうの ガチャ！' : '12もん クリアで スタンプ！'}
+            {cleared ? 'しまを えらんで ぼうけん！' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで きょうの ガチャ！' : '12もん クリアで スタンプ！'}
           </span>
           {/* きょうは まだ: モヤに つつまれた カプセル（クリアすると ガチャボタンへ うつる） */}
           {!cleared && tickets < MAX_DAILY_TICKETS && (

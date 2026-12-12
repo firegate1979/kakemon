@@ -84,7 +84,7 @@ export interface SaveData extends DailyState, DungeonState {
   difficulty: Difficulty;
   /**
    * かべの スリル（じかん＆まちがい・保護者メニュー）: かべバトルで、まちがえると モヤモヤだまが 1つ すすみ、
-   * かんがえこむと てきが ちからを ためる。むかしのセーブには ない →「やりごたえ」の時だけ ON
+   * かんがえこむと てきが ちからを ためる。むかしのセーブには ない →「ふつう」「やりごたえ」で ON（「やさしい」は OFF）
    */
   wallThrill: boolean;
   /** ガチャ: ★2以上が 出ていない回数（レア天井） */
@@ -108,6 +108,11 @@ interface LegacyFields {
 }
 
 export type SavedData = Partial<SaveData> & LegacyFields;
+
+/** かべの スリルの 初期値: 「ふつう」「やりごたえ」は ON、「やさしい」は OFF。 */
+export function defaultWallThrill(difficulty: Difficulty): boolean {
+  return difficulty !== 'easy';
+}
 
 export function freshStage(unlocked = false): StageProgress {
   return { unlocked, bossUnlocked: false, bossDefeated: false };
@@ -145,7 +150,7 @@ export function freshSave(): SaveData {
     log: [],
     party: [],
     difficulty: 'normal',
-    wallThrill: false,
+    wallThrill: defaultWallThrill('normal'),
     sinceRare: 0,
     sinceSuper: 0,
     evoPoints: {},
@@ -383,7 +388,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     party,
     log: Array.isArray(rest.log) ? rest.log : [],
     difficulty,
-    wallThrill: typeof rest.wallThrill === 'boolean' ? rest.wallThrill : difficulty === 'hard',
+    wallThrill: typeof rest.wallThrill === 'boolean' ? rest.wallThrill : defaultWallThrill(difficulty),
     sinceRare: count(rest.sinceRare),
     sinceSuper: count(rest.sinceSuper),
     evoPoints: cleanEvoPoints(rest.evoPoints),

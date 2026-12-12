@@ -54,11 +54,6 @@
   margin-bottom: 3px;
 }
 
-.home-map .menu-icon {
-  filter: none;
-  margin: -4px 0;
-}
-
 .is-portrait .home-menu {
   gap: 12px;
 }
@@ -93,16 +88,29 @@
   pointer-events: none;
 }
 
-.quest-home {
+.quest-nav {
   margin-left: auto;
-  margin-right: 14px;
+  margin-right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quest-map,
+.quest-home {
   gap: 6px;
   padding: 4px 16px 4px 10px;
   white-space: nowrap;
 }
 
+.quest-map {
+  background: linear-gradient(#e8fbff, #aee6ff);
+}
+
+.quest-map .menu-icon,
 .quest-home .menu-icon {
   filter: none;
+  margin: -3px 0;
 }
 
 /* 道 */
@@ -615,11 +623,40 @@
 
 /* ── たてむき ── */
 
+.is-portrait .quest-screen .home-head {
+  padding: 0 10px;
+  gap: 6px;
+}
+
+.is-portrait .quest-screen .home-title {
+  flex: none;
+  font-size: 26px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.is-portrait .quest-nav {
+  margin-left: auto;
+  margin-right: 0;
+  gap: 5px;
+}
+
+.is-portrait .quest-map,
 .is-portrait .quest-home {
-  margin-right: 8px;
-  min-height: 46px;
-  padding: 2px 12px 2px 8px;
-  font-size: 18px;
+  min-height: 44px;
+  padding: 2px 8px 2px 6px;
+  gap: 3px;
+  font-size: 14.5px;
+}
+
+.is-portrait .quest-screen .medal-counter {
+  min-width: 96px;
+  height: 44px;
+  padding: 0 10px 0 6px;
+}
+
+.is-portrait .quest-screen .medal-value {
+  font-size: 24px;
 }
 
 .is-portrait .quest-road-edge {

@@ -157,23 +157,6 @@
   animation: none;
 }
 
-/* ── ホーム: しまえらび ボタン ── */
-
-.home-map {
-  margin: 0 auto 0 16px;
-  gap: 6px;
-  padding: 4px 16px 4px 12px;
-  white-space: nowrap;
-  background: linear-gradient(#e8fbff, #aee6ff);
-}
-
-.is-portrait .home-map {
-  margin-left: 10px;
-  min-height: 46px;
-  padding: 2px 12px 2px 8px;
-  font-size: 18px;
-}
-
 /* ── バトル: おさらいの しるし ── */
 
 .q-review {

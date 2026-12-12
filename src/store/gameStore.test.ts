@@ -425,7 +425,7 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     }
   });
 
-  it('モヤの しまには 行けない。ひらいた しまへは 行き来できる（はじめての しまは とびいしから）', () => {
+  it('モヤの しまには 行けない。ひらいた しまを えらぶと すごろくマップへ すすむ（はじめての しまは とびいしから）', () => {
     useGame.getState().selectIsland(5);
     expect(save().currentDan).toBe(1);
     useGame.getState().selectIsland(4);
@@ -438,21 +438,60 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(useGame.getState().unlockIsland(5)).toBe(true);
     expect(openDans(save())).toEqual([1, 5]);
     expect(gachaPool(save())).toEqual([...stageOf(1).wildIds, ...stageOf(5).wildIds]);
-    // はじめての しま → とびいし → ホーム
+    // はじめての しま → とびいし → すごろくマップ
     useGame.getState().selectIsland(5);
     expect(save().currentDan).toBe(5);
     expect(screen()).toBe('intro');
+    expect(useGame.getState().introReturnTo).toBe('quest');
     useGame.getState().finishIntro();
-    expect(screen()).toBe('home');
+    expect(screen()).toBe('quest');
     expect(save().introDans).toEqual([1, 5]);
-    // もどるのは すぐ（とびいしは おえている）
+    // 2回目からは すぐ すごろくマップへ（とびいしは おえている）
     useGame.getState().selectIsland(1);
     expect(save().currentDan).toBe(1);
-    expect(screen()).toBe('home');
+    expect(screen()).toBe('quest');
     useGame.getState().selectIsland(5);
-    expect(screen()).toBe('home');
+    expect(screen()).toBe('quest');
     // 手で ひらいても、ほかの 記録は かわらない
     expect(stageProgress(save(), 5)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+  });
+
+  it('とびいしの もどりさき（introReturnTo）: 初回プレイ・ホームから は ホームへ、すごろくマップから は マップへ もどる', () => {
+    // はじめて あそぶ 時: タイトル → あいぼう → とびいし → ホーム
+    useGame.getState().startNewGame();
+    expect(screen()).toBe('choose');
+    useGame.getState().choosePartner('fire');
+    expect(screen()).toBe('intro');
+    expect(useGame.getState().introReturnTo).toBe('home');
+    useGame.getState().finishIntro();
+    expect(screen()).toBe('home');
+
+    // タイトルから「つづきから」で とびいし未完了の時も ホームへ
+    useGame.setState({ save: { ...freshSave(), partner: 'water', introDone: false }, screen: 'title' });
+    useGame.getState().startFromTitle();
+    expect(screen()).toBe('intro');
+    expect(useGame.getState().introReturnTo).toBe('home');
+    useGame.getState().finishIntro();
+    expect(screen()).toBe('home');
+
+    // ホームから とびいしへ → 完了で ホームへ
+    useGame.getState().go('intro');
+    expect(useGame.getState().introReturnTo).toBe('home');
+    useGame.getState().finishIntro();
+    expect(screen()).toBe('home');
+
+    // すごろくマップから とびいしへ → 完了で すごろくマップへ
+    useGame.getState().go('quest');
+    useGame.getState().go('intro');
+    expect(useGame.getState().introReturnTo).toBe('quest');
+    useGame.getState().finishIntro();
+    expect(screen()).toBe('quest');
+
+    // startNewGame / resetAll で home に リセット
+    useGame.getState().go('intro');
+    expect(useGame.getState().introReturnTo).toBe('quest');
+    useGame.getState().resetAll();
+    expect(useGame.getState().introReturnTo).toBe('home');
   });
 
   it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3）。あいぼうの しんかは さいしょの 1回だけ', () => {
@@ -551,8 +590,10 @@ describe('ぼうけんマップ（すごろく）の コマ（ストア）', () 
     });
   });
 
-  it('ホームの「ぼうけん」は マップへ。マップの マスから いつもの ぼうけん（12問）が はじまる', () => {
-    useGame.getState().go('quest');
+  it('ホームの「ぼうけん」は しまえらび地図へ。しまを えらぶと すごろくマップへ すすみ、マスから いつもの ぼうけん（12問）が はじまる', () => {
+    useGame.getState().go('map');
+    expect(useGame.getState().screen).toBe('map');
+    useGame.getState().selectIsland(1);
     expect(useGame.getState().screen).toBe('quest');
     useGame.getState().startBattle('adventure');
     expect(useGame.getState()).toMatchObject({ screen: 'battle', battleMode: 'adventure', battleKey: 1 });
@@ -940,7 +981,9 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     expect(wallOutlook(save(), 3).forecast.ratio).toBeGreaterThan(two.forecast.ratio);
   });
 
-  it('保護者メニュー: てきの つよさ 3だんかい と かべの スリル（やりごたえ に すると ON。べつに きりかえも できる）', () => {
+  it('保護者メニュー: てきの つよさ 3だんかい と かべの スリル（ふつう・やりごたえ で ON、やさしい で OFF。べつに きりかえも できる）', () => {
+    expect(save()).toMatchObject({ difficulty: 'normal', wallThrill: true });
+    useGame.getState().setWallThrill(false);
     expect(save()).toMatchObject({ difficulty: 'normal', wallThrill: false });
     useGame.getState().setDifficulty('hard');
     expect(save()).toMatchObject({ difficulty: 'hard', wallThrill: true });
@@ -951,7 +994,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     useGame.getState().setWallThrill(true);
     expect(save()).toMatchObject({ difficulty: 'easy', wallThrill: true });
     useGame.getState().setDifficulty('normal');
-    expect(save()).toMatchObject({ difficulty: 'normal', wallThrill: false });
+    expect(save()).toMatchObject({ difficulty: 'normal', wallThrill: true });
   });
 
   it('がったい画面へ「この子を しんか させる」で とぶ（ベースを おぼえて うつる）', () => {
