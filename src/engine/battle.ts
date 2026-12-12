@@ -24,7 +24,7 @@ export const SPECIAL_GAUGE_MAX = 5;
 export const CHARGE_MAX = 2;
 export const CHARGE_STEP = 5;
 /** かべの スリル: 1だんかい ためるまでの 秒数（カウントダウンは 見せない）。 */
-export const CHARGE_SECONDS = 10;
+export const CHARGE_SECONDS = 18;
 /** ぬしバトル（たおせるまで つづく）の さいしょの 1しゅう（×1〜×9 を 1回ずつ）。ここまでは かならず 出る。 */
 export const FIRST_LAP = 9;
 
@@ -509,7 +509,7 @@ export function orbsLit(s: Pick<BattleState, 'results' | 'attackEvery' | 'dizzy'
 
 /** かべの スリル: てきが いま ちからを ためられるか（さいごの 問題・ふらふらの 時・まんたんの 時は ためない）。 */
 export function canCharge(s: BattleState): boolean {
-  return !!s.wall?.thrill && !s.finished && !s.dizzy && !isLastQuestion(s) && (s.charge ?? 0) < CHARGE_MAX;
+  return !!s.wall?.thrill && !s.finished && !s.dizzy && !isLastQuestion(s) && (activeField(s)[0]?.hp ?? 0) > 0 && (s.charge ?? 0) < CHARGE_MAX;
 }
 
 /** かべの スリル: かんがえこんだ時に 1だんかい ためる（次の こうげきが すこし つよく なる）。ためられない時は そのまま。 */
@@ -626,6 +626,19 @@ export function pickWord(e: { combo: number; fever: boolean; retry: boolean; ene
   return 'ドン！';
 }
 
+/** Apply unused damage to the next living enemies in field order. */
+export function spilloverHits(hps: readonly number[], target: number, remaining: number): { index: number; damage: number }[] {
+  const hits: { index: number; damage: number }[] = [];
+  for (let offset = 1; offset < hps.length && remaining > 0; offset++) {
+    const index = (target + offset) % hps.length;
+    const damage = Math.min(remaining, hps[index]);
+    if (damage <= 0) continue;
+    hits.push({ index, damage });
+    remaining -= damage;
+  }
+  return hits;
+}
+
 /**
  * 答えを1つ受けとって、次の状態と演出用イベントを返す（もとの状態は書きかえない）。
  *
@@ -648,7 +661,8 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     const canAdvance = !!s.wall?.thrill && !s.dizzy && !s.missOrb && !isLastQuestion(s);
     let orbAdvanced = false;
     const nextField = canAdvance
-      ? curField.map((e) => {
+      ? curField.map((e, index) => {
+          if (index !== 0) return e;
           const every = Math.max(1, e.attackEvery ?? s.attackEvery);
           const curOrbs = e.orbs ?? 0;
           if (e.hp > 0 && curOrbs < every) {
@@ -658,7 +672,6 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
           return e;
         })
       : curField;
-    if (canAdvance && curField.length === 1 && (s.orbCount ?? 0) < s.attackEvery) orbAdvanced = true;
     const nextOrbCount = orbAdvanced ? Math.min(s.attackEvery, (s.orbCount ?? 0) + 1) : s.orbCount;
     const next: BattleState = {
       ...s,
@@ -726,6 +739,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   const hitIndices = isAoE || (last && !wall) ? (aliveIndices.length > 0 ? aliveIndices : [targetIdx]) : [targetIdx];
 
   const hitDetails: EnemyHitDetail[] = [];
+  let overflow = 0;
   for (const idx of hitIndices) {
     const enemy = field[idx];
     // 3すくみ: かわるのは なかまの 小さな ついげき と、てきの こうげきの つよさ だけ（答えの数は そのまま）
@@ -738,6 +752,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     const hpBefore = enemy.hp;
     const answerHits = idx === targetIdx ? totalHits : totalHits - partnerExtraHits;
     const skillBonus = aoeBonusSum + (idx === targetIdx ? spBonus : 0);
+    if (idx === targetIdx) overflow = q.answer * answerHits + pursuitSum + skillBonus - hpBefore;
     let hpAfterAnswer = Math.max(0, hpBefore - q.answer * answerHits);
     let hpAfter = Math.max(0, hpAfterAnswer - pursuitSum - skillBonus);
     if (last && !wall) {
@@ -760,6 +775,23 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
       defeated,
       drop: null,
     });
+  }
+
+  for (const { index, damage } of spilloverHits(field.map((e) => e.hp), targetIdx, overflow)) {
+    const hpBefore = field[index].hp;
+    const hpAfter = hpBefore - damage;
+    field[index] = { ...field[index], hp: hpAfter };
+    const direct = hitDetails.find((hit) => hit.index === index);
+    if (direct) {
+      direct.hpAfter = hpAfter;
+      direct.defeated = hpAfter === 0;
+    } else {
+      hitDetails.push({
+        index, hpBefore, hpAfterAnswer: hpAfter, hpAfter,
+        pursuit: [], pursuitMatchups: [], partnerPursuit: 0, skillBonus: 0, answerHits: 0,
+        defeated: hpAfter === 0, drop: null,
+      });
+    }
   }
 
   const primaryHit = hitDetails.find((d) => d.index === targetIdx) ?? hitDetails[0];

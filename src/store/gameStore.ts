@@ -43,7 +43,7 @@ import {
   NUSHI_TILE,
   recommendForWall,
   revengeCut,
-  WALL_REGEN,
+  WALL_DIFFICULTY,
   WALL_REWARD,
   wallEnemy,
   wallEnemyId,
@@ -261,7 +261,7 @@ interface GameStore {
   /** なかま画面 → がったい画面: この子を ベースに して ひらく（null で けす） */
   setFusionBase: (id: string | null) => void;
   setReducedFx: (on: boolean) => void;
-  /** てきの つよさ。かべの スリルは「ふつう」「やりごたえ」で ON・「やさしい」で OFF に そろえる（あとから べつに きりかえられる） */
+  /** てきの つよさ。かべの スリルは「やりごたえ」で ON・「ふつう」「やさしい」で OFF に そろえる（あとから べつに きりかえられる） */
   setDifficulty: (difficulty: Difficulty) => void;
   /** かべの スリル（じかん＆まちがい）の ON / OFF */
   setWallThrill: (on: boolean) => void;
@@ -309,7 +309,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
     enemy,
     dan,
     expectedAccuracy(masteryOf(save, dan)),
-    WALL_REGEN,
+    WALL_DIFFICULTY[save.difficulty].regen,
     tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     minions,
   );
@@ -339,6 +339,7 @@ export function recommendFor(save: SaveData): Party {
       minions: wallMinions(dan, tile, save.difficulty, losses),
       evolved: save.partnerStage === 2,
       partnerType,
+      regen: WALL_DIFFICULTY[save.difficulty].regen,
       accuracy: expectedAccuracy(masteryOf(save, dan)),
       endless: tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     });
@@ -521,6 +522,7 @@ export const useGame = create<GameStore>()(
             medals,
             totalMedals,
             collection,
+            party: event.kind === 'ally' && event.drop ? joinParty(save.party, event.drop.id) : save.party,
             powerUp,
             stages: { ...save.stages, [dan]: nextStage },
           },
@@ -714,6 +716,7 @@ export const useGame = create<GameStore>()(
             masteryByDan,
             stages,
             collection,
+            party: drops.reduce((party, drop) => joinParty(party, drop.id), save.party),
             sessionCount: sessionId,
             medals: save.medals + gained,
             totalMedals: save.totalMedals + gained,

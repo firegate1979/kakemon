@@ -1,3 +1,4 @@
+import { dungeonWaveSize } from './dungeon';
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import type { MonType, Rarity } from '../data/monsters';
@@ -95,7 +96,7 @@ export interface BattlePlan {
  *
  * ■ おおモヤ③⑥（9問しょうぶ）
  * - 9問目までに モヤを 0 に できたら かち（さいごの 問題で かってに はれない）。問題は いつも 9問 ぜんぶ 出る。
- * - げんきが 0 に なったら はんぶん ふっかつ ＋ てきの モヤが regen（15%）もどる（バトルは さいごまで つづく）。
+ * - げんきが 0 に なったら はんぶん ふっかつ ＋ てきの モヤが regen（難易度で 8〜15%）もどる（バトルは さいごまで つづく）。
  *
  * ■ ぬし（endless: たおせるまで つづく）
  * - 問題数の かぎりは ない。さいしょの 1しゅうは ×1〜×9 を 1回ずつ、そのあとは ばらばらに めぐる。
@@ -450,7 +451,8 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
       ? named.map((e, i) => {
           const floor = i + 1;
           if (floor < multiFrom) return e;
-          const waveSize = floor >= 7 ? 3 : 2;
+          const waveSize = dungeonWaveSize(floor);
+          if (waveSize === 1) return e;
           const leaderHp = Math.max(1, Math.round(e.hp * (waveSize === 2 ? 0.72 : 0.65)));
           const pool = opts.minionPool && opts.minionPool.length > 0 ? opts.minionPool : opts.enemyInfo ?? [];
           const pickedIds: string[] = e.id ? [e.id] : [];

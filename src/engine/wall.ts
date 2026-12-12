@@ -1,3 +1,4 @@
+import { spilloverHits } from './battle';
 /**
  * 「かべバトル」（おおモヤ③・おおモヤ⑥・ぬし）の 純粋なロジック（Vitest でテスト）。
  *
@@ -9,7 +10,7 @@
  *
  * ■ おおモヤ③⑥（9問しょうぶ）
  *   - 9問目までに モヤを 0 に できたら かち（さいごの 問題で かってに はれない。さいごの 問題は ×6〜×9 から 出る）。
- *   - げんきが 0: はんぶん ふっかつ ＋ てきの モヤが 15% もどる（バトルは さいごまで つづく）。
+ *   - げんきが 0: はんぶん ふっかつ ＋ てきの モヤが 8〜15% もどる（バトルは さいごまで つづく）。
  *
  * ■ ぬし（たおせるまで つづく）
  *   - 問題数の かぎりは ない。さいしょの 1しゅうは ×1〜×9 を 1回ずつ、そのあとは ばらばらに めぐる。モヤを 0 に できたら かち。
@@ -18,8 +19,8 @@
  *     → そだてていないと げんきが つきる。こうげき・たいりょく・ぼうぎょ・ひっさつ・◎ を そろえると たおしきれる。
  *
  * ■ きょうつう
- *   - 負けたら「おしい！ あと ○○！」で てったい。つぎは モヤが うすく なる「リベンジ」（ふつう −8%/回・さいだい −24%。かつと もどる）。
- *   - 保護者メニュー「てきの つよさ」: やさしい（モヤ×0.8・こうげき×0.5・リベンジ −15%）／ふつう／やりごたえ（モヤ×1.15・こうげき×1.25・リベンジ −5%）。
+ *   - 負けたら「おしい！ あと ○○！」で てったい。つぎは モヤが うすく なる「リベンジ」（ふつう −12%/回・さいだい −36%。かつと もどる）。
+ *   - 保護者メニュー「てきの つよさ」: やさしい（モヤ×0.8・こうげき×0.5・リベンジ −15%）／ふつう／やりごたえ（モヤ×1.15・こうげき×1.25・リベンジ −6%）。
  *
  * 数字は ぜんぶ「5のしま かんさん」で もち、しまの たんい（scaleForDan）に なおして つかう。
  */
@@ -30,7 +31,7 @@ import { damageTaken, PARTY_SIZE, rolePower, teamStats, type Party, type TeamSta
 import { makeQuestion } from './questions';
 import { pick, shuffle, type Rng } from './rng';
 import { BASE_UNIT, scaled, toUnit, unitOf } from './scale';
-import { ADVENTURE_CHOICES, BOSS_CHOICES, scaleEnemyForIsland, scaleForDan, type BattlePlan, type Difficulty, type EnemyPlan } from './session';
+import { ADVENTURE_CHOICES, BOSS_CHOICES, scaleForDan, type BattlePlan, type Difficulty, type EnemyPlan } from './session';
 import { skillAoeBonusValue, skillHealValue, skillOf } from './skills';
 import { MAX_MASTERY, MULTIPLIERS, type MasteryMap } from './types';
 
@@ -44,59 +45,29 @@ export function isWallTile(index: unknown): index is WallTile {
 }
 
 /**
- * しまの「かべの もと」（5のしま かんさん・9問しょうぶの 数字）。おおモヤ③・⑥は これの 72%・87%。
+ * しまの「かべの もと」（5のしま かんさん・9問しょうぶの 数字）。おおモヤ③・⑥は これの 58%・84%。
  * しまの 順番（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）で だんだん つよく なる。
  */
-export const WALL_BASE: Readonly<Record<number, { hp: number; attack: number }>> = {
-  1: { hp: 400, attack: 10 },
-  5: { hp: 650, attack: 25 },
-  2: { hp: 740, attack: 30 },
-  10: { hp: 840, attack: 40 },
-  3: { hp: 930, attack: 45 },
-  4: { hp: 1000, attack: 45 },
-  6: { hp: 1070, attack: 50 },
-  7: { hp: 1140, attack: 50 },
-  8: { hp: 1210, attack: 55 },
-  9: { hp: 1280, attack: 60 },
-};
-/** まだ 数字が ない しまは いちばん おくの しまと 同じ。 */
-const LAST_BASE = { hp: 1280, attack: 60 };
-
-/**
- * ぬしの つよさ（5のしま かんさん・たおせるまで つづく バトルの 数字）。rage = 1しゅう（9問）ごとに ふえる こうげき。
- *
- * シミュレーション（いっぱつ せいかい 85%・1条件 200回 × あいぼう 3しゅるい）の めやす:
- *   1のしま イッチ（くさ）  : なかまなし ほぼ 0%（ほのおの あいぼうは ◎で かてる）／★1×2 で 98〜100%
- *   5のしま ゴッチ（ひかり）: なかまなし 0%／★1×2 で 8〜29%／★2×2 で 53〜89%／★3＋★2 で 75〜100%
- *   2のしま ニッチ（みず）  : ◎なし 0%／★1×2＋◎くさ 14〜60%／★2×2＋◎ 68〜100%
- *   10のしま ジュッチ（ほのお）: ◎なし 0%／★2×2＋◎みず 44〜96%／★3＋★2＋◎ 41〜100%
- *   3のしま サッチ（くさ）  : ◎なし 0%／★3＋★2＋◎ほのお 2〜93%／★3×2＋◎ 40〜100%
- *   4のしま ヨッチ（みず）  : ◎なし 0%／★3×2＋◎くさ で 50〜100%
- *   6のしま ロッチ（ほのお）: ◎みず と ★3〜★4 を そだてて こえられる
- *   7のしま ナナッチ（くさ）: ◎ほのお と ★3〜★4 を そだてて こえられる
- *   8のしま ハッチ（みず）  : ◎くさ と ★3〜★4 を そだてて こえられる
- *   9のしま キュッチ（ほのお）: ◎みず ＋ ★4 でんせつ で しっかり たおせる
- * （はばは ロールの くみあわせ。こうげき だけ・まもり だけ より、まぜた ほうが かちやすい）
- */
 export const NUSHI_WALL: Readonly<Record<number, { hp: number; attack: number; rage: number }>> = {
-  1: { hp: 400, attack: 10, rage: 10 },
-  5: { hp: 650, attack: 20, rage: 15 },
-  2: { hp: 800, attack: 35, rage: 15 },
-  10: { hp: 880, attack: 40, rage: 20 },
-  3: { hp: 930, attack: 45, rage: 20 },
-  4: { hp: 1020, attack: 45, rage: 20 },
-  6: { hp: 1120, attack: 50, rage: 20 },
-  7: { hp: 1220, attack: 50, rage: 25 },
-  8: { hp: 1320, attack: 55, rage: 25 },
-  9: { hp: 1450, attack: 60, rage: 25 },
+  1: { hp: 350, attack: 10, rage: 5 },
+  5: { hp: 540, attack: 15, rage: 10 },
+  2: { hp: 650, attack: 25, rage: 10 },
+  10: { hp: 760, attack: 30, rage: 15 },
+  3: { hp: 850, attack: 35, rage: 15 },
+  4: { hp: 940, attack: 40, rage: 20 },
+  6: { hp: 1060, attack: 45, rage: 20 },
+  7: { hp: 1160, attack: 50, rage: 25 },
+  8: { hp: 1260, attack: 55, rage: 25 },
+  9: { hp: 1380, attack: 60, rage: 30 },
 };
-const LAST_NUSHI = { hp: 1450, attack: 60, rage: 25 };
+export const WALL_BASE: Readonly<Record<number, { hp: number; attack: number }>> = NUSHI_WALL;
+const LAST_BASE = NUSHI_WALL[9];
 
 /** おおモヤ③・⑥の つよさ（しまの「かべの もと」に たいする わりあい）。 */
-export const BIG_MOYA_RATIO: Readonly<Record<3 | 6, number>> = { 3: 0.72, 6: 0.87 };
+export const BIG_MOYA_RATIO: Readonly<Record<3 | 6, number>> = { 3: 0.58, 6: 0.84 };
 
-/** げんきが 0 に なった時に もどる モヤ（さいだいの モヤの 15%）。 */
-export const WALL_REGEN = 0.15;
+/** げんきが 0 に なった時に もどる モヤ（ふつうは さいだいの モヤの 10%）。 */
+export const WALL_REGEN = 0.10;
 /** てきが こうげきしてくる間かく（2問ごと）。 */
 export const WALL_ATTACK_EVERY = 2;
 /** さいごの 問題は ×6〜×9 から 出る（運の ふれはばを へらす）。 */
@@ -105,10 +76,10 @@ export const WALL_LAST_FROM = 6;
 export const REVENGE_MAX_LOSSES = 3;
 
 /** 「てきの つよさ」ごとの かべの 数字。 */
-export const WALL_DIFFICULTY: Readonly<Record<Difficulty, { hpMul: number; attackMul: number; revenge: number }>> = {
-  easy: { hpMul: 0.8, attackMul: 0.5, revenge: 0.15 },
-  normal: { hpMul: 1, attackMul: 1, revenge: 0.08 },
-  hard: { hpMul: 1.15, attackMul: 1.25, revenge: 0.05 },
+export const WALL_DIFFICULTY: Readonly<Record<Difficulty, { hpMul: number; attackMul: number; revenge: number; regen: number }>> = {
+  easy: { hpMul: 0.8, attackMul: 0.5, revenge: 0.15, regen: 0.08 },
+  normal: { hpMul: 1, attackMul: 1, revenge: 0.12, regen: WALL_REGEN },
+  hard: { hpMul: 1.15, attackMul: 1.25, revenge: 0.06, regen: 0.15 },
 };
 
 /** はじめて かった時の ごほうび（③: つつまれていた ★2 の子 ＋ メダル 20 / ⑥: メダル 40 / ぬし: なかまに なる・あいぼうの しんか・次の しま）。 */
@@ -125,7 +96,7 @@ export function wallName(tile: WallTile): string {
 
 const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
-/** リベンジで うすく なる わりあい（0〜0.24。負けた 回数は 3回ぶんまで 数える）。 */
+/** リベンジで うすく なる わりあい（0〜0.45。負けた 回数は 3回ぶんまで 数える）。 */
 export function revengeCut(losses: number, difficulty: Difficulty = 'normal'): number {
   const n = Math.max(0, Math.min(REVENGE_MAX_LOSSES, Math.floor(Number.isFinite(losses) ? losses : 0)));
   return Math.round(n * WALL_DIFFICULTY[difficulty].revenge * 100) / 100;
@@ -133,10 +104,10 @@ export function revengeCut(losses: number, difficulty: Difficulty = 'normal'): n
 
 /** かべの もとの つよさ（5のしま かんさん・ふつう・リベンジなし）。rage は ぬし だけ（おおモヤは 0）。 */
 export function wallBase(dan: number, tile: WallTile): { hp: number; attack: number; rage: number } {
-  if (tile === NUSHI_TILE) return { ...(NUSHI_WALL[dan] ?? LAST_NUSHI) };
+  if (tile === NUSHI_TILE) return { ...(NUSHI_WALL[dan] ?? LAST_BASE) };
   const base = WALL_BASE[dan] ?? LAST_BASE;
   const ratio = BIG_MOYA_RATIO[tile as 3 | 6];
-  return { hp: round5(base.hp * ratio), attack: round5(base.attack * ratio), rage: 0 };
+  return { hp: Math.round(base.hp * ratio), attack: round5(base.attack * ratio), rage: 0 };
 }
 
 /** ぬしの いかり（1しゅうごとに ふえる こうげき）を しまの たんいに なおした 数字。おおモヤは 0。 */
@@ -159,27 +130,32 @@ export function wallEnemyId(dan: number, tile: WallTile): string {
 }
 
 /** かべの てき（しまの たんいに なおした 数字。losses = これまでに 負けた 回数 → リベンジ）。 */
-export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 'normal', losses = 0): EnemyPlan {
+function wallBudget(dan: number, tile: WallTile, difficulty: Difficulty, losses: number): EnemyPlan {
   const base = wallBase(dan, tile);
   const d = WALL_DIFFICULTY[difficulty];
   const five: EnemyPlan = {
-    hp: round5(base.hp * d.hpMul * (1 - revengeCut(losses, difficulty))),
+    hp: Math.round(base.hp * d.hpMul * (1 - revengeCut(losses, difficulty))),
     attack: round5(base.attack * d.attackMul),
   };
+  return scaleForDan(five, dan);
+}
+
+export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 'normal', losses = 0): EnemyPlan {
+  const budget = wallBudget(dan, tile, difficulty, losses);
+  const hp = budget.hp - wallMinions(dan, tile, difficulty, losses).reduce((sum, minion) => sum + minion.hp, 0);
   const id = wallEnemyId(dan, tile);
-  const e: EnemyPlan = { ...scaleEnemyForIsland(scaleForDan(five, dan), dan), id, type: typeOf(id), big: tile !== NUSHI_TILE };
+  const e: EnemyPlan = { ...budget, hp, id, type: typeOf(id), big: tile !== NUSHI_TILE };
   // おおモヤを はらした時の メダル（ぬしは いつもの +5）
   if (tile !== NUSHI_TILE) e.defeatBonus = tile === 3 ? 3 : 4;
   return e;
 }
 
-/**
- * かべのおとも（同じ しまの やせいモンから えらぶ）。
- * - おおモヤ③⑥: おとも 1体（計 2体）
- * - ぬし 1のしま: おとも 1体（計 2体）
- * - ぬし 5のしま以降: おとも 2体（計 3体）
- */
+/** かべのおとも。しまの 順番に 合わせて 少しずつ ふえる。 */
 export function wallMinionIds(dan: number, tile: WallTile): string[] {
+  const late = dan === 6 || dan === 7 || dan === 8 || dan === 9;
+  if (dan === 1 || dan === 5) return [];
+  if (!late && tile === 3) return [];
+  if (dan === 2 && tile !== NUSHI_TILE) return [];
   const island = ISLAND_MONS[dan] ?? ISLAND_MONS[5];
   const leaderId = wallEnemyId(dan, tile);
   const candidates = island.wildIds.filter((id) => id !== leaderId);
@@ -187,7 +163,7 @@ export function wallMinionIds(dan: number, tile: WallTile): string[] {
   const r2 = candidates.filter((id) => rarityOf(id) === 2);
   if (tile === 3) return [r1[0] ?? candidates[0]].filter(Boolean);
   if (tile === 6) return [r1[1] ?? r1[0] ?? candidates[0]].filter(Boolean);
-  if (dan === 1) return [r1[0] ?? candidates[0]].filter(Boolean);
+  if (!late) return [r1[0] ?? candidates[0]].filter(Boolean);
   const first = r1[0] ?? candidates[0];
   const diffType = (id: string) => id !== first && typeOf(id) !== typeOf(first);
   const second = r2.find(diffType) ?? r1.find(diffType) ?? r2.find((id) => id !== first) ?? r1.find((id) => id !== first) ?? candidates.find((id) => id !== first);
@@ -196,35 +172,18 @@ export function wallMinionIds(dan: number, tile: WallTile): string[] {
 
 /** かべの おとも（しまの たんいに なおした 数字）。 */
 export function wallMinions(dan: number, tile: WallTile, difficulty: Difficulty = 'normal', losses = 0): EnemyPlan[] {
-  const base = wallBase(dan, tile);
-  const d = WALL_DIFFICULTY[difficulty];
-  const cut = revengeCut(losses, difficulty);
-  const easyExtra = difficulty === 'easy' ? 0.85 : 1;
+  const budget = wallBudget(dan, tile, difficulty, losses);
   const ids = wallMinionIds(dan, tile);
-  const specs: { hpRatio: number; atkRatio: number; attackEvery: number }[] =
-    tile !== NUSHI_TILE
-      ? [{ hpRatio: 0.2, atkRatio: 0.5, attackEvery: 3 }]
-      : dan === 1
-        ? [{ hpRatio: 0.18, atkRatio: 0.4, attackEvery: 4 }]
-        : [
-            { hpRatio: 0.16, atkRatio: 0.35, attackEvery: 4 },
-            { hpRatio: 0.13, atkRatio: 0.3, attackEvery: 5 },
-          ];
-  return ids.map((id, idx) => {
-    const spec = specs[Math.min(idx, specs.length - 1)];
-    const five: EnemyPlan = {
-      hp: round5(Math.max(30, base.hp * spec.hpRatio * d.hpMul * easyExtra * (1 - cut))),
-      attack: round5(Math.max(5, base.attack * spec.atkRatio * d.attackMul)),
-    };
-    return {
-      ...scaleEnemyForIsland(scaleForDan(five, dan), dan),
-      id,
-      type: typeOf(id),
-      rarity: wildRarityOf(id),
-      minion: true,
-      attackEvery: spec.attackEvery,
-    };
-  });
+  const hpShares = ids.length === 2 ? [0.14, 0.11] : [0.18];
+  return ids.map((id, idx) => ({
+    hp: Math.max(1, Math.round(budget.hp * hpShares[idx])),
+    attack: Math.max(1, Math.round(budget.attack * (idx === 0 ? 0.35 : 0.3))),
+    id,
+    type: typeOf(id),
+    rarity: wildRarityOf(id),
+    minion: true,
+    attackEvery: 4 + idx,
+  }));
 }
 
 export interface WallOptions {
@@ -239,7 +198,6 @@ export interface WallOptions {
 
 /**
  * かべバトルの よてい: だん×1〜だん×9 を 1回ずつ（ばらばら・さいごの 問題は ×6〜×9）。
- * おおモヤは 計2体、ぬしは 1のしま2体／5のしま以降3体。
  * 出題・問題数・おぼえ度の 判定は つよさの せっていにも パーティにも よらない。
  */
 export function buildWall(rng: Rng, opts: WallOptions): BattlePlan {
@@ -268,7 +226,7 @@ export function buildWall(rng: Rng, opts: WallOptions): BattlePlan {
     questions,
     enemies: [{ ...leader, ...(minions.length > 0 ? { minions } : {}) }],
     attackEvery: WALL_ATTACK_EVERY,
-    wall: { regen: WALL_REGEN, thrill: opts.thrill === true, ...(endless ? { endless: true, rage: wallRage(dan, tile, difficulty) } : {}) },
+    wall: { regen: WALL_DIFFICULTY[difficulty].regen, thrill: opts.thrill === true, ...(endless ? { endless: true, rage: wallRage(dan, tile, difficulty) } : {}) },
   };
 }
 
@@ -337,7 +295,8 @@ export function forecastWall(
       const af = minionAff[idx];
       return damageTaken(enemyAttackWith(m.attack, af.guard, af.exposed, unit), team.defense, unit);
     };
-    const minionHps = minions.map((m) => m.hp);
+    const maxHps = [enemy, ...minions].map((e) => e.hp);
+    const hps = maxHps.slice();
     let partyHp = team.maxHp;
     let expected = 0;
     let firstTries = 0;
@@ -360,13 +319,18 @@ export function forecastWall(
     };
     const limit = endless ? 200 : total;
     for (let n = 1; n <= limit && (endless ? partyHp > 0 : true); n++) {
-      let dmg = dan * 5 + perAnswer * acc;
+      const target = hps.findIndex((hp) => hp > 0);
+      if (target < 0) break;
+      const targetAffinity = target === 0 ? affinity : minionAff[target - 1];
+      const pursuit = team.pursuits.reduce((sum, value, idx) => sum + pursuitWith(value, targetAffinity.allies[idx] ?? 'even'), 0)
+        + (targetAffinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
+      let dmg = dan * 5 + pursuit * acc;
+      let aoeBonus = 0;
       if (Math.floor(firstTries / 5) > specials) {
         specials += 1;
         dmg += (team.specialHits - 1) * dan * 5;
       }
       if (!endless && n === total) dmg += (team.specialHits - 1) * dan * 7.5;
-      const aliveMinions = minionHps.filter((h) => h > 0).length;
       skills.forEach((sk, idx) => {
         if (Math.floor(firstTries / sk.maxGauge) > skillFired[idx]) {
           skillFired[idx] += 1;
@@ -375,38 +339,39 @@ export function forecastWall(
             barrier = Math.max(barrier, sk.barrierHits);
             barrierHalf = Math.max(barrierHalf, sk.barrierHalfHits);
           } else if (sk.kind === 'sp') dmg += sk.extraHits * dan * 5;
-          else if (sk.kind === 'atk') dmg += (dan * 5 + skillAoeBonusValue(sk, unit)) * aliveMinions + skillAoeBonusValue(sk, unit);
+          else if (sk.kind === 'atk') aoeBonus += skillAoeBonusValue(sk, unit);
         }
       });
-      expected += dmg;
-      let rem = dmg;
-      for (let i = 0; i < minionHps.length && rem > 0; i++) {
-        if (minionHps[i] <= 0) continue;
-        const cut = Math.min(minionHps[i], rem);
-        minionHps[i] -= cut;
-        rem -= cut;
-      }
-      firstTries += acc;
-      if (expected >= totalHp) break;
-      const canAttack = endless || n < total;
-      if (canAttack) {
-        let turnDmg = 0;
-        if (n % WALL_ATTACK_EVERY === 0) {
-          const bossAtk = endless ? enemy.attack + Math.floor((n - 1) / MULTIPLIERS.length) * endless.rage : enemy.attack;
-          turnDmg += applyBlock(hitWith(bossAtk));
-        }
-        minions.forEach((m, idx) => {
-          if (minionHps[idx] > 0 && n % (m.attackEvery ?? 3) === 0) turnDmg += applyBlock(minionHitWith(idx));
+      if (aoeBonus > 0) {
+        dmg += aoeBonus;
+        hps.forEach((hp, idx) => {
+          if (idx === target || hp <= 0) return;
+          const direct = Math.min(hp, dan * 5 + aoeBonus);
+          hps[idx] -= direct;
+          expected += direct;
         });
-        if (turnDmg > 0) {
-          partyHp -= turnDmg;
-          if (partyHp <= 0) {
-            downs += 1;
-            if (endless) break;
-            partyHp = Math.ceil(team.maxHp / 2);
-            expected -= Math.round(enemy.hp * regen);
-          }
-        }
+      }
+      const overflow = dmg - hps[target];
+      hps[target] = Math.max(0, -overflow);
+      for (const { index, damage } of spilloverHits(hps, target, overflow)) hps[index] -= damage;
+      expected += dmg;
+      firstTries += acc;
+      if (hps.every((hp) => hp === 0)) break;
+
+      if (!endless && n === total) continue;
+      for (let idx = 0; idx < hps.length; idx++) {
+        const every = idx === 0 ? WALL_ATTACK_EVERY : minions[idx - 1].attackEvery ?? 4;
+        if (hps[idx] <= 0 || n % every !== 0) continue;
+        const bossAtk = enemy.attack + (endless ? Math.floor((n - 1) / total) * endless.rage : 0);
+        partyHp -= applyBlock(idx === 0 ? hitWith(bossAtk) : minionHitWith(idx - 1));
+        if (partyHp > 0) continue;
+        downs += 1;
+        if (endless) break;
+        partyHp = Math.ceil(team.maxHp / 2);
+        const regenIdx = hps[0] > 0 ? 0 : idx;
+        const restored = Math.min(maxHps[regenIdx] - hps[regenIdx], Math.round(maxHps[regenIdx] * regen));
+        hps[regenIdx] += restored;
+        expected -= restored;
       }
     }
     const ratio = totalHp > 0 ? Math.max(0, expected) / totalHp : 9;
@@ -512,6 +477,7 @@ export interface WallRecommendContext {
   evolved: boolean;
   partnerType?: MonType;
   accuracy?: number;
+  regen?: number;
   /** ぬし（たおせるまで つづく）の時: 1しゅうごとに ふえる こうげき */
   endless?: { rage: number } | null;
 }
@@ -536,7 +502,7 @@ export function recommendForWall(
       ctx.enemy,
       ctx.dan,
       ctx.accuracy,
-      WALL_REGEN,
+      ctx.regen ?? WALL_REGEN,
       ctx.endless ?? null,
       ctx.minions,
     );

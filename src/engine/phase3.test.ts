@@ -9,7 +9,6 @@ import { QUEST_STEPS, tileKind, TILE_TIERS, tileTier } from './quest';
 import { seededRng } from './rng';
 import {
   applyTier,
-  BASE_TIER,
   BOSS_STATS,
   buildAdventure,
   buildMixOrder,
@@ -51,9 +50,9 @@ function play(start: BattleState, opts: { wrongAt?: (n: number) => boolean; arm?
 const tierPlan = (tile: number, seed = 5, over: Parameters<typeof buildAdventure>[2] = {}) => buildAdventure(masteryAt(1), seededRng(seed), { tier: tileTier(tile), ...over });
 
 describe('ぼうけんマップ: おくの マスほど てきが つよい', () => {
-  it('マス 1 は いままでと 同じ。モヤ（HP）は マスごとに ふえ、モヤモヤだまも だんだん つよく なる', () => {
+  it('マス 1 は やさしく。モヤ（HP）は マスごとに ふえ、モヤモヤだまも だんだん つよく なる', () => {
     expect(TILE_TIERS).toHaveLength(QUEST_STEPS);
-    expect(TILE_TIERS[0]).toEqual(BASE_TIER);
+    expect(TILE_TIERS.map((t) => [t.hpMul, t.attackMul])).toEqual([[0.85, 0.8], [1, 1], [1.25, 1.25], [1.55, 1.55], [1.9, 1.9], [2.3, 2.3]]);
     expect(TILE_TIERS.map((t) => t.level)).toEqual([1, 2, 3, 4, 5, 6]);
     for (let i = 1; i < TILE_TIERS.length; i++) {
       expect(TILE_TIERS[i].hpMul).toBeGreaterThan(TILE_TIERS[i - 1].hpMul);
@@ -61,33 +60,28 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
       expect(TILE_TIERS[i].defeatBonus).toBeGreaterThanOrEqual(TILE_TIERS[i - 1].defeatBonus);
     }
     // ★1 の てき（5のしまの 数字）
-    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[1], t).hp)).toEqual([80, 100, 140, 160, 180, 240]);
-    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[1], t).attack)).toEqual([10, 15, 15, 15, 20, 20]);
-    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[2], t).attack)).toEqual([20, 25, 30, 30, 35, 40]);
-    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[3], t).attack)).toEqual([30, 40, 45, 45, 55, 60]);
+    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[1], t).hp)).toEqual([70, 80, 100, 125, 150, 185]);
+    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[1], t).attack)).toEqual([10, 10, 15, 15, 20, 25]);
+    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[2], t).attack)).toEqual([15, 20, 25, 30, 40, 45]);
+    expect(TILE_TIERS.map((t) => applyTier(ENEMY_STATS[3], t).attack)).toEqual([25, 30, 40, 45, 55, 70]);
     // ★2・★3 も 同じ ばいりつ（5きざみ）
     for (const r of [1, 2, 3] as const) {
       const hp = TILE_TIERS.map((t) => applyTier(ENEMY_STATS[r], t).hp);
       const atk = TILE_TIERS.map((t) => applyTier(ENEMY_STATS[r], t).attack);
-      expect(hp[0]).toBe(ENEMY_STATS[r].hp);
-      expect(atk[0]).toBe(ENEMY_STATS[r].attack);
       for (let i = 1; i < hp.length; i++) {
         expect(hp[i]).toBeGreaterThan(hp[i - 1]);
         expect(atk[i]).toBeGreaterThanOrEqual(atk[i - 1]);
         expect(hp[i] % 5).toBe(0);
         expect(atk[i] % 5).toBe(0);
       }
-      // いちばん おく（マス 6）: モヤは 3ばい・モヤモヤだまは 2ばい
-      expect(atk[5]).toBe(ENEMY_STATS[r].attack * 2);
-      expect(hp[5]).toBe(ENEMY_STATS[r].hp * 3);
     }
   });
 
   it('おおモヤの マス（3・6）は 中ボス: 前の マスより ぐっと つよく、はらした時の メダルも 多い。レアな子も 出やすい', () => {
     for (let i = 1; i <= QUEST_STEPS; i++) expect(tileTier(i).big, `マス ${i}`).toBe(tileKind(i) === 'moya');
     expect(TILE_TIERS.filter((t) => t.big).map((t) => t.level)).toEqual([3, 6]);
-    expect(tileTier(3).hpMul - tileTier(2).hpMul).toBeGreaterThanOrEqual(0.5);
-    expect(tileTier(6).hpMul - tileTier(5).hpMul).toBeGreaterThanOrEqual(0.5);
+    expect(tileTier(3).hpMul - tileTier(2).hpMul).toBeGreaterThan(0.2);
+    expect(tileTier(6).hpMul - tileTier(5).hpMul).toBeGreaterThan(0.2);
     expect(tileTier(3).defeatBonus).toBe(2);
     expect(tileTier(6).defeatBonus).toBe(3);
     // おおモヤの マスは ★2・★3 が 出やすい（★1 が へる）
@@ -125,8 +119,6 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
           expect(!!e.big).toBe(t.big);
         });
       }
-      // マス 1 は いままでの 数字 そのまま
-      expect(tierPlan(1, seed).enemies.map((e) => [e.hp, e.attack])).toEqual(plain.enemies.map((e) => [e.hp, e.attack]));
     }
   });
 
@@ -134,8 +126,8 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     const stat = (tile: number, difficulty: 'easy' | 'normal') => tierPlan(tile, 3, { difficulty, rarities: Array(12).fill(1) }).enemies[0];
     const easyHp = [1, 2, 3, 4, 5, 6].map((t) => stat(t, 'easy').hp);
     const easyAtk = [1, 2, 3, 4, 5, 6].map((t) => stat(t, 'easy').attack);
-    expect(easyHp).toEqual([55, 70, 100, 110, 125, 170]);
-    expect(easyAtk).toEqual([5, 10, 10, 10, 10, 10]);
+    expect(easyHp).toEqual([50, 55, 70, 90, 105, 130]);
+    expect(easyAtk).toEqual([5, 5, 10, 10, 10, 15]);
     for (let tile = 1; tile <= QUEST_STEPS; tile++) {
       const easy = stat(tile, 'easy');
       const normal = stat(tile, 'normal');

@@ -71,12 +71,12 @@ export function tileKind(index: number): QuestTileKind {
  * - 保護者メニューの「やさしい」は この 数字に さらに かかる（モヤ 7わり・モヤモヤだま はんぶん）。
  */
 export const TILE_TIERS: readonly EnemyTier[] = [
-  { level: 1, hpMul: 1, attackMul: 1, defeatBonus: 1, big: false },
-  { level: 2, hpMul: 1.25, attackMul: 1.25, defeatBonus: 1, big: false },
-  { level: 3, hpMul: 1.75, attackMul: 1.5, defeatBonus: 2, big: true },
-  { level: 4, hpMul: 2, attackMul: 1.5, defeatBonus: 2, big: false },
-  { level: 5, hpMul: 2.25, attackMul: 1.75, defeatBonus: 2, big: false },
-  { level: 6, hpMul: 3, attackMul: 2, defeatBonus: 3, big: true },
+  { level: 1, hpMul: 0.85, attackMul: 0.8, defeatBonus: 1, big: false },
+  { level: 2, hpMul: 1, attackMul: 1, defeatBonus: 1, big: false },
+  { level: 3, hpMul: 1.25, attackMul: 1.25, defeatBonus: 2, big: true },
+  { level: 4, hpMul: 1.55, attackMul: 1.55, defeatBonus: 2, big: false },
+  { level: 5, hpMul: 1.9, attackMul: 1.9, defeatBonus: 2, big: false },
+  { level: 6, hpMul: 2.3, attackMul: 2.3, defeatBonus: 3, big: true },
 ];
 
 /** ぼうけんマス（1〜6）の てきの つよさ。はんいの 外は ちかい マスに まるめる。 */

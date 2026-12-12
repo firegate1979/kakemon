@@ -422,17 +422,17 @@ describe('セーブデータの後方互換', () => {
     expect(mergeSave({ ...freshSave(), difficulty: 'oni' as SaveData['difficulty'] }).difficulty).toBe('normal');
   });
 
-  it('かべの スリル: はじめは ON。「やさしい」だけ OFF（「ふつう」「やりごたえ」は ON）', () => {
-    expect(freshSave().wallThrill).toBe(true);
+  it('かべの スリル: はじめは OFF。「やりごたえ」だけ ON', () => {
+    expect(freshSave().wallThrill).toBe(false);
     const { wallThrill: _t, ...old } = freshSave();
-    expect(mergeSave(old).wallThrill).toBe(true);
+    expect(mergeSave(old).wallThrill).toBe(false);
     expect(mergeSave({ ...old, difficulty: 'hard' }).wallThrill).toBe(true);
     expect(mergeSave({ ...old, difficulty: 'easy' }).wallThrill).toBe(false);
     // べつに きりかえた ものは そのまま（ふつう／やりごたえ で OFF・やさしい で ON も できる）
     expect(mergeSave({ ...freshSave(), wallThrill: false }).wallThrill).toBe(false);
     expect(mergeSave({ ...freshSave(), difficulty: 'hard', wallThrill: false }).wallThrill).toBe(false);
     expect(mergeSave({ ...freshSave(), difficulty: 'easy', wallThrill: true }).wallThrill).toBe(true);
-    expect(mergeSave({ ...freshSave(), wallThrill: 'yes' as unknown as boolean }).wallThrill).toBe(true);
+    expect(mergeSave({ ...freshSave(), wallThrill: 'yes' as unknown as boolean }).wallThrill).toBe(false);
     expect(mergeSave({ ...freshSave(), difficulty: 'easy', wallThrill: 'yes' as unknown as boolean }).wallThrill).toBe(false);
   });
 

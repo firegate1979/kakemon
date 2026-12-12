@@ -105,7 +105,7 @@ export interface SaveData extends DailyState, DungeonState {
   difficulty: Difficulty;
   /**
    * かべの スリル（じかん＆まちがい・保護者メニュー）: かべバトルで、まちがえると モヤモヤだまが 1つ すすみ、
-   * かんがえこむと てきが ちからを ためる。むかしのセーブには ない →「ふつう」「やりごたえ」で ON（「やさしい」は OFF）
+   * かんがえこむと てきが ちからを ためる。むかしのセーブに せっていが なければ「やりごたえ」だけ ON
    */
   wallThrill: boolean;
   /** ガチャ: ★2以上が 出ていない回数（レア天井） */
@@ -134,9 +134,9 @@ interface LegacyFields {
 
 export type SavedData = Partial<SaveData> & LegacyFields;
 
-/** かべの スリルの 初期値: 「ふつう」「やりごたえ」は ON、「やさしい」は OFF。 */
+/** かべの スリルの 初期値: 「やりごたえ」だけ ON。 */
 export function defaultWallThrill(difficulty: Difficulty): boolean {
-  return difficulty !== 'easy';
+  return difficulty === 'hard';
 }
 
 export function freshStage(unlocked = false): StageProgress {

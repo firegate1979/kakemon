@@ -24,8 +24,8 @@ import { initialMastery } from './mastery';
 import { SOLO_TEAM, teamStats } from './party';
 import { seededRng } from './rng';
 import { unitOf } from './scale';
-import { buildAdventure, type BattlePlan } from './session';
-import { buildWall, wallEnemy } from './wall';
+import { buildAdventure, hpUnitOf, type BattlePlan } from './session';
+import { buildWall, wallBase, wallEnemy } from './wall';
 import { freshSave, mergeSave } from '../store/saveData';
 
 const hit = (s: BattleState) => {
@@ -64,27 +64,48 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
     expect(activeField(s)).toHaveLength(1);
   });
 
-  it('おおモヤ③⑥は 計2体、ぬしは 1のしま2体／5のしま以降3体', () => {
-    for (const d of [1, 5, 9]) {
-      for (const t of [3, 6] as const) {
-        const s = createBattle('boss', buildWall(seededRng(2), { dan: d, tile: t }), SOLO_TEAM);
-        expect(activeField(s), `dan=${d} tile=${t}`).toHaveLength(2);
-        expect(activeField(s)[1].minion).toBe(true);
-      }
-    }
-    const nushi1 = createBattle('boss', buildWall(seededRng(2), { dan: 1, tile: 7 }), SOLO_TEAM);
-    expect(activeField(nushi1)).toHaveLength(2);
-    for (const d of [5, 2, 10, 3, 4, 6, 7, 8, 9]) {
-      const nushiN = createBattle('boss', buildWall(seededRng(2), { dan: d, tile: 7 }), SOLO_TEAM);
-      expect(activeField(nushiN), `nushi dan=${d}`).toHaveLength(3);
-      expect(activeField(nushiN)[1].minion).toBe(true);
-      expect(activeField(nushiN)[2].minion).toBe(true);
+  it('島と壁に応じておともが解禁され、合計HP予算を分ける', () => {
+    const waves = [
+      [1, [1, 1, 1]], [5, [1, 1, 1]], [2, [1, 1, 2]], [10, [1, 2, 2]],
+      [3, [1, 2, 2]], [4, [1, 2, 2]], [6, [2, 2, 3]], [7, [2, 2, 3]],
+      [8, [2, 2, 3]], [9, [2, 2, 3]],
+    ] as const;
+    for (const [dan, sizes] of waves) {
+      ([3, 6, 7] as const).forEach((tile, index) => {
+        const s = createBattle('boss', buildWall(seededRng(2), { dan, tile }), SOLO_TEAM);
+        const field = activeField(s);
+        const budget = Math.round(wallBase(dan, tile).hp * hpUnitOf(dan) / 5);
+        expect(field, `dan=${dan} tile=${tile}`).toHaveLength(sizes[index]);
+        expect(waveRemainingHp(s).maxHp).toBe(budget);
+        const shares = field.length === 3 ? [0.14, 0.11] : [0.18];
+        field.slice(1).forEach((minion, idx) => {
+          expect(minion).toMatchObject({ minion: true, maxHp: Math.round(budget * shares[idx]), attackEvery: 4 + idx });
+        });
+      });
     }
   });
 
-  it('きょうの ダンジョン: ちか1〜3は 1体・ちか4〜6は 2体・ちか7〜12は 3体', () => {
-    expect(DUNGEON_MULTI_FLOOR).toBe(4);
-    expect([1, 2, 3, 4, 5, 6, 7, 10, 12].map(dungeonWaveSize)).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
+  it('通常攻撃・ひっさつ・パワーチャージ・9問目の余剰ダメージが隣へ貫通する', () => {
+    const plan = buildWall(seededRng(2), { dan: 5, tile: 6 });
+    const enemies = [{ hp: 1, attack: 0, minions: [{ hp: 1, attack: 0 }, { hp: 9999, attack: 0 }] }];
+    const fresh = () => createBattle('boss', { ...plan, enemies }, SOLO_TEAM);
+    const base = fresh();
+    const ally = createBattle('boss', { ...plan, enemies }, teamStats(['ryusei'], false, undefined, PARTNERS.fire.type, unitOf(5)));
+    expect(ally.allySkills?.[0]?.kind).toBe('sp');
+    const skill = { ...ally, allySkills: ally.allySkills?.map((sk) => ({ ...sk, armed: true })) };
+    for (const s of [base, { ...base, armed: true }, skill, { ...base, results: Array(8).fill({ firstTryCorrect: true }) }]) {
+      const result = hit(s);
+      expect(result.event.defeatedIndices).toEqual([0, 1]);
+      const primary = result.event.hits![0];
+      const raw = result.event.damage * primary.answerHits + primary.skillBonus + primary.partnerPursuit
+        + primary.pursuit.reduce((sum, value) => sum + value, 0);
+      expect(result.event.hits?.[2]).toMatchObject({ index: 2, hpAfter: 9999 - raw + 2 });
+    }
+  });
+
+  it('きょうの ダンジョン: ちか1〜4は 1体・ちか5〜8は 2体・ちか9〜12は 3体', () => {
+    expect(DUNGEON_MULTI_FLOOR).toBe(5);
+    expect(Array.from({ length: 12 }, (_, i) => dungeonWaveSize(i + 1))).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
     const pool = stageOf(5).wildIds.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) }));
     const plan = buildAdventure(initialMastery(), seededRng(4), {
       dan: 5,
@@ -98,10 +119,10 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
       const waveCount = 1 + (plan.enemies[i].minions?.length ?? 0);
       expect(waveCount, `floor=${i + 1}`).toBe(expected);
     }
-    // ウェーブ撃破すると 4かいめで 2体に 増える
+    // ウェーブ撃破すると 5かいめで 2体に 増える
     let s = createBattle('adventure', plan, teamStats(['ryusei', 'koinobon'], true, undefined, PARTNERS.fire.type, unitOf(5)));
-    while (!s.finished && s.enemyIndex < 3) s = hit(s).state;
-    expect(s.enemyIndex).toBe(3); // ちか 4かい
+    while (!s.finished && s.enemyIndex < 4) s = hit(s).state;
+    expect(s.enemyIndex).toBe(4); // ちか 5かい
     expect(activeField(s)).toHaveLength(2);
   });
 
@@ -153,10 +174,14 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
   });
 
   it('おともの こうげきカウントと スリル charge は リーダーの 攻撃でだけ リセットされる', () => {
-    const plan = buildWall(seededRng(5), { dan: 5, tile: 3, thrill: true }); // attackEvery:2, おとも attackEvery:3
+    const plan = buildWall(seededRng(5), { dan: 6, tile: 3, thrill: true });
     let s = createBattle('boss', { ...plan, enemies: [{ ...plan.enemies[0], hp: 9999, attack: 10, minions: [{ ...plan.enemies[0].minions![0], hp: 9999, attack: 5, attackEvery: 3 }] }] }, { ...SOLO_TEAM, maxHp: 500 });
     expect(enemyOrbsLit(s, 0)).toBe(0);
     expect(enemyOrbsLit(s, 1)).toBe(0);
+    const missed = miss(s);
+    expect([enemyOrbsLit(missed.state, 0), enemyOrbsLit(missed.state, 1)]).toEqual([1, 0]);
+    expect(missed.state.partyHp).toBe(s.partyHp);
+    expect(miss(missed.state).event).toMatchObject({ orbAdvanced: false });
     s = hit(s).state;
     expect([enemyOrbsLit(s, 0), enemyOrbsLit(s, 1)]).toEqual([1, 1]);
     // 2問目: リーダーのみ攻撃
@@ -247,7 +272,7 @@ describe('おおモヤ・ぬし戦の 手ごたえバランス（ふつう vs �
       return w / 60;
     };
     expect(wins([], false, false)).toBe(0);
-    expect(wins(['ryusei', 'koinobon'], true, false)).toBeLessThan(0.5);
+    expect(wins(['ryusei', 'koinobon'], true, false)).toBeGreaterThan(0.6);
     expect(wins(['ryusei', 'koinobon'], true, true)).toBeGreaterThan(0.6);
     expect(wins(['hitoden', 'hanago'], false, true, 'easy')).toBeGreaterThanOrEqual(wins(['hitoden', 'hanago'], false, false, 'normal'));
   });

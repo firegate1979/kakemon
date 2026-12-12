@@ -138,7 +138,7 @@ export function dungeonPhase(state: Pick<DungeonState, 'dungeonDay'>, today: str
  * そだてた パーティの うでだめし（負けは ない: げんきが 0 でも はんぶん ふっかつ）。はらした時の メダルも 多い。
  */
 export const DEEP_TIERS: readonly EnemyTier[] = [
-  { level: 7, hpMul: 3.5, attackMul: 2.25, defeatBonus: 3, big: false },
+  { level: 7, hpMul: 3.5, attackMul: 2.35, defeatBonus: 3, big: false },
   { level: 8, hpMul: 4, attackMul: 2.5, defeatBonus: 3, big: false },
   { level: 9, hpMul: 4.5, attackMul: 2.5, defeatBonus: 4, big: false },
   { level: 10, hpMul: 5, attackMul: 2.75, defeatBonus: 4, big: false },
@@ -148,13 +148,13 @@ export const DEEP_TIERS: readonly EnemyTier[] = [
 
 /** ふかい かいが はじまる ところ（ちか 7かい）。 */
 export const DEEP_FLOOR = TILE_TIERS.length + 1;
-/** 複数体の敵が出はじめる かい（ちか 4かい以降: 2〜3体）。 */
-export const DUNGEON_MULTI_FLOOR = 4;
+/** 複数体の敵が出はじめる かい（ちか 5かい以降: 2〜3体）。 */
+export const DUNGEON_MULTI_FLOOR = 5;
 
-/** その かい（1はじまり）に 同時に 出てくる てきの かず（ちか1〜3: 1体 / ちか4〜6: 2体 / ちか7〜: 3体）。 */
+/** その かい（1はじまり）に 同時に 出てくる てきの かず（ちか1〜4: 1体 / ちか5〜8: 2体 / ちか9〜: 3体）。 */
 export function dungeonWaveSize(floor: number): 1 | 2 | 3 {
   if (floor < DUNGEON_MULTI_FLOOR) return 1;
-  return floor < DEEP_FLOOR ? 2 : 3;
+  return floor < 9 ? 2 : 3;
 }
 
 /**

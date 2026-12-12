@@ -980,7 +980,12 @@ export function BattleScreen() {
     }
     // げんきが へる（0の時は 数字を 出さない）
     if (attack.damage > 0) {
-      tl.call(() => setTeamHit((n) => n + 1), [], impact)
+      tl.call(() => {
+        setTeamHit((n) => n + 1);
+        if (!reduced && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([45, 30, 75]);
+        }
+      }, [], impact)
         .to(teamProxy.current, { v: attack.hpAfter, duration: 0.3, ease: 'power2.out', onUpdate: () => setTeamHp(Math.round(teamProxy.current.v)) }, impact)
         .fromTo(Ls, { opacity: 0, y: 6, scale: 0.6 }, { opacity: 1, y: -10, scale: 1, duration: 0.14, ease: 'back.out(2)' }, impact)
         .to(Ls, { opacity: 0, y: -22, duration: 0.14 }, ATTACK_SECONDS - 0.14);
@@ -1405,7 +1410,7 @@ export function BattleScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // かべの スリル: かんがえこむと 10びょうごとに てきが ちからを ためる（さいだい 2だんかい・カウントダウンの 数字は 出さない）
+  // かべの スリル: かんがえこむと 18びょうごとに てきが ちからを ためる（さいだい 2だんかい・カウントダウンの 数字は 出さない）
   useEffect(() => {
     if (!thrill || phase !== 'ask' || paused) return;
     const id = window.setInterval(() => {

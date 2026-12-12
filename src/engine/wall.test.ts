@@ -8,6 +8,7 @@ import {
   canCharge,
   canUseAllySkill,
   CHARGE_MAX,
+  CHARGE_SECONDS,
   chargeUp,
   createBattle,
   currentQuestion,
@@ -97,14 +98,14 @@ const aidBattle = (s0: BattleState): BattleState => {
 const wallPlan = (tile: WallTile, opts: { dan?: number; thrill?: boolean; seed?: number } = {}) => buildWall(seededRng(opts.seed ?? 7), { dan: opts.dan ?? 5, tile, thrill: opts.thrill });
 
 describe('かべの 数字（しま・つよさ・リベンジ）', () => {
-  it('しまの「かべの もと」: 全10しま 順番どおりに あがる。おおモヤ③は 72%・⑥は 87%', () => {
+  it('しまの「かべの もと」: 全10しま 順番どおりに あがる。おおモヤ③は 58%・⑥は 84%', () => {
     const ORDER = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
-    expect([1, 5, 2, 10, 3].map((d) => WALL_BASE[d].hp)).toEqual([400, 650, 740, 840, 930]);
-    expect([4, 6, 7, 8, 9].map((d) => WALL_BASE[d].hp)).toEqual([1000, 1070, 1140, 1210, 1280]);
-    expect(BIG_MOYA_RATIO).toEqual({ 3: 0.72, 6: 0.87 });
-    expect(wallBase(5, 3)).toEqual({ hp: 470, attack: 20, rage: 0 });
-    expect(wallBase(5, 6)).toEqual({ hp: 565, attack: 20, rage: 0 });
-    expect(wallBase(3, 6)).toMatchObject({ hp: 810, attack: 40 });
+    expect([1, 5, 2, 10, 3].map((d) => WALL_BASE[d].hp)).toEqual([350, 540, 650, 760, 850]);
+    expect([4, 6, 7, 8, 9].map((d) => WALL_BASE[d].hp)).toEqual([940, 1060, 1160, 1260, 1380]);
+    expect(BIG_MOYA_RATIO).toEqual({ 3: 0.58, 6: 0.84 });
+    expect(wallBase(5, 3)).toEqual({ hp: 313, attack: 10, rage: 0 });
+    expect(wallBase(5, 6)).toEqual({ hp: 454, attack: 15, rage: 0 });
+    expect(wallBase(3, 6)).toMatchObject({ hp: 714, attack: 30 });
     // おくの しまほど かべは あつい
     for (const tile of [3, 6] as const) {
       const hps = ORDER.map((d) => wallBase(d, tile).hp);
@@ -119,10 +120,10 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
 
   it('ぬし: しまごとの モヤ と、1しゅうごとに ふえる こうげき（いかり）', () => {
     expect(wallBase(5, 7)).toEqual(NUSHI_WALL[5]);
-    expect(NUSHI_WALL[1].hp).toBe(400);
-    expect(NUSHI_WALL[3].hp).toBe(930);
-    expect(NUSHI_WALL[9].hp).toBe(1450);
-    expect(wallRage(5, 7)).toBe(15);
+    expect(NUSHI_WALL[1].hp).toBe(350);
+    expect(NUSHI_WALL[3].hp).toBe(850);
+    expect(NUSHI_WALL[9].hp).toBe(1380);
+    expect(wallRage(5, 7)).toBe(10);
     expect(wallRage(5, 3)).toBe(0);
     expect(wallRage(5, 7, 'easy')).toBeLessThan(wallRage(5, 7));
     expect(wallRage(5, 7, 'hard')).toBeGreaterThan(wallRage(5, 7));
@@ -130,10 +131,10 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect(wallBase(11, 7)).toEqual(NUSHI_WALL[9]);
   });
 
-  it('5のしまの かべ: ③ モヤ 470・⑥ モヤ 565・ぬし モヤ 650（しまの たんいが そのまま）', () => {
-    expect(wallEnemy(5, 3)).toMatchObject({ hp: 470, attack: 20, big: true, defeatBonus: 3, id: 'koinobon', type: 'みず' });
-    expect(wallEnemy(5, 6)).toMatchObject({ hp: 565, attack: 20, big: true, defeatBonus: 4, id: 'ryusei', type: 'ほのお' });
-    expect(wallEnemy(5, 7)).toMatchObject({ hp: 650, attack: 20, big: false, id: 'gotchi' });
+  it('5のしまの かべ: ③ モヤ 313・⑥ モヤ 454・ぬし モヤ 540（しまの たんいが そのまま）', () => {
+    expect(wallEnemy(5, 3)).toMatchObject({ hp: 313, attack: 10, big: true, defeatBonus: 3, id: 'koinobon', type: 'みず' });
+    expect(wallEnemy(5, 6)).toMatchObject({ hp: 454, attack: 15, big: true, defeatBonus: 4, id: 'ryusei', type: 'ほのお' });
+    expect(wallEnemy(5, 7)).toMatchObject({ hp: 540, attack: 15, big: false, id: 'gotchi' });
     expect(wallEnemy(5, 7).defeatBonus).toBeUndefined();
   });
 
@@ -153,9 +154,12 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
   });
 
   it('てきの つよさ 3だんかい: やさしい（モヤ×0.8・こうげき×0.5）／ふつう／やりごたえ（モヤ×1.15・こうげき×1.25）', () => {
-    expect(wallEnemy(5, 7, 'easy')).toMatchObject({ hp: 520, attack: 10 });
-    expect(wallEnemy(5, 7, 'normal')).toMatchObject({ hp: 650, attack: 20 });
-    expect(wallEnemy(5, 7, 'hard')).toMatchObject({ hp: 745, attack: 25 });
+    expect((['easy', 'normal', 'hard'] as const).map((difficulty) =>
+      buildWall(seededRng(1), { dan: 5, tile: 3, difficulty }).wall?.regen,
+    )).toEqual([0.08, 0.10, 0.15]);
+    expect(wallEnemy(5, 7, 'easy')).toMatchObject({ hp: 432, attack: 10 });
+    expect(wallEnemy(5, 7, 'normal')).toMatchObject({ hp: 540, attack: 15 });
+    expect(wallEnemy(5, 7, 'hard')).toMatchObject({ hp: 621, attack: 20 });
     for (const tile of [3, 6, 7] as const) {
       for (const d of [1, 5, 2, 10, 3, 4, 6, 7, 8, 9]) {
         expect(wallEnemy(d, tile, 'easy').hp).toBeLessThan(wallEnemy(d, tile).hp);
@@ -166,15 +170,15 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     }
   });
 
-  it('リベンジ: 負けるたびに モヤが うすく なる（ふつう −8%/回・さいだい −24%。やさしい −15%・やりごたえ −5%）', () => {
-    expect([0, 1, 2, 3, 4, 9].map((n) => revengeCut(n))).toEqual([0, 0.08, 0.16, 0.24, 0.24, 0.24]);
+  it('リベンジ: 負けるたびに モヤが うすく なる（ふつう −12%/回・さいだい −36%。やさしい −15%・やりごたえ −6%）', () => {
+    expect([0, 1, 2, 3, 4, 9].map((n) => revengeCut(n))).toEqual([0, 0.12, 0.24, 0.36, 0.36, 0.36]);
     expect([1, 2, 3, 5].map((n) => revengeCut(n, 'easy'))).toEqual([0.15, 0.3, 0.45, 0.45]);
-    expect([1, 2, 3, 5].map((n) => revengeCut(n, 'hard'))).toEqual([0.05, 0.1, 0.15, 0.15]);
+    expect([1, 2, 3, 5].map((n) => revengeCut(n, 'hard'))).toEqual([0.06, 0.12, 0.18, 0.18]);
     expect(revengeCut(-3)).toBe(0);
     expect(revengeCut(Number.NaN)).toBe(0);
     // モヤだけ うすく なる（こうげきは そのまま）
-    expect(wallEnemy(5, 7, 'normal', 1)).toMatchObject({ hp: 600, attack: 20 });
-    expect(wallEnemy(5, 7, 'normal', 3)).toMatchObject({ hp: 495, attack: 20 });
+    expect(wallEnemy(5, 7, 'normal', 1)).toMatchObject({ hp: 475, attack: 15 });
+    expect(wallEnemy(5, 7, 'normal', 3)).toMatchObject({ hp: 346, attack: 15 });
     expect(wallEnemy(5, 7, 'normal', 8).hp).toBe(wallEnemy(5, 7, 'normal', 3).hp);
   });
 
@@ -211,7 +215,7 @@ describe('かべバトルの 出題（いつも ぜんぶ 出る）', () => {
         expect(plan.questions[8].b).toBeGreaterThanOrEqual(6);
         expect(plan.enemies).toHaveLength(1);
         expect(plan.attackEvery).toBe(2);
-        expect(plan.wall).toEqual({ regen: 0.15, thrill: false });
+        expect(plan.wall).toEqual({ regen: 0.10, thrill: false });
       }
     }
   });
@@ -221,13 +225,13 @@ describe('かべバトルの 出題（いつも ぜんぶ 出る）', () => {
     for (const opts of [{ difficulty: 'easy' as const }, { difficulty: 'hard' as const }, { losses: 3 }, { thrill: true }]) {
       expect(buildWall(seededRng(3), { dan: 2, tile: 6, ...opts }).questions).toEqual(base.questions);
     }
-    expect(buildWall(seededRng(3), { dan: 2, tile: 6, thrill: true }).wall).toEqual({ regen: 0.15, thrill: true });
+    expect(buildWall(seededRng(3), { dan: 2, tile: 6, thrill: true }).wall).toEqual({ regen: 0.10, thrill: true });
   });
 
   it('ぬし: 1しゅうめは ×1〜×9 を 1回ずつ（4たく）。そのあとも 1しゅうごとに ぜんぶ 出て、同じ 問題は つづかない', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const plan = buildWall(seededRng(seed), { dan: 3, tile: 7 });
-      expect(plan.wall).toEqual({ regen: 0.15, thrill: false, endless: true, rage: wallRage(3, 7) });
+      expect(plan.wall).toEqual({ regen: 0.10, thrill: false, endless: true, rage: wallRage(3, 7) });
       expect(plan.questions).toHaveLength(9 * NUSHI_LAPS);
       expect(plan.questions.every((q) => q.choices.length === 4 && q.choices.includes(q.answer))).toBe(true);
       const bs = plan.questions.map((q) => q.b);
@@ -288,18 +292,18 @@ describe('おおモヤの かべ（9問しょうぶ）', () => {
     expect(s.enemies[0].hp).toBeGreaterThan(0);
   });
 
-  it('げんきが 0: はんぶん ふっかつ ＋ てきの モヤが 15% もどる（バトルは さいごまで つづく）', () => {
+  it('げんきが 0: はんぶん ふっかつ ＋ てきの モヤが 10% もどる（バトルは さいごまで つづく）', () => {
     let s = createBattle('boss', planWith(wallPlan(6), { hp: 200, attack: 5 }), SOLO_TEAM);
     for (let i = 0; i < 3; i++) s = hit(s).state;
     // 4問目の あとの モヤモヤだまで ダウンさせる
     s = { ...s, enemies: s.enemies.map((e) => ({ ...e, attack: 500 })) };
     const r = hit(s);
     const a = r.event.attack!;
-    // もどるのは さいだいの モヤ（200）の 15% ＝ 30
-    expect(a).toMatchObject({ down: true, retreat: false, hpAfter: 0, hpRevived: SOLO_TEAM.maxHp / 2, regen: 30 });
+    // もどるのは さいだいの モヤ（200）の 10% ＝ 20
+    expect(a).toMatchObject({ down: true, retreat: false, hpAfter: 0, hpRevived: SOLO_TEAM.maxHp / 2, regen: 20 });
     expect(r.event.hpAfter).toBeGreaterThan(0);
-    expect(a.enemyHpAfter).toBe(r.event.hpAfter + 30);
-    expect(r.state.enemies[0].hp).toBe(r.event.hpAfter + 30);
+    expect(a.enemyHpAfter).toBe(r.event.hpAfter + 20);
+    expect(r.state.enemies[0].hp).toBe(r.event.hpAfter + 20);
     expect(r.state).toMatchObject({ finished: false, partyHp: SOLO_TEAM.maxHp / 2, downs: 1, regens: 1 });
     // さいごまで あそべる（9問 ぜんぶ 出る）
     const end = playOut({ ...r.state, enemies: r.state.enemies.map((e) => ({ ...e, attack: 5 })) });
@@ -370,7 +374,7 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
   it('いかり: 1しゅう（9問）ごとに こうげきが つよく なる（まもる だけでは かてない）', () => {
     const tank: TeamStats = { ...SOLO_TEAM, maxHp: 100000 };
     let s = nushi({ hp: 999999, attack: 20 }, tank);
-    expect(s.wall).toMatchObject({ endless: true, rage: 15 });
+    expect(s.wall).toMatchObject({ endless: true, rage: 10 });
     const raws: number[] = [];
     for (let i = 0; i < 36; i++) {
       expect(rageLevel(s)).toBe(Math.floor(i / 9));
@@ -378,8 +382,8 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
       if (r.event.attack) raws.push(r.event.attack.raw);
       s = r.state;
     }
-    // 2問ごとに 1回。1しゅうめ 20 → 2しゅうめ 35 → 3しゅうめ 50 → 4しゅうめ 65
-    expect(raws).toEqual([20, 20, 20, 20, 35, 35, 35, 35, 35, 50, 50, 50, 50, 65, 65, 65, 65, 65]);
+    // 2問ごとに 1回。1しゅうめ 20 → 2しゅうめ 30 → 3しゅうめ 40 → 4しゅうめ 50
+    expect(raws).toEqual([20, 20, 20, 20, 30, 30, 30, 30, 30, 40, 40, 40, 40, 50, 50, 50, 50, 50]);
     expect(s.finished).toBe(false);
   });
 
@@ -492,6 +496,7 @@ describe('かべの スリル（じかん＆まちがい）', () => {
     expect(canCharge(s)).toBe(false);
     expect(chargeUp(s)).toBe(s);
     expect(CHARGE_MAX).toBe(2);
+    expect(CHARGE_SECONDS).toBe(18);
     s = hit(s).state;
     // ためた ちからは 次の こうげきまで のこる
     expect(s.charge).toBe(2);
@@ -612,8 +617,16 @@ describe('かべの 予報 と おすすめ', () => {
     expect(angry.ratio).toBeLessThan(calm.ratio);
   });
 
+  it('複数敵の予報では、リーダーを倒した攻撃の余りがおともに届く', () => {
+    const forecast = forecastWall(
+      SOLO_TEAM, { hp: 45, attack: 500 }, 5, 0,
+      undefined, null, [{ hp: 90, attack: 5, attackEvery: 4 }],
+    );
+    expect(forecast).toMatchObject({ hp: 135, expected: 150, downs: 0 });
+  });
+
   it('りゆうは 1ぎょう: いちばん ききそうな ことを いう', () => {
-    const enemy = wallEnemy(5, 3); // みず
+    const enemy = { ...wallEnemy(5, 3), hp: 600 }; // みず
     const hints = { emptySlot: false, canEvolve: false, revenge: 0 };
     const weak = forecastWall(team([], 'fire', false), enemy, 5);
     expect(forecastReason(weak, enemy.type, { ...hints, emptySlot: true })).toBe('なかまを 2ひき つれて いこう！');
@@ -626,10 +639,6 @@ describe('かべの 予報 と おすすめ', () => {
 
   it('おすすめ: かべに ◎ とくいな子を えらぶ（ついげき 2ばい・ガード）', () => {
     const collection = has({ hitoden: 1, tebukuron: 1, hanago: 1, chikutan: 1, tentogo: 1 });
-    // 5のしま ③は みず → くさ（ハナゴ）
-    const p3 = recommendForWall(collection, PARTY_POOL, { dan: 5, enemy: wallEnemy(5, 3), evolved: false, partnerType: 'ほのお' });
-    expect(p3).toHaveLength(2);
-    expect(p3).toContain('hanago');
     // 5のしま ⑥は ほのお → みず（ヒトデン）
     const p6 = recommendForWall(collection, PARTY_POOL, { dan: 5, enemy: wallEnemy(5, 6), evolved: false, partnerType: 'ほのお' });
     expect(p6).toContain('hitoden');
