@@ -201,13 +201,103 @@ function ReviewIcon(p: IconProps) {
 }
 
 /** ひっさつ: 大きな きらめき。 */
-function SpecialIcon(p: IconProps) {
+export function SpecialIcon(p: IconProps) {
   return (
     <Svg {...p}>
       <path d="M22 3 L27 17 L41 22 L27 27 L22 41 L17 27 L3 22 L17 17 Z" fill="#ffd23f" {...line} />
       <path d="M22 12 L24.5 19.5 L32 22 L24.5 24.5 L22 32 L19.5 24.5 L12 22 L19.5 19.5 Z" fill="#fff7ae" stroke="none" />
       <path d="M38 30 L40 35 L45 37 L40 39 L38 44 L36 39 L31 37 L36 35 Z" fill="#ff8fb4" {...line} strokeWidth={2} />
       <path d="M39 4 L40.3 7.7 L44 9 L40.3 10.3 L39 14 L37.7 10.3 L34 9 L37.7 7.7 Z" fill="#8fd8ff" {...line} strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
+/** サイコロ: ころがる りったいサイコロ。 */
+export function DiceIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      {/* 上のめん */}
+      <path d="M24 4 L42 13 L24 22 L6 13 Z" fill="#fffaf0" {...line} />
+      {/* ひだりのめん */}
+      <path d="M6 13 L24 22 V43 L6 34 Z" fill="#ffe799" {...line} />
+      {/* みぎのめん */}
+      <path d="M42 13 L24 22 V43 L42 34 Z" fill="#ffcf56" {...line} />
+      {/* 上のめ（1: ピンクのおおきなまる） */}
+      <ellipse cx={24} cy={13} rx={4.2} ry={2.7} fill="#ff5d8f" stroke={INK} strokeWidth={1.8} />
+      {/* ひだりのめ（2） */}
+      <circle cx={11.5} cy={23.5} r={2.4} fill={INK} />
+      <circle cx={18.5} cy={32.5} r={2.4} fill={INK} />
+      {/* みぎのめ（3） */}
+      <circle cx={37} cy={21.5} r={2.2} fill={INK} />
+      <circle cx={33} cy={28} r={2.2} fill={INK} />
+      <circle cx={29} cy={34.5} r={2.2} fill={INK} />
+    </Svg>
+  );
+}
+
+/** なかまマス: かけモンの たまご。 */
+export function EggIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M24 5 C15 5 9 19 9 30 C9 39 15 44 24 44 C33 44 39 39 39 30 C39 19 33 5 24 5 Z" fill="#fffaf0" {...line} />
+      <circle cx={18} cy={20} r={4.2} fill="#6ac6ff" stroke={INK} strokeWidth={2} />
+      <circle cx={30} cy={28} r={4.8} fill="#ff8fb4" stroke={INK} strokeWidth={2} />
+      <circle cx={17} cy={35} r={3.4} fill="#ffd23f" stroke={INK} strokeWidth={2} />
+      <path d="M18 11 C20 8.5 23 8 25 8.5" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" />
+      <path d="M39 6 L40.3 9.7 L44 11 L40.3 12.3 L39 16 L37.7 12.3 L34 11 L37.7 9.7 Z" fill="#ffd23f" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** もう1かいマス: ぴゅーんと とぶ ロケット。 */
+export function RocketIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      {/* ほのお */}
+      <path d="M19 35 L24 46 L29 35 Z" fill="#ffd23f" {...line} strokeWidth={2.2} />
+      {/* はね */}
+      <path d="M15 26 L7 34 L16 35 Z" fill="#ff5d8f" {...line} />
+      <path d="M33 26 L41 34 L32 35 Z" fill="#ff5d8f" {...line} />
+      {/* ほんたい */}
+      <path d="M24 4 C16 12 14 22 15 35 H33 C34 22 32 12 24 4 Z" fill="#fff" {...line} />
+      <path d="M24 4 C19.5 8.5 17 13.5 16 18 H32 C31 13.5 28.5 8.5 24 4 Z" fill="#ff5d8f" {...line} />
+      {/* まど */}
+      <circle cx={24} cy={24.5} r={4.8} fill="#6ac6ff" {...line} strokeWidth={2.4} />
+      <circle cx={22.5} cy={23} r={1.4} fill="#fff" />
+    </Svg>
+  );
+}
+
+/** つよいモヤマス: カミナリを まとう モヤ。 */
+export function StormMoyaIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path
+        d="M11 33 C5 33 4 24 9.5 22 C6 15 13 9 20 12 C22 5 33 5 35 12 C41 9 46 15 43 22 C47 24 46 33 39 33 Z"
+        fill="#7a5cd6"
+        {...line}
+      />
+      <path d="M16 19 L22 21.5 M32 19 L26 21.5" fill="none" stroke={INK} strokeWidth={2.6} strokeLinecap="round" />
+      <circle cx={19} cy={24.5} r={2} fill="#ffe066" stroke={INK} strokeWidth={1.4} />
+      <circle cx={29} cy={24.5} r={2} fill="#ffe066" stroke={INK} strokeWidth={1.4} />
+      <path d="M26 28 L19.5 36.5 H25 L22.5 45.5 L31 35 H25.5 Z" fill="#ffd23f" {...line} strokeWidth={2.2} />
+    </Svg>
+  );
+}
+
+/** 1マスもどるマス: ぐるぐる うずまき。 */
+export function SwirlIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx={24} cy={24} r={19} fill="#dff6ff" {...line} />
+      <path
+        d="M24 24 C24 21.5 26.5 20.5 28 22.5 C30 25 27.5 29.5 23.5 29.5 C18 29.5 15.5 24 17 19 C19 13 26.5 11.5 32 15 C38 19 38.5 29 33 35 C28 40 19 40.5 13.5 36"
+        fill="none"
+        stroke="#5c7cfa"
+        strokeWidth={4.2}
+        strokeLinecap="round"
+      />
+      <path d="M12 31 L12.5 37.5 L19 36.5" fill="none" stroke={INK} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

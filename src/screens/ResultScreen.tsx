@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StampCard } from '../components/daily';
-import { ChestIcon } from '../components/icons';
+import { ChestIcon, DiceIcon } from '../components/icons';
 import { Backdrop, BagIcon, CrownIcon, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
@@ -184,6 +184,15 @@ export function ResultScreen() {
         </>
       ),
     };
+  } else if (summary.strongBonus > 0) {
+    notice = {
+      className: 'result-notice result-notice-wall',
+      content: (
+        <>
+          つよいモヤ クリア！ ボーナス <b>メダル +{summary.strongBonus}</b>！
+        </>
+      ),
+    };
   } else if (stampFull) {
     notice = {
       className: 'result-notice result-notice-stamp',
@@ -192,7 +201,7 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -300,6 +309,16 @@ export function ResultScreen() {
             </li>
           </ul>
           <ul className="result-list">
+            {summary.diceEarned > 0 && (
+              <li className="result-dice">
+                <span className="result-dice-label">
+                  <DiceIcon size={portrait ? 26 : 30} />
+                  すごろく サイコロ
+                  {summary.noMissDice && <small className="result-dice-nomiss">ノーミス！</small>}
+                </span>
+                <b>+{summary.diceEarned}</b>
+              </li>
+            )}
             <li className="result-stamp" ref={stampRef}>
               <span>きょうの スタンプ</span>
               <b>
@@ -388,6 +407,11 @@ export function ResultScreen() {
           ) : newIsland ? (
             <button className="btn btn-primary btn-big" onClick={() => go('map')}>
               つぎの しまへ！
+            </button>
+          ) : save.dice > 0 ? (
+            <button className="btn btn-primary btn-big btn-ready" onClick={() => go('quest')}>
+              すごろくで サイコロ！
+              <small>サイコロ ×{save.dice}</small>
             </button>
           ) : (
             <button className="btn btn-primary btn-big" onClick={() => go('quest')}>

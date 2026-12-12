@@ -9,7 +9,28 @@ import { applyDrops, markSeen, type DropResult } from '../engine/drops';
 import { evolvableBases, fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
-import { questCleared } from '../engine/quest';
+import {
+  adventureTierForNode,
+  advanceSugoroku,
+  diceForBattle,
+  isBlockedAtWall,
+  isSugorokuBranch,
+  MAX_DICE,
+  pickSugorokuAlly,
+  questCleared,
+  rollDice,
+  STRONG_MOYA_BONUS,
+  SUGOROKU_FORK_NODE,
+  SUGOROKU_GOAL,
+  SUGOROKU_MAP,
+  SUGOROKU_START,
+  SUGOROKU_WALL1_NODE,
+  SUGOROKU_WALL2_NODE,
+  type SugorokuBranch,
+  type SugorokuMoveResult,
+  type SugorokuNodeId,
+} from '../engine/quest';
+import type { Rng } from '../engine/rng';
 import { joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommendParty, swapIn, teamStats, type Party } from '../engine/party';
 import { unitOf } from '../engine/scale';
 import {
@@ -43,6 +64,7 @@ import {
   partyMine,
   questWalls,
   stageProgress,
+  sugorokuNodeOf,
   wallLosses,
   type PlayRecord,
   type SaveData,
@@ -60,7 +82,7 @@ export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | '
  * - dungeon: きょうの ダンジョン。day は 入った日（その日の テーマ）。practice は クリアした あとの れんしゅう（ごほうびなし）。
  */
 export type BattleVenue =
-  | { kind: 'quest'; tile: number }
+  | { kind: 'quest'; tile: number; strong?: boolean }
   | { kind: 'dungeon'; theme: DungeonTheme; day: string; practice: boolean }
   /** かべバトル（おおモヤ③⑥・ぬし）。9問で モヤを 0 に できたら かち */
   | { kind: 'wall'; tile: WallTile };
@@ -148,6 +170,30 @@ export interface SessionSummary {
   dungeon: DungeonSummary | null;
   /** かべバトルの まとめ（ふつうの ぼうけん・ダンジョンは null） */
   wall: WallSummary | null;
+  /** この バトルで かくとく した サイコロ回数（ぼうけん +1 / ノーミス +2） */
+  diceEarned: number;
+  /** ノーミスで サイコロ 2回 かくとく したか */
+  noMissDice: boolean;
+  /** つよいモヤマス クリアの ボーナス メダル（medals に ふくまれる） */
+  strongBonus: number;
+}
+
+/** すごろくの サイコロで 止まったマスの できごと。 */
+export type SugorokuTileEvent =
+  | { kind: 'treasure'; medals: number; alreadyClaimed: boolean }
+  | { kind: 'ally'; drop: DropResult | null; rare: boolean; alreadyClaimed: boolean }
+  | { kind: 'powerup'; alreadyActive: boolean }
+  | { kind: 'extraDice'; added: number; alreadyClaimed: boolean }
+  | { kind: 'strongMoya'; tier: number; bonus: number }
+  | { kind: 'back'; from: SugorokuNodeId; to: SugorokuNodeId }
+  | { kind: 'wall'; wall: WallTile; stoppedEarly: boolean }
+  | { kind: 'boss'; stoppedEarly: boolean; bossOpen: boolean }
+  | { kind: 'adventure'; tier: number };
+
+export interface SugorokuRollOutcome {
+  dan: number;
+  move: SugorokuMoveResult;
+  event: SugorokuTileEvent;
 }
 
 /** ガチャに 出る子: ひらいている しまの やせいモン（しまの 順番どおり）。 */
@@ -179,6 +225,8 @@ interface GameStore {
   fusionBase: string | null;
   /** とびいしを おえた・もどる時に どこへ かえるか（保存しない）。 */
   introReturnTo: 'home' | 'quest';
+  /** この バトルが パワーアップ（ひっさつ まんたん開始）を つかうか（保存しない）。 */
+  battlePowerUp: boolean;
   save: SaveData;
 
   go: (screen: Screen) => void;
@@ -188,6 +236,10 @@ interface GameStore {
   finishIntro: () => void;
   /** しまえらび: ひらいている しまを えらんで すごろくマップへ（はじめての しまは とびいしから すごろくマップへ） */
   selectIsland: (dan: number) => void;
+  /** わかれみち: いまの しまの ルートを えらぶ */
+  chooseSugorokuBranch: (branch: SugorokuBranch) => void;
+  /** すごろく: サイコロを 1回 消費して すすみ、マスの できごとを おこす */
+  rollSugorokuDice: (opts?: { branch?: SugorokuBranch; rng?: Rng }) => SugorokuRollOutcome | null;
   /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
   unlockIsland: (dan: number) => boolean;
   /** venue を わたさない時は ぼうけんマップの マス 1（いままでと 同じ つよさ） */
@@ -296,6 +348,7 @@ export const useGame = create<GameStore>()(
       pendingSwapBase: null,
       fusionBase: null,
       introReturnTo: 'home',
+      battlePowerUp: false,
       save: freshSave(),
 
       go: (screen) =>
@@ -311,7 +364,7 @@ export const useGame = create<GameStore>()(
         else set({ screen: 'home' });
       },
 
-      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home' }),
+      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home', battlePowerUp: false }),
 
       choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro', introReturnTo: 'home' })),
 
@@ -330,6 +383,141 @@ export const useGame = create<GameStore>()(
         else set({ save: next, screen: 'intro', introReturnTo: 'quest' });
       },
 
+      chooseSugorokuBranch: (branch) => {
+        if (!isSugorokuBranch(branch)) return;
+        const { save } = get();
+        const dan = save.currentDan;
+        const stage = stageProgress(save, dan);
+        const cur = sugorokuNodeOf(stage);
+        if (SUGOROKU_MAP[cur].step > SUGOROKU_MAP[SUGOROKU_FORK_NODE].step) return;
+        set({
+          save: {
+            ...save,
+            stages: {
+              ...save.stages,
+              [dan]: { ...stage, sugorokuBranch: branch },
+            },
+          },
+        });
+      },
+
+      rollSugorokuDice: (opts) => {
+        const { save } = get();
+        const dan = save.currentDan;
+        const stage = stageProgress(save, dan);
+        const walls = questWalls(stage);
+        const currentId = sugorokuNodeOf(stage);
+        if (stage.bossDefeated || currentId === SUGOROKU_GOAL) return null;
+        if (save.dice <= 0) return null;
+        if (isBlockedAtWall(currentId, walls, stage.bossDefeated) !== null) return null;
+        const branch = opts?.branch && isSugorokuBranch(opts.branch) && SUGOROKU_MAP[currentId].step <= SUGOROKU_MAP[SUGOROKU_FORK_NODE].step
+          ? opts.branch
+          : stage.sugorokuBranch;
+        if (SUGOROKU_MAP[currentId].nextByBranch && !branch) return null;
+
+        const rng = opts?.rng ?? Math.random;
+        const rolled = rollDice(rng);
+        const move = advanceSugoroku(currentId, rolled, branch, walls, stage.bossDefeated);
+        if (move.path.length === 0) return null;
+
+        let dice = save.dice - 1;
+        let medals = save.medals;
+        let totalMedals = save.totalMedals;
+        let collection = save.collection;
+        let powerUp = save.powerUp;
+        const claimed = new Set<SugorokuNodeId>(stage.sugorokuClaimed ?? []);
+        const landedNode = SUGOROKU_MAP[move.landed];
+        const stoppedEarly = move.stoppedByWall !== null && move.stepsUnused > 0;
+        let event: SugorokuTileEvent;
+
+        if (move.bouncedBack) {
+          event = { kind: 'back', from: move.landed, to: move.final };
+        } else {
+          switch (landedNode.kind) {
+            case 'treasure': {
+              const alreadyClaimed = claimed.has(landedNode.id);
+              const gain = alreadyClaimed ? 0 : (landedNode.medals ?? 10);
+              if (!alreadyClaimed) {
+                claimed.add(landedNode.id);
+                medals += gain;
+                totalMedals += gain;
+              }
+              event = { kind: 'treasure', medals: gain, alreadyClaimed };
+              break;
+            }
+            case 'ally': {
+              const alreadyClaimed = claimed.has(landedNode.id);
+              const rare = landedNode.rare === true;
+              if (alreadyClaimed) {
+                event = { kind: 'ally', drop: null, rare, alreadyClaimed: true };
+              } else {
+                claimed.add(landedNode.id);
+                const wildIds = stageOf(dan).wildIds;
+                if (wildIds.length > 0) {
+                  const chosen = pickSugorokuAlly(wildIds, rare, collection, rng);
+                  const applied = applyDrops(collection, [chosen]);
+                  collection = applied.collection;
+                  event = { kind: 'ally', drop: applied.results[0] ?? null, rare, alreadyClaimed: false };
+                } else {
+                  event = { kind: 'ally', drop: null, rare, alreadyClaimed: false };
+                }
+              }
+              break;
+            }
+            case 'powerup': {
+              const alreadyActive = powerUp;
+              powerUp = true;
+              claimed.add(landedNode.id);
+              event = { kind: 'powerup', alreadyActive };
+              break;
+            }
+            case 'extraDice': {
+              const alreadyClaimed = claimed.has(landedNode.id);
+              const added = alreadyClaimed ? 0 : 1;
+              if (!alreadyClaimed) {
+                claimed.add(landedNode.id);
+                dice = Math.min(MAX_DICE, dice + added);
+              }
+              event = { kind: 'extraDice', added, alreadyClaimed };
+              break;
+            }
+            case 'strongMoya':
+              event = { kind: 'strongMoya', tier: landedNode.tier ?? 4, bonus: landedNode.strongBonus ?? STRONG_MOYA_BONUS };
+              break;
+            case 'moya':
+              event = { kind: 'wall', wall: landedNode.wall ?? 3, stoppedEarly };
+              break;
+            case 'boss':
+              event = { kind: 'boss', stoppedEarly, bossOpen: bossOpen(stage) };
+              break;
+            default:
+              event = { kind: 'adventure', tier: landedNode.tier ?? adventureTierForNode(landedNode.id) };
+              break;
+          }
+        }
+
+        const nextStage: StageProgress = {
+          ...stage,
+          ...(move.final !== SUGOROKU_START ? { sugorokuNode: move.final } : {}),
+          ...(branch ? { sugorokuBranch: branch } : {}),
+          ...(claimed.size > 0 ? { sugorokuClaimed: [...claimed] } : {}),
+        };
+        if (move.final === SUGOROKU_START) delete nextStage.sugorokuNode;
+
+        set({
+          save: {
+            ...save,
+            dice,
+            medals,
+            totalMedals,
+            collection,
+            powerUp,
+            stages: { ...save.stages, [dan]: nextStage },
+          },
+        });
+        return { dan, move, event };
+      },
+
       unlockIsland: (dan) => {
         const { save } = get();
         if (!isStageDan(dan) || !stageOf(dan).playable || stageProgress(save, dan).unlocked) return false;
@@ -343,11 +531,12 @@ export const useGame = create<GameStore>()(
           // ダンジョン・ふつうの マスは ぼうけん（12問）。かべバトル（9問）は おおモヤ③⑥ か ぬし（わたさない時は ぬし）
           battleVenue: mode === 'boss' ? (venue?.kind === 'wall' ? venue : NUSHI_VENUE) : venue && venue.kind !== 'wall' ? venue : DEFAULT_VENUE,
           battleKey: s.battleKey + 1,
+          battlePowerUp: s.save.powerUp,
           screen: 'battle',
         })),
 
       completeBattle: (battle, seconds) => {
-        const { save, battleVenue } = get();
+        const { save, battleVenue, battlePowerUp } = get();
         const dan = save.currentDan;
         const sessionId = save.sessionCount + 1;
         const before = masteryOf(save, dan);
@@ -396,8 +585,12 @@ export const useGame = create<GameStore>()(
         const wallReward = wallFirstWin && wallTile !== null ? WALL_REWARD[wallTile] : null;
         const lossesBefore = wallTile !== null ? wallLosses(stage, wallTile) : 0;
         const lossesAfter = wallTile === null || wallWasWon ? lossesBefore : won ? 0 : lossesBefore + 1;
-        // バトルの メダル ＋ ダンジョン・かべの ごほうび（リザルトで いっしょに 数える）
-        const earned = battle.medalsEarned + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0);
+        // サイコロ獲得（1ぼうけんクリアで +1、ノーミスで +2）と つよいモヤボーナス（+10）
+        const diceEarned = diceForBattle(battle.mode, battle.results.length, firstTry);
+        const noMissDice = diceEarned >= 2;
+        const strongBonus = wallTile === null && battleVenue.kind === 'quest' && battleVenue.strong ? STRONG_MOYA_BONUS : 0;
+        // バトルの メダル ＋ ダンジョン・かべ・つよいモヤの ごほうび（リザルトで いっしょに 数える）
+        const earned = battle.medalsEarned + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + strongBonus;
         const gained = earned + grant.medalBonus;
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
@@ -432,15 +625,22 @@ export const useGame = create<GameStore>()(
           if (lossesAfter > 0) lossMap[wallTile] = lossesAfter;
           else delete lossMap[wallTile];
         }
+        const bossDefeated = stage.bossDefeated || isBoss;
+        const minNode = walls.wall6 ? SUGOROKU_WALL2_NODE : walls.wall3 ? SUGOROKU_WALL1_NODE : SUGOROKU_START;
+        const prevNode = sugorokuNodeOf(stage);
+        const keptNode = SUGOROKU_MAP[prevNode].step >= SUGOROKU_MAP[minNode].step ? prevNode : minNode;
         const nextStage: StageProgress = {
           unlocked: true,
           bossUnlocked,
-          bossDefeated: stage.bossDefeated || isBoss,
+          bossDefeated,
           ...(questBest > 0 ? { questBest } : {}),
           // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
-          ...(walls.wall3 && !(stage.bossDefeated || isBoss) ? { wall3: true } : {}),
-          ...(walls.wall6 && !(stage.bossDefeated || isBoss) ? { wall6: true } : {}),
+          ...(walls.wall3 && !bossDefeated ? { wall3: true } : {}),
+          ...(walls.wall6 && !bossDefeated ? { wall6: true } : {}),
           ...(Object.keys(lossMap).length > 0 ? { wallLosses: lossMap } : {}),
+          ...(!bossDefeated && keptNode !== SUGOROKU_START ? { sugorokuNode: keptNode } : {}),
+          ...(stage.sugorokuBranch ? { sugorokuBranch: stage.sugorokuBranch } : {}),
+          ...(stage.sugorokuClaimed && stage.sugorokuClaimed.length > 0 ? { sugorokuClaimed: stage.sugorokuClaimed } : {}),
         };
         const record: PlayRecord = {
           at: Date.now(),
@@ -480,11 +680,15 @@ export const useGame = create<GameStore>()(
           review,
           dungeon,
           wall,
+          diceEarned,
+          noMissDice,
+          strongBonus,
         };
         const stages: SaveData['stages'] = { ...save.stages, [dan]: nextStage };
         if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         set({
           summary,
+          battlePowerUp: false,
           screen: bossFirstDefeat ? 'evolve' : 'result',
           save: {
             ...save,
@@ -494,6 +698,8 @@ export const useGame = create<GameStore>()(
             sessionCount: sessionId,
             medals: save.medals + gained,
             totalMedals: save.totalMedals + gained,
+            dice: Math.min(MAX_DICE, save.dice + diceEarned),
+            powerUp: battlePowerUp ? false : save.powerUp,
             dailyDay: daily.dailyDay,
             dailyTickets: daily.dailyTickets,
             stamps: daily.stamps,
@@ -588,9 +794,9 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
-      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home' }),
+      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home', battlePowerUp: false }),
 
-      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home' }),
+      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home', battlePowerUp: false }),
     }),
     {
       name: 'kakemon-phase0-save',

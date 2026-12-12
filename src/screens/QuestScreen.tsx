@@ -1,37 +1,51 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import gsap from 'gsap';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
-import { HomeIcon, IslandIcon, StonesIcon } from '../components/icons';
-import { Backdrop, CrownIcon, MedalCounter, TypeBadge } from '../components/ui';
-import { BOSS_ID, MONS, PARTNERS, partnerMonId, typeOf } from '../data/monsters';
+import { DiceOverlay } from '../components/DiceOverlay';
+import {
+  AdventureIcon,
+  ChestIcon,
+  DiceIcon,
+  EggIcon,
+  HomeIcon,
+  IslandIcon,
+  RocketIcon,
+  SpecialIcon,
+  StonesIcon,
+  StormMoyaIcon,
+  SwirlIcon,
+} from '../components/icons';
+import { Backdrop, CrownIcon, MedalCounter, MedalIcon, RarityStars, TypeBadge } from '../components/ui';
+import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, typeOf } from '../data/monsters';
 import { nextPlayableDan, stageOf } from '../data/stages';
 import { matchup, MATCHUP_MARK } from '../engine/affinity';
 import { clearedToday, MAX_DAILY_TICKETS } from '../engine/daily';
 import { masteredCount } from '../engine/mastery';
 import { PARTY_SIZE } from '../engine/party';
-import { BOSS_TILE, QUEST_STEPS, questCleared, questPosition, questTiles, tileTier, type QuestTile } from '../engine/quest';
-import { FORECAST_LABEL, isWallTile, NUSHI_TILE, WALL_REWARD, wallEnemyId, wallName, wallWon, type WallTile } from '../engine/wall';
+import {
+  adventureTierForNode,
+  isBlockedAtWall,
+  needsBranchChoice,
+  stepsToGoal,
+  SUGOROKU_BOARD,
+  SUGOROKU_BRANCH_INFO,
+  SUGOROKU_EDGES,
+  SUGOROKU_FORK_NODE,
+  SUGOROKU_GOAL,
+  SUGOROKU_MAP,
+  sugorokuNodeState,
+  type SugorokuBranch,
+  type SugorokuNode,
+  type SugorokuNodeId,
+} from '../engine/quest';
+import { FORECAST_LABEL, NUSHI_TILE, WALL_REWARD, wallEnemyId, wallWon, type WallTile } from '../engine/wall';
 import { fx } from '../fx/particles';
-import { useStage } from '../layout/StageContext';
-import { BADGE_DROP, piecePoint, questLayout, roadPath, TILE_DEPTH, tileBox, type QuestLayout } from '../layout/questLayout';
+import { stagePoint, useStage } from '../layout/StageContext';
+import { BADGE_DROP, focusScrollOffset, piecePoint, questLayout, roadPath, TILE_DEPTH, tileBox } from '../layout/questLayout';
 import { Mon } from '../monsters/Mon';
-import { useGame, wallOutlook } from '../store/gameStore';
-import { bossOpen, masteryOf, questWalls, stageProgress, wallLosses } from '../store/saveData';
+import { useGame, wallOutlook, type SugorokuRollOutcome } from '../store/gameStore';
+import { bossOpen, masteryOf, questWalls, stageProgress, sugorokuNodeOf, wallLosses } from '../store/saveData';
 import { useToday } from '../store/useToday';
-
-/** さいごに 見せた コマの 位置（しまごと）。もどって きた時に すすんでいたら、そこから ぴょんと とぶ。保存は しない。 */
-const shownAt = new Map<number, number>();
-
-/** マスの まるい 台。 */
-function TileDisc({ w, h, tone }: { w: number; h: number; tone: string }) {
-  const d = TILE_DEPTH; // 台の あつみ
-  return (
-    <svg className={`quest-disc quest-disc-${tone}`} viewBox={`0 0 ${w} ${h + d}`} width={w} height={h + d} aria-hidden="true">
-      <ellipse className="quest-disc-side" cx={w / 2} cy={h / 2 + d - 2} rx={w / 2 - 3} ry={h / 2 - 3} />
-      <ellipse className="quest-disc-top" cx={w / 2} cy={h / 2} rx={w / 2 - 3} ry={h / 2 - 3} />
-      <ellipse className="quest-disc-shine" cx={w / 2} cy={h / 2 - 2} rx={w / 2 - 16} ry={h / 2 - 11} />
-    </svg>
-  );
-}
 
 /** おおモヤ（中ボスの ような マスに いる モヤモヤ）。 */
 function MoyaArt({ size }: { size: number }) {
@@ -68,39 +82,47 @@ function FlagArt({ size }: { size: number }) {
   );
 }
 
-function tileLabel(tile: QuestTile, bossName: string): string {
-  if (tile.kind === 'stones') return 'とびいしで れんしゅう';
-  if (tile.kind === 'boss') return tile.state === 'ahead' ? 'ぬしバトル（まだ モヤの 中）' : `ぬしバトル ${bossName}`;
-  const name = `${tile.kind === 'moya' ? `おおモヤの マス ${tile.index}` : `ぼうけんマス ${tile.index}`}・てきの つよさ ${tileTier(tile.index).level}`;
-  return tile.state === 'done' ? `${name}（クリア）` : tile.state === 'now' ? `${name}（つぎは ここ）` : `${name}（まだ 先）`;
+function renderNodeProp(node: SugorokuNode, state: string, here: boolean, size: number, claimed: boolean) {
+  if (node.kind === 'stones') return <StonesIcon size={size} />;
+  if (node.kind === 'moya') {
+    if (state === 'done') return <FlagArt size={Math.round(size * 0.86)} />;
+    return <MoyaArt size={here ? Math.round(size * 0.78) : size} />;
+  }
+  if (node.kind === 'treasure') return <ChestIcon size={claimed ? Math.round(size * 0.76) : size} />;
+  if (node.kind === 'ally') return <EggIcon size={size} />;
+  if (node.kind === 'powerup') return <SpecialIcon size={size} />;
+  if (node.kind === 'extraDice') return <RocketIcon size={size} />;
+  if (node.kind === 'strongMoya') return <StormMoyaIcon size={size} />;
+  if (node.kind === 'back') return <SwirlIcon size={size} />;
+  if (state === 'done') return <FlagArt size={Math.round(size * 0.86)} />;
+  return <AdventureIcon size={size} />;
 }
 
-/** てきの つよさ（1〜6）: 小さな モヤの つぶが ならぶ。おくの マスほど 多い。 */
-function TierPips({ level, size = 9 }: { level: number; size?: number }) {
-  return (
-    <span className={`quest-tier quest-tier-${level >= 5 ? 'high' : level >= 3 ? 'mid' : 'low'}`} aria-hidden="true">
-      {Array.from({ length: QUEST_STEPS }, (_, i) => (
-        <i key={i} className={i < level ? 'on' : undefined} style={{ width: size, height: size }} />
-      ))}
-    </span>
-  );
+function sugorokuWallName(tile: WallTile): string {
+  return tile === 3 ? 'おおモヤ①' : tile === 6 ? 'おおモヤ②' : 'ぬし';
+}
+
+function nodeAriaLabel(node: SugorokuNode, state: string, bossName: string): string {
+  if (node.kind === 'boss') return state === 'ahead' ? `ぬしバトル ${bossName}（まだ モヤの 中）` : `ぬしバトル ${bossName}`;
+  const suffix = state === 'done' ? '（クリア）' : state === 'now' ? '（いま ここ）' : '';
+  return `${node.label}${suffix}`;
 }
 
 /**
- * ぼうけんマップ: いまの しまを すごろくの ように すすむ。
- * とびいし → ぼうけんマス 6こ（3つめ と 6つめ は おおモヤ）→ おくの ぬし。
- * コマ（あいぼう）は おぼえ度で すすみ、ひかっている マスを タップすると すぐ バトル（いつもの 12問）。
- * おくの マスほど てきが つよい（モヤと モヤモヤだま）。ぬしバトルは おくの ぬしの マスから だけ。
+ * 本格すごろくマップ（1島 18マス ＋ わかれみち分岐 ＋ 立体サイコロ）。
+ * - 1ぼうけん（12問）クリアで サイコロ+1（ノーミスで +2）。
+ * - 「サイコロを ふる！」で 3Dサイコロ演出 → 1マスずつ ピョンピョン進んで マスの できごとが おきる。
+ * - おおモヤ①・おおモヤ②・ぬし は 強制ストップ関門。
  */
 export function QuestScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const startBattle = useGame((s) => s.startBattle);
+  const chooseSugorokuBranch = useGame((s) => s.chooseSugorokuBranch);
+  const rollSugorokuDice = useGame((s) => s.rollSugorokuDice);
   const stage = useStage();
-  const layout: QuestLayout = questLayout(stage);
+  const layout = questLayout(stage);
   const today = useToday();
-  const [note, setNote] = useState<string | null>(null);
-  const [wallModal, setWallModal] = useState<WallTile | null>(null);
 
   const dan = save.currentDan;
   const island = stageOf(dan);
@@ -109,224 +131,785 @@ export function QuestScreen() {
   const lit = masteredCount(mastery);
   const walls = questWalls(progress);
   const openBoss = bossOpen(progress);
-  const cleared = questCleared(mastery, progress.bossUnlocked, progress.questBest, walls);
-  const tiles = questTiles(cleared, progress.bossDefeated, openBoss);
-  const at = questPosition(cleared);
+  const at = sugorokuNodeOf(progress);
   const bossId = island.bossId ?? BOSS_ID;
-  const bossTile = tiles[BOSS_TILE];
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const partnerType = PARTNERS[save.partner ?? 'fire'].type;
   const partyList = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
   const dailyOpen = !clearedToday(save, today) && save.dailyTickets < MAX_DAILY_TICKETS;
   const next = progress.bossDefeated ? nextPlayableDan(dan) : null;
-  // つぎの しまへの あんない: ひらいたばかり（まだ ぬしを たおしていない）しまが ある時 だけ
   const nextOpen = next !== null && stageProgress(save, next).unlocked && !stageProgress(save, next).bossDefeated;
+  const claimedSet = new Set(progress.sugorokuClaimed ?? []);
+  const blockedWall = isBlockedAtWall(at, walls, progress.bossDefeated);
+  const activeWall = blockedWall !== null && blockedWall !== NUSHI_TILE ? blockedWall : null;
+  const needBranch = needsBranchChoice(at, progress.sugorokuBranch, walls, progress.bossDefeated);
+  const canSwitchBranch = SUGOROKU_MAP[at].step <= SUGOROKU_MAP[SUGOROKU_FORK_NODE].step && !progress.bossDefeated;
+  const remainingSteps = stepsToGoal(at);
+
+  const [note, setNote] = useState<string | null>(null);
+  const [wallModal, setWallModal] = useState<WallTile | null>(null);
+  const [branchModal, setBranchModal] = useState<{ thenRoll: boolean } | null>(null);
+  const [eventModal, setEventModal] = useState<SugorokuRollOutcome | null>(null);
+  const [diceModal, setDiceModal] = useState<SugorokuRollOutcome | null>(null);
+  const [pieceAt, setPieceAt] = useState<SugorokuNodeId>(at);
+  const [stepping, setStepping] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [medalsHold, setMedalsHold] = useState(0);
+
+  const screenRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pieceRef = useRef<HTMLDivElement>(null);
+  const pieceBodyRef = useRef<HTMLSpanElement>(null);
+  const hopTlRef = useRef<gsap.core.Timeline | null>(null);
+  const hopStartedAtRef = useRef(0);
+
   const outlook = wallModal !== null ? wallOutlook(save, wallModal, dan) : null;
   const wallEnemyHere = wallModal !== null ? wallEnemyId(dan, wallModal) : null;
   const wallEnemyMon = wallEnemyHere ? MONS[wallEnemyHere] : null;
   const isNushiModal = wallModal === NUSHI_TILE;
   const shadowBossModal = isNushiModal && save.party.includes(bossId);
 
-  // コマ: まえに 見た時より すすんでいたら、まえの マスから ぴょんと とんで くる
-  const [pieceAt, setPieceAt] = useState(() => {
-    const before = shownAt.get(dan);
-    return before !== undefined && before < at && !save.reducedFx ? before : at;
-  });
-  const [hopping, setHopping] = useState(false);
-  useEffect(() => {
-    shownAt.set(dan, at);
-    if (pieceAt === at) return;
-    const timer = window.setTimeout(() => {
-      setHopping(true);
-      setPieceAt(at);
-    }, 650);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dan, at]);
-
-  const piece = piecePoint(layout, pieceAt);
-  const landed = () => {
-    if (!hopping) return;
-    setHopping(false);
-    fx()?.stars(piece.x, piece.y - layout.pieceSize * 0.5, 16, 0.9, ['#ffe066', '#ffffff', '#ff8fb4', '#6ac6ff']);
+  const scrollToNode = (id: SugorokuNodeId, smooth = true) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const pos = focusScrollOffset(layout, id);
+    el.scrollTo({ left: pos.left, top: pos.top, behavior: smooth && !save.reducedFx ? 'smooth' : 'auto' });
   };
 
-  const onTile = (tile: QuestTile) => {
-    if (tile.kind === 'stones') return go('intro');
-    if (tile.kind === 'boss') {
-      if (tile.state === 'ahead') {
-        if (!walls.wall6) return setNote('おおモヤ⑥の かべを こえると ぬしと たたかえるよ！');
+  // しま切替・画面復帰時に コマの位置と スクロールを 合わせる
+  useEffect(() => {
+    if (busy) return;
+    setPieceAt(at);
+    const pt = piecePoint(layout, at);
+    if (pieceRef.current) {
+      gsap.set(pieceRef.current, { left: pt.x - layout.pieceSize / 2, top: pt.y - layout.pieceSize });
+    }
+    const raf = requestAnimationFrame(() => scrollToNode(at, false));
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dan, at, layout.scrollAxis, layout.boardW, layout.boardH]);
+
+  useEffect(() => {
+    return () => {
+      hopTlRef.current?.kill();
+    };
+  }, []);
+
+  const triggerShake = () => {
+    if (save.reducedFx || !screenRef.current) return;
+    gsap.fromTo(
+      screenRef.current,
+      { x: 0, y: 0 },
+      { keyframes: { x: [0, -14, 12, -9, 6, -3, 0], y: [0, 9, -8, 5, -3, 2, 0], easeEach: 'none' }, duration: 0.34, ease: 'none' },
+    );
+  };
+
+  const finishMove = (outcome: SugorokuRollOutcome) => {
+    hopTlRef.current = null;
+    setPieceAt(outcome.move.final);
+    setStepping(null);
+    setBusy(false);
+    setMedalsHold(0);
+    scrollToNode(outcome.move.final);
+
+    const pt = stagePoint(pieceRef.current, 0.5, 0.45);
+    const { event, move } = outcome;
+    if (event.kind === 'treasure' && event.medals > 0) {
+      if (pt) fx()?.stars(pt[0], pt[1], 18, 1.0, ['#ffd23f', '#ffffff', '#ff8fb4']);
+      fx()?.confetti(40);
+    } else if (event.kind === 'ally' && event.drop) {
+      if (pt) fx()?.stars(pt[0], pt[1], 20, 1.1, ['#ffe066', '#ff8fb4', '#6ac6ff', '#ffffff']);
+      fx()?.confetti(50);
+    } else if (event.kind === 'powerup' || event.kind === 'extraDice') {
+      if (pt) fx()?.stars(pt[0], pt[1], 16, 0.95, ['#ffe066', '#ffffff', '#c07bff']);
+    }
+
+    if (event.kind === 'wall') {
+      if (event.stoppedEarly) setNote(`${sugorokuWallName(event.wall)}の かべで ストップ！`);
+      setWallModal(event.wall);
+      return;
+    }
+    if (event.kind === 'boss') {
+      if (event.stoppedEarly) setNote('ぬしの まえで ストップ！');
+      if (event.bossOpen) setWallModal(NUSHI_TILE);
+      else setEventModal(outcome);
+      return;
+    }
+    if (move.bouncedBack) {
+      setNote('1マス もどった！（メダルや なかまは そのまま）');
+    }
+    setEventModal(outcome);
+  };
+
+  const startHop = (outcome: SugorokuRollOutcome) => {
+    const pieceEl = pieceRef.current;
+    const bodyEl = pieceBodyRef.current;
+    const { path, final, bouncedBack } = outcome.move;
+    if (!pieceEl || !bodyEl || path.length === 0) {
+      finishMove(outcome);
+      return;
+    }
+
+    const reduced = save.reducedFx;
+    if (reduced) {
+      const endPt = piecePoint(layout, final);
+      gsap.set(pieceEl, { left: endPt.x - layout.pieceSize / 2, top: endPt.y - layout.pieceSize });
+      finishMove(outcome);
+      return;
+    }
+
+    const hopDur = 0.36;
+    const jumpH = stage.portrait ? 48 : 56;
+    const tl = gsap.timeline({ onComplete: () => finishMove(outcome) });
+    hopTlRef.current = tl;
+    hopStartedAtRef.current = performance.now();
+    setStepping(path.length);
+
+    path.forEach((nodeId, idx) => {
+      const pt = piecePoint(layout, nodeId);
+      const t = idx * hopDur;
+      tl.to(pieceEl, { left: pt.x - layout.pieceSize / 2, top: pt.y - layout.pieceSize, duration: hopDur, ease: 'power1.inOut' }, t)
+        .to(bodyEl, { y: -jumpH, scaleX: 0.92, scaleY: 1.08, duration: hopDur * 0.45, ease: 'power2.out' }, t)
+        .to(bodyEl, { y: 0, scaleX: 1, scaleY: 1, duration: hopDur * 0.55, ease: 'power2.in' }, t + hopDur * 0.45)
+        .call(
+          () => {
+            setPieceAt(nodeId);
+            setStepping(path.length - 1 - idx);
+            scrollToNode(nodeId);
+            const p = stagePoint(pieceEl, 0.5, 0.8);
+            if (p) fx()?.stars(p[0], p[1], 6, 0.55, ['#ffe066', '#ffffff', '#6ac6ff']);
+          },
+          [],
+          t + hopDur,
+        );
+    });
+
+    if (bouncedBack) {
+      const backAt = path.length * hopDur + 0.18;
+      const backPt = piecePoint(layout, final);
+      tl.call(() => setStepping(null), [], path.length * hopDur + 0.02)
+        .to(pieceEl, { left: backPt.x - layout.pieceSize / 2, top: backPt.y - layout.pieceSize, duration: 0.42, ease: 'power2.inOut' }, backAt)
+        .to(bodyEl, { y: -34, rotation: -12, duration: 0.21, ease: 'power2.out', yoyo: true, repeat: 1 }, backAt)
+        .set(bodyEl, { rotation: 0 }, backAt + 0.42)
+        .call(
+          () => {
+            setPieceAt(final);
+            scrollToNode(final);
+          },
+          [],
+          backAt + 0.42,
+        );
+    }
+  };
+
+  const triggerRoll = (pickedBranch?: SugorokuBranch) => {
+    if (busy) return;
+    const outcome = rollSugorokuDice(pickedBranch ? { branch: pickedBranch } : undefined);
+    if (!outcome) return;
+    setBusy(true);
+    setNote(null);
+    setEventModal(null);
+    if (outcome.event.kind === 'treasure' && outcome.event.medals > 0) setMedalsHold(outcome.event.medals);
+    setDiceModal(outcome);
+  };
+
+  const onDiceButton = () => {
+    if (busy) return;
+    if (needBranch) {
+      setBranchModal({ thenRoll: true });
+      return;
+    }
+    triggerRoll();
+  };
+
+  const onAdventureButton = () => {
+    if (busy) return;
+    const node = SUGOROKU_MAP[at];
+    const strong = node.kind === 'strongMoya';
+    startBattle('adventure', {
+      kind: 'quest',
+      tile: node.tier ?? adventureTierForNode(at),
+      ...(strong ? { strong: true } : {}),
+    });
+  };
+
+  const onPickBranch = (branch: SugorokuBranch) => {
+    chooseSugorokuBranch(branch);
+    const shouldRoll = branchModal?.thenRoll === true && save.dice > 0 && blockedWall === null;
+    setBranchModal(null);
+    if (shouldRoll) triggerRoll(branch);
+  };
+
+  const onTile = (node: SugorokuNode) => {
+    if (busy) {
+      if (hopTlRef.current && performance.now() - hopStartedAtRef.current > 160) hopTlRef.current.progress(1);
+      return;
+    }
+    if (node.kind === 'stones') return go('intro');
+    const state = sugorokuNodeState(node, at, progress.sugorokuBranch, walls, progress.bossDefeated, openBoss);
+    if (node.kind === 'boss') {
+      if (state === 'ahead') {
+        if (!walls.wall6) return setNote('おおモヤ②の かべを こえると ぬしと たたかえるよ！');
+        if (at !== SUGOROKU_GOAL) return setNote('サイコロを ふって ぬしの マスまで すすもう！');
         return setNote(`あと ${9 - lit}もん おぼえると ぬしと たたかえるよ！`);
       }
       return setWallModal(NUSHI_TILE);
     }
-    if (tile.state === 'ahead') {
-      if (!walls.wall3 && tile.index > 3) return setNote('おおモヤ③の かべを こえると さきへ すすめるよ！');
-      return setNote('ひかっている マスから じゅんばんに いこう！');
+    if (node.kind === 'moya' && node.wall) {
+      if (state === 'now' || wallWon(progress, node.wall)) return setWallModal(node.wall);
+      return setNote('サイコロを ふって おおモヤの マスまで すすもう！');
     }
-    if (isWallTile(tile.index)) return setWallModal(tile.index);
-    // マスで かわるのは てきの つよさ だけ（出題・12問は 同じ）
-    startBattle('adventure', { kind: 'quest', tile: tile.index });
+    if (state === 'offBranch') return setNote('えらんだ みちでは ないよ');
+    if (node.kind === 'strongMoya' && (state === 'now' || progress.bossDefeated)) {
+      startBattle('adventure', { kind: 'quest', tile: node.tier ?? 4, strong: true });
+      return;
+    }
+    if (progress.bossDefeated && (node.kind === 'adventure' || node.kind === 'moya')) {
+      startBattle('adventure', { kind: 'quest', tile: node.tier ?? adventureTierForNode(node.id) });
+      return;
+    }
+    if (state === 'now') {
+      if (activeWall !== null) setWallModal(activeWall);
+      else if (at === SUGOROKU_GOAL) {
+        if (openBoss) setWallModal(NUSHI_TILE);
+        else setNote(`あと ${9 - lit}もん おぼえると ぬしと たたかえるよ！`);
+      } else if (needBranch) setBranchModal({ thenRoll: save.dice > 0 });
+      else if (save.dice > 0) onDiceButton();
+      else setNote('「ぼうけん（12もん）」で サイコロを ためよう！');
+      return;
+    }
+    if (save.dice > 0) setNote('下の「サイコロを ふる！」で すすもう！');
+    else setNote('「ぼうけん（12もん）」クリアで サイコロが もらえるよ！');
   };
 
   const box = (b: { x: number; y: number; w: number; h: number }): CSSProperties => ({ left: b.x, top: b.y, width: b.w, height: b.h });
+  const initialPt = piecePoint(layout, pieceAt);
+
+  const mainMode = progress.bossDefeated && nextOpen
+    ? 'nextIsland'
+    : activeWall !== null
+      ? 'wall'
+      : at === SUGOROKU_GOAL && openBoss && !progress.bossDefeated
+        ? 'boss'
+        : save.dice > 0 && !progress.bossDefeated && at !== SUGOROKU_GOAL
+          ? 'dice'
+          : 'adventure';
 
   return (
     <div className={`screen quest-screen quest-theme-${island.theme}`}>
-      <Backdrop variant="day" theme={island.theme} />
-      <div className="quest-veil" aria-hidden="true" />
+      <div className="quest-shake" ref={screenRef}>
+        <Backdrop variant="day" theme={island.theme} />
+        <div className="quest-veil" aria-hidden="true" />
 
-      <header className="home-head">
-        <h1 className="home-title outlined">{island.name}</h1>
-        <div className="quest-nav">
-          <button className="btn btn-small quest-map" onClick={() => go('map')}>
-            <IslandIcon size={stage.portrait ? 20 : 34} />
-            しまえらびへ
-          </button>
-          <button className="btn btn-small quest-home" onClick={() => go('home')}>
-            <HomeIcon size={stage.portrait ? 20 : 32} />
-            ホーム
-          </button>
-        </div>
-        <MedalCounter value={save.medals} />
-      </header>
+        <header className="home-head">
+          <h1 className="home-title outlined">{island.name}</h1>
+          <div className="quest-head-status">
+            <span className="quest-goal-pill">
+              {progress.bossDefeated ? 'ぬし クリア！' : remainingSteps === 0 ? 'ぬしの まえ！' : `ぬしまで あと ${remainingSteps}マス`}
+            </span>
+            {save.powerUp && <span className="quest-powerup-pill">ひっさつOK!</span>}
+          </div>
+          <div className="quest-nav">
+            <button className="btn btn-small quest-map" onClick={() => go('map')}>
+              <IslandIcon size={stage.portrait ? 20 : 30} />
+              しまえらび
+            </button>
+            <button className="btn btn-small quest-home" onClick={() => go('home')}>
+              <HomeIcon size={stage.portrait ? 20 : 28} />
+              ホーム
+            </button>
+          </div>
+          <MedalCounter value={save.medals - medalsHold} />
+        </header>
 
-      {/* 道: すすんだ ところは きいろ、まだの ところは しろ */}
-      <svg className="quest-road" viewBox={`0 0 ${stage.w} ${stage.h}`} width={stage.w} height={stage.h} aria-hidden="true">
-        {tiles.slice(1).map((tile) => {
-          const d = roadPath(layout.tiles[tile.index - 1], layout.tiles[tile.index]);
-          const walked = tile.index <= at;
-          return (
-            <g key={tile.index} className={walked ? 'quest-road-walked' : 'quest-road-ahead'}>
-              <path className="quest-road-edge" d={d} />
-              <path className="quest-road-fill" d={d} />
-              <path className="quest-road-dots" d={d} />
-            </g>
-          );
-        })}
-      </svg>
+        {/* スクロール可能な すごろく盤面（data-scroll で タッチスクロールを 許可） */}
+        <div
+          className={`quest-board-scroll quest-board-${layout.scrollAxis}`}
+          style={box(layout.viewport)}
+          ref={scrollRef}
+          data-scroll
+          onPointerDown={() => {
+            if (hopTlRef.current && performance.now() - hopStartedAtRef.current > 160) hopTlRef.current.progress(1);
+          }}
+        >
+          <div className="quest-board-inner" style={{ width: layout.boardW, height: layout.boardH }}>
+            <svg className="quest-road" viewBox={`0 0 ${layout.boardW} ${layout.boardH}`} width={layout.boardW} height={layout.boardH} aria-hidden="true">
+              {SUGOROKU_EDGES.map((edge) => {
+                const d = roadPath(layout.nodes[edge.from], layout.nodes[edge.to]);
+                const fromStep = SUGOROKU_MAP[edge.from].step;
+                const toStep = SUGOROKU_MAP[edge.to].step;
+                const curStep = SUGOROKU_MAP[at].step;
+                const branch = progress.sugorokuBranch;
+                const off = edge.branch && branch && edge.branch !== branch;
+                const walked = !off && toStep <= curStep && (fromStep < curStep || edge.to === at);
+                const chosen = !!edge.branch && branch === edge.branch;
+                const cls = off ? 'quest-road-off' : walked ? 'quest-road-walked' : chosen ? 'quest-road-chosen' : 'quest-road-ahead';
+                return (
+                  <g key={`${edge.from}-${edge.to}`} className={cls}>
+                    <path className="quest-road-edge" d={d} />
+                    <path className="quest-road-fill" d={d} />
+                    <path className="quest-road-dots" d={d} />
+                  </g>
+                );
+              })}
+            </svg>
 
-      {/* おくの マスから 先に かく（てまえの マスが 上に かさなる） */}
-      {tiles
-        .slice()
-        .sort((a, b) => layout.tiles[a.index].y - layout.tiles[b.index].y)
-        .map((tile) => {
-          const boss = tile.kind === 'boss';
-          const here = tile.index === pieceAt;
-          const b = tileBox(layout, tile.index, here);
-          const tone = boss ? `boss-${tile.state}` : tile.kind === 'moya' && tile.state !== 'done' ? `moya-${tile.state}` : tile.state;
-          const wallTileHere = isWallTile(tile.index) ? tile.index : null;
-          const tileRevenge = wallTileHere !== null && !wallWon(progress, wallTileHere) && wallLosses(progress, wallTileHere) > 0;
-          return (
-            <button
-              key={tile.index}
-              className={`quest-tile quest-tile-${tile.kind} quest-tile-${tile.state}${here ? ' quest-tile-here' : ''}`}
-              style={box(b)}
-              onClick={() => onTile(tile)}
-              aria-label={tileLabel(tile, MONS[bossId].name)}
+            {/* わかれみち標識 */}
+            {(['safe', 'bold'] as const).map((bKey) => {
+              const chosen = progress.sugorokuBranch === bKey;
+              const off = !!progress.sugorokuBranch && !chosen;
+              return (
+                <button
+                  key={bKey}
+                  className={`quest-sign quest-sign-${bKey}${chosen ? ' quest-sign-on' : ''}${off ? ' quest-sign-off' : ''}${needBranch ? ' quest-sign-pulse' : ''}`}
+                  style={box(layout.routeSigns[bKey])}
+                  onClick={() => {
+                    if (!canSwitchBranch) return setNote('わかれみちは もう とおりすぎたよ');
+                    onPickBranch(bKey);
+                  }}
+                >
+                  <span>{SUGOROKU_BRANCH_INFO[bKey].short}</span>
+                </button>
+              );
+            })}
+
+            {/* 全18マス（奥の y から 先に 描画） */}
+            {SUGOROKU_BOARD.slice()
+              .sort((a, b) => layout.nodes[a.id].y - layout.nodes[b.id].y)
+              .map((node) => {
+                const state = sugorokuNodeState(node, at, progress.sugorokuBranch, walls, progress.bossDefeated, openBoss);
+                const boss = node.kind === 'boss';
+                const here = node.id === pieceAt;
+                const b = tileBox(layout, node.id, here);
+                const claimed = claimedSet.has(node.id);
+                const wallTileHere = node.wall ?? null;
+                const tileRevenge = wallTileHere !== null && !wallWon(progress, wallTileHere) && wallLosses(progress, wallTileHere) > 0;
+                const tone = boss
+                  ? `boss-${state === 'offBranch' ? 'ahead' : state}`
+                  : state === 'done'
+                    ? 'done'
+                    : state === 'now'
+                      ? `${node.kind}-now`
+                      : `${node.kind}-ahead`;
+
+                return (
+                  <button
+                    key={node.id}
+                    className={`quest-tile quest-tile-${node.kind} quest-tile-${state}${here ? ' quest-tile-here' : ''}${claimed ? ' quest-tile-claimed' : ''}`}
+                    style={box(b)}
+                    onClick={() => onTile(node)}
+                    aria-label={nodeAriaLabel(node, state, MONS[bossId].name)}
+                  >
+                    {state === 'now' && !busy && (
+                      <span
+                        className="quest-ring"
+                        style={{ width: (boss ? layout.bossTileW : layout.tileW) + 22, height: layout.tileH + 18 }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <svg className={`quest-disc quest-disc-${tone}`} viewBox={`0 0 ${boss ? layout.bossTileW : layout.tileW} ${layout.tileH + TILE_DEPTH}`} width={boss ? layout.bossTileW : layout.tileW} height={layout.tileH + TILE_DEPTH} aria-hidden="true">
+                      <ellipse
+                        className="quest-disc-side"
+                        cx={(boss ? layout.bossTileW : layout.tileW) / 2}
+                        cy={layout.tileH / 2 + TILE_DEPTH - 2}
+                        rx={(boss ? layout.bossTileW : layout.tileW) / 2 - 3}
+                        ry={layout.tileH / 2 - 3}
+                      />
+                      <ellipse
+                        className="quest-disc-top"
+                        cx={(boss ? layout.bossTileW : layout.tileW) / 2}
+                        cy={layout.tileH / 2}
+                        rx={(boss ? layout.bossTileW : layout.tileW) / 2 - 3}
+                        ry={layout.tileH / 2 - 3}
+                      />
+                      <ellipse
+                        className="quest-disc-shine"
+                        cx={(boss ? layout.bossTileW : layout.tileW) / 2}
+                        cy={layout.tileH / 2 - 2}
+                        rx={(boss ? layout.bossTileW : layout.tileW) / 2 - 14}
+                        ry={layout.tileH / 2 - 10}
+                      />
+                    </svg>
+
+                    {boss ? (
+                      <span className="quest-boss" style={{ bottom: layout.tileH / 2 + TILE_DEPTH + BADGE_DROP - 8 }}>
+                        <Mon id={bossId} size={layout.bossSize} silhouette={state === 'ahead'} gems={state === 'ahead' ? undefined : 9} bob={state !== 'ahead'} />
+                        {state === 'ahead' && (
+                          <span className="quest-boss-fog" aria-hidden="true">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                        )}
+                        {state === 'done' && (
+                          <span className="quest-boss-crown">
+                            <CrownIcon size={Math.round(layout.bossSize * 0.26)} />
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className={`quest-prop${here ? ' quest-prop-side' : ''}`} style={{ bottom: layout.tileH / 2 + TILE_DEPTH + BADGE_DROP - 4 }}>
+                        {renderNodeProp(node, state, here, layout.propSize, claimed)}
+                      </span>
+                    )}
+
+                    {node.kind === 'moya' && state !== 'done' && <span className="quest-wall-tag">ストップ</span>}
+                    {tileRevenge && <span className="quest-revenge-tag">リベンジ</span>}
+                    <span className="quest-badge">
+                      {boss ? (
+                        'ぬし'
+                      ) : state === 'done' && node.kind !== 'stones' ? (
+                        <>
+                          <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
+                            <path d="M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z" fill="#ffd23f" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
+                          </svg>
+                          {node.label}
+                        </>
+                      ) : (
+                        node.label
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+
+            {/* コマ（あいぼう） */}
+            <div
+              className="quest-piece"
+              ref={pieceRef}
+              style={{ left: initialPt.x - layout.pieceSize / 2, top: initialPt.y - layout.pieceSize, width: layout.pieceSize, height: layout.pieceSize }}
             >
-              {tile.state === 'now' && <span className="quest-ring" style={{ width: (boss ? layout.bossTileW : layout.tileW) + 26, height: layout.tileH + 22 }} aria-hidden="true" />}
-              <TileDisc w={boss ? layout.bossTileW : layout.tileW} h={layout.tileH} tone={tone} />
-              {boss ? (
-                <span className="quest-boss" style={{ bottom: layout.tileH / 2 + TILE_DEPTH + BADGE_DROP - 8 }}>
-                  <Mon id={bossId} size={layout.bossSize} silhouette={tile.state === 'ahead'} gems={tile.state === 'ahead' ? undefined : 9} bob={tile.state !== 'ahead'} />
-                  {tile.state === 'ahead' && (
-                    <span className="quest-boss-fog" aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
-                    </span>
-                  )}
-                  {tile.state === 'done' && (
-                    <span className="quest-boss-crown">
-                      <CrownIcon size={Math.round(layout.bossSize * 0.26)} />
-                    </span>
-                  )}
-                </span>
-              ) : (
-                <span className={`quest-prop${here ? ' quest-prop-side' : ''}`} style={{ bottom: layout.tileH / 2 + TILE_DEPTH + BADGE_DROP - 4 }}>
-                  {tile.kind === 'stones' && <StonesIcon size={layout.propSize} />}
-                  {tile.kind !== 'stones' && tile.state === 'done' && <FlagArt size={Math.round(layout.propSize * 0.86)} />}
-                  {tile.kind === 'moya' && tile.state !== 'done' && <MoyaArt size={here ? Math.round(layout.propSize * 0.74) : layout.propSize} />}
+              <span className="quest-piece-body" ref={pieceBodyRef}>
+                <Mon id={partnerId} size={layout.pieceSize} bob={!busy} />
+              </span>
+              {stepping !== null && stepping > 0 && <span className="quest-step-bubble">あと {stepping}</span>}
+              {!busy && !progress.bossDefeated && (
+                <span className="quest-tap">
+                  {activeWall !== null ? 'かべ！' : needBranch ? 'わかれみち！' : at === SUGOROKU_GOAL ? (openBoss ? 'ぬし！' : 'あとすこし') : 'ここ！'}
                 </span>
               )}
-              {tile.kind === 'moya' && tile.state !== 'done' && <span className="quest-wall-tag">かべ</span>}
-              {tileRevenge && <span className="quest-revenge-tag">リベンジ</span>}
-              <span className="quest-badge">
-                {tile.kind === 'stones' ? (
-                  'とびいし'
-                ) : boss ? (
-                  'ぬし'
-                ) : tile.state === 'done' ? (
-                  <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden="true">
-                    <path d="M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z" fill="#ffd23f" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
-                  </svg>
-                ) : (
-                  tile.index
-                )}
-                {!boss && tile.kind !== 'stones' && <TierPips level={tileTier(tile.index).level} size={stage.portrait ? 6 : 7} />}
+            </div>
+          </div>
+        </div>
+
+        {/* 右上のカメラ補助ボタン */}
+        <div className="quest-cam-btns" style={{ top: layout.viewport.y + 10 }}>
+          <button className="btn btn-small quest-cam-btn" onClick={() => scrollToNode(at)}>
+            いまここ
+          </button>
+          <button className="btn btn-small quest-cam-btn" onClick={() => scrollToNode(SUGOROKU_GOAL)}>
+            ぬしを見る
+          </button>
+        </div>
+
+        {/* とおりすがりヒント */}
+        {note && (
+          <p key={note} className="quest-toast" style={{ bottom: layout.dock.h + 24 }} onAnimationEnd={() => setNote(null)}>
+            {note}
+          </p>
+        )}
+
+        {/* 下部アクションドック */}
+        <div className="quest-dock" style={box(layout.dock)}>
+          <div className="quest-dice-counter" aria-label={`サイコロ ${save.dice}かい`}>
+            <DiceIcon size={stage.portrait ? 28 : 40} />
+            <div>
+              <span className="quest-dice-label">サイコロ</span>
+              <b className="quest-dice-count">×{save.dice}</b>
+            </div>
+          </div>
+
+          {mainMode === 'nextIsland' && (
+            <button className="btn btn-primary quest-main-btn btn-ready" onClick={() => go('map')} disabled={busy}>
+              <span className="quest-main-text">
+                <span className="btn-main">つぎの しまへ いこう！</span>
+                <span className="btn-sub">あたらしい しまが ひらいたよ</span>
               </span>
             </button>
-          );
-        })}
-
-      {/* コマ（あいぼう）: いま ちょうせんする マスに 立つ */}
-      <div
-        className={`quest-piece${hopping ? ' quest-piece-hop' : ''}${pieceAt === BOSS_TILE ? ' quest-piece-boss' : ''}`}
-        style={{ left: piece.x - layout.pieceSize / 2, top: piece.y - layout.pieceSize, width: layout.pieceSize, height: layout.pieceSize }}
-        onTransitionEnd={landed}
-      >
-        <span className="quest-piece-body">
-          <Mon id={partnerId} size={layout.pieceSize} bob={!hopping} />
-        </span>
-        {!hopping && pieceAt === at && !progress.bossDefeated && <span className="quest-tap">{at === BOSS_TILE ? 'ちょうせん！' : 'タップ！'}</span>}
-      </div>
-
-      {/* ぼうけんの すすみぐあい */}
-      <div className="quest-info" style={box(layout.info)}>
-        <p className="quest-info-place">{island.place}</p>
-        <p className="quest-info-title">
-          {progress.bossDefeated ? (
-            'ぬしを たおした！'
-          ) : bossTile.state === 'now' ? (
-            'ぬしが まっている！'
-          ) : (
-            <>
-              ぬしまで あと <b>{BOSS_TILE - at}</b>マス
-            </>
           )}
-        </p>
-        {!stage.portrait && <p className="quest-info-note">バトルで おぼえると コマが すすむよ</p>}
-      </div>
-
-      {/* 下の ひとこと: つぎに やること */}
-      {note ? (
-        <p key={note} className="quest-hint quest-hint-note" style={box(layout.hint)} onAnimationEnd={() => setNote(null)}>
-          {note}
-        </p>
-      ) : nextOpen ? (
-        <button className="btn btn-primary quest-hint quest-hint-next" style={box(layout.hint)} onClick={() => go('map')}>
-          つぎの しまへ いこう！
-        </button>
-      ) : (
-        <p className="quest-hint" style={box(layout.hint)}>
-          {progress.bossDefeated ? (
-            <b>すきな マスで また あそべるよ（おくほど つよい）</b>
-          ) : bossTile.state === 'now' ? (
-            <b>ぬしを タップで ちょうせん！</b>
-          ) : (
-            <>
-              <span className="quest-hint-text">
-                <b>ひかる マスを タップ！</b>
-                <span>{at === 3 || at === 6 ? '9もんで モヤを 0 に しよう！' : dailyOpen ? '12もん クリアで きょうの ガチャ！' : 'おくの マスほど てきが つよいよ'}</span>
+          {mainMode === 'wall' && activeWall !== null && (
+            <button className="btn btn-primary quest-main-btn quest-wall-btn btn-ready" onClick={() => setWallModal(activeWall)} disabled={busy}>
+              <span className="quest-main-text">
+                <span className="btn-main">{sugorokuWallName(activeWall)}に ちょうせん！</span>
+                <span className="btn-sub">かべを こえると さきへ すすめるよ！</span>
               </span>
-              {dailyOpen && <DailyCapsule fog size={stage.portrait ? 44 : 42} />}
-            </>
+            </button>
           )}
-        </p>
+          {mainMode === 'boss' && (
+            <button className="btn btn-primary quest-main-btn quest-wall-btn btn-ready" onClick={() => setWallModal(NUSHI_TILE)} disabled={busy}>
+              <span className="quest-main-text">
+                <span className="btn-main">ぬしに ちょうせん！</span>
+                <span className="btn-sub">{MONS[bossId].name}を たおそう！</span>
+              </span>
+            </button>
+          )}
+          {mainMode === 'dice' && (
+            <button className="btn btn-primary quest-main-btn btn-ready" onClick={onDiceButton} disabled={busy}>
+              <DiceIcon size={stage.portrait ? 30 : 42} />
+              <span className="quest-main-text">
+                <span className="btn-main">サイコロを ふる！</span>
+                <span className="btn-sub">{needBranch ? 'まず みちを えらぼう！' : `1〜3が 出るよ（のこり ${save.dice}かい）`}</span>
+              </span>
+            </button>
+          )}
+          {mainMode === 'adventure' && (
+            <button className="btn btn-primary quest-main-btn btn-ready" onClick={onAdventureButton} disabled={busy}>
+              <AdventureIcon size={stage.portrait ? 30 : 42} />
+              <span className="quest-main-text">
+                <span className="btn-main">ぼうけん（12もん）</span>
+                <span className="btn-sub">
+                  {at === SUGOROKU_GOAL && !openBoss ? `あと ${9 - lit}もん おぼえると ぬし解放！` : 'クリアで サイコロ+1 ／ ノーミスで +2！'}
+                </span>
+              </span>
+              {dailyOpen && <DailyCapsule fog size={stage.portrait ? 38 : 44} />}
+            </button>
+          )}
+
+          {mainMode !== 'adventure' && (
+            <button className="btn quest-sub-btn" onClick={onAdventureButton} disabled={busy}>
+              <AdventureIcon size={stage.portrait ? 22 : 30} />
+              <span>
+                <b>ぼうけん</b>
+                <small>{stage.portrait ? 'サイコロ+1〜2' : '12もんで サイコロ+1〜2'}</small>
+              </span>
+              {dailyOpen && <DailyCapsule fog size={stage.portrait ? 26 : 34} />}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 3Dサイコロ演出モーダル */}
+      {diceModal && (
+        <DiceOverlay
+          target={diceModal.move.stepsRolled as 1 | 2 | 3}
+          reduced={save.reducedFx}
+          onImpact={triggerShake}
+          onComplete={() => {
+            const outcome = diceModal;
+            setDiceModal(null);
+            startHop(outcome);
+          }}
+        />
       )}
 
-      {/* かべの 予報モーダル（③⑥・ぬし） */}
+      {/* わかれみち選択モーダル */}
+      {branchModal && (
+        <div className="overlay branch-overlay" onClick={() => setBranchModal(null)}>
+          <div className="dialog branch-dialog" onClick={(e) => e.stopPropagation()}>
+            <p className="dialog-title branch-title">どっちの みちに すすむ？</p>
+            <p className="branch-sub">おおモヤ①を こえたよ！ すきな ルートを えらぼう！</p>
+            <div className="branch-cards">
+              <button className="branch-card branch-card-safe" onClick={() => onPickBranch('safe')}>
+                <span className="branch-card-icons">
+                  <ChestIcon size={44} />
+                  <SpecialIcon size={40} />
+                  <EggIcon size={42} />
+                </span>
+                <b>{SUGOROKU_BRANCH_INFO.safe.title}</b>
+                <span>{SUGOROKU_BRANCH_INFO.safe.desc}</span>
+              </button>
+              <button className="branch-card branch-card-bold" onClick={() => onPickBranch('bold')}>
+                <span className="branch-card-icons">
+                  <StormMoyaIcon size={44} />
+                  <EggIcon size={42} />
+                  <ChestIcon size={44} />
+                </span>
+                <b>{SUGOROKU_BRANCH_INFO.bold.title}</b>
+                <span>{SUGOROKU_BRANCH_INFO.bold.desc}</span>
+              </button>
+            </div>
+            <button className="btn btn-small branch-cancel" onClick={() => setBranchModal(null)}>
+              あとで えらぶ
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 着地イベントモーダル */}
+      {eventModal && (
+        <div className="overlay event-overlay" onClick={() => setEventModal(null)}>
+          <div className={`dialog event-dialog event-dialog-${eventModal.event.kind}`} onClick={(e) => e.stopPropagation()}>
+            {eventModal.event.kind === 'treasure' && (
+              <>
+                <div className="event-art">
+                  <ChestIcon size={86} />
+                </div>
+                <p className="dialog-title">{eventModal.event.alreadyClaimed ? 'あいた たからばこ！' : 'たからばこ を みつけた！'}</p>
+                <p className="event-desc">
+                  {eventModal.event.medals > 0 ? (
+                    <span className="event-reward-pill">
+                      <MedalIcon size={28} /> メダル +{eventModal.event.medals}！
+                    </span>
+                  ) : (
+                    'この しまの たからばこは もう とったよ！'
+                  )}
+                </p>
+                <button className="btn btn-primary btn-big" onClick={() => setEventModal(null)}>
+                  やったね！
+                </button>
+              </>
+            )}
+
+            {eventModal.event.kind === 'ally' && (
+              <>
+                <div className="event-art">
+                  {eventModal.event.drop ? (
+                    <Mon id={eventModal.event.drop.id} size={116} bob />
+                  ) : (
+                    <EggIcon size={86} />
+                  )}
+                </div>
+                <p className="dialog-title">
+                  {eventModal.event.drop
+                    ? `${MONS[eventModal.event.drop.id].name}が なかまに！`
+                    : 'なかまの たまご マス！'}
+                </p>
+                {eventModal.event.drop ? (
+                  <>
+                    <div className="event-mon-meta">
+                      <RarityStars rarity={rarityOf(eventModal.event.drop.id)} size={22} />
+                      <span className={`event-tag${eventModal.event.drop.isNew ? ' event-tag-new' : ''}`}>
+                        {eventModal.event.drop.isNew ? 'NEW!' : `いま ${eventModal.event.drop.count}ひき`}
+                      </span>
+                    </div>
+                    <p className="event-desc">「なかま」や「がったい」で いっしょに たたかえるよ！</p>
+                  </>
+                ) : (
+                  <p className="event-desc">この しまの なかまマスは もう とったよ！</p>
+                )}
+                <button className="btn btn-primary btn-big" onClick={() => setEventModal(null)}>
+                  やったね！
+                </button>
+              </>
+            )}
+
+            {eventModal.event.kind === 'powerup' && (
+              <>
+                <div className="event-art">
+                  <SpecialIcon size={86} />
+                </div>
+                <p className="dialog-title">パワーアップ！</p>
+                <p className="event-desc">つぎの バトルは さいしょから <b>ひっさつゲージ まんたん！</b></p>
+                <button className="btn btn-primary btn-big" onClick={() => setEventModal(null)}>
+                  すごい！
+                </button>
+              </>
+            )}
+
+            {eventModal.event.kind === 'extraDice' && (
+              <>
+                <div className="event-art">
+                  <RocketIcon size={86} />
+                </div>
+                <p className="dialog-title">{eventModal.event.added > 0 ? 'もう1かい！' : 'ロケット マス！'}</p>
+                <p className="event-desc">
+                  {eventModal.event.added > 0 ? 'ラッキー！ サイコロを もう 1かい ふれるよ！' : 'この マスの ボーナスは もう もらったよ！'}
+                </p>
+                <button className="btn btn-primary btn-big" onClick={() => setEventModal(null)}>
+                  やったね！
+                </button>
+              </>
+            )}
+
+            {eventModal.event.kind === 'strongMoya' && (
+              <>
+                <div className="event-art">
+                  <StormMoyaIcon size={86} />
+                </div>
+                <p className="dialog-title">つよいモヤが あらわれた！</p>
+                <p className="event-desc">
+                  ちょっと つよい てきと 12もん しょうぶ！
+                  <br />
+                  負けても へっちゃら・クリアで <b>メダル +{eventModal.event.bonus}</b>＆サイコロ！
+                </p>
+                <div className="dialog-buttons">
+                  <button
+                    className="btn btn-primary btn-big"
+                    onClick={() => {
+                      const tier = eventModal.event.kind === 'strongMoya' ? eventModal.event.tier : 4;
+                      setEventModal(null);
+                      startBattle('adventure', { kind: 'quest', tile: tier, strong: true });
+                    }}
+                  >
+                    バトルへ（12もん）！
+                  </button>
+                  <button className="btn" onClick={() => setEventModal(null)}>
+                    あとで
+                  </button>
+                </div>
+              </>
+            )}
+
+            {eventModal.event.kind === 'back' && (
+              <>
+                <div className="event-art">
+                  <SwirlIcon size={86} />
+                </div>
+                <p className="dialog-title">ぐるぐる〜！ 1マス もどる！</p>
+                <p className="event-desc">メダルも なかまも ぜんぶ そのまま！ あんしんして つぎへ すすもう！</p>
+                <button className="btn btn-primary btn-big" onClick={() => setEventModal(null)}>
+                  つぎへ！
+                </button>
+              </>
+            )}
+
+            {eventModal.event.kind === 'adventure' && (
+              <>
+                <div className="event-art">
+                  <AdventureIcon size={86} />
+                </div>
+                <p className="dialog-title">ぼうけん マスに とまった！</p>
+                <p className="event-desc">12もん バトルで メダルと サイコロを ゲットしよう！</p>
+                <div className="dialog-buttons">
+                  <button
+                    className="btn btn-primary btn-big"
+                    onClick={() => {
+                      const tier = eventModal.event.kind === 'adventure' ? eventModal.event.tier : 4;
+                      setEventModal(null);
+                      startBattle('adventure', { kind: 'quest', tile: tier });
+                    }}
+                  >
+                    ぼうけん（12もん）！
+                  </button>
+                  <button className="btn" onClick={() => setEventModal(null)}>
+                    マップに もどる
+                  </button>
+                </div>
+              </>
+            )}
+
+            {eventModal.event.kind === 'boss' && (
+              <>
+                <div className="event-art">
+                  <Mon id={bossId} size={116} silhouette gems={9} />
+                </div>
+                <p className="dialog-title">ぬしの まえに とうちゃく！</p>
+                <p className="event-desc">
+                  あと <b>{Math.max(1, 9 - lit)}もん</b> おぼえると ぬしと たたかえるよ！
+                  <br />
+                  「ぼうけん（12もん）」で ほうせきを 光らせよう！
+                </p>
+                <div className="dialog-buttons">
+                  <button
+                    className="btn btn-primary btn-big"
+                    onClick={() => {
+                      setEventModal(null);
+                      startBattle('adventure', { kind: 'quest', tile: adventureTierForNode(at) });
+                    }}
+                  >
+                    ぼうけん（12もん）！
+                  </button>
+                  <button className="btn" onClick={() => setEventModal(null)}>
+                    とじる
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* かべの 予報モーダル（おおモヤ①・おおモヤ②・ぬし） */}
       {wallModal !== null && outlook && wallEnemyHere && wallEnemyMon && (
         <div className="overlay wall-overlay" onClick={() => setWallModal(null)}>
           <div className="dialog wall-dialog" onClick={(e) => e.stopPropagation()}>
@@ -336,7 +919,7 @@ export function QuestScreen() {
               </div>
               <div className="wall-dialog-meta">
                 <p className="dialog-title wall-dialog-title">
-                  {isNushiModal ? `ぬしの ${wallEnemyMon.name}に ちょうせん！` : `${wallName(wallModal)}の かべ！`}
+                  {isNushiModal ? `ぬしの ${wallEnemyMon.name}に ちょうせん！` : `${wallModal === 3 ? 'おおモヤ①' : 'おおモヤ②'}の かべ！`}
                 </p>
                 <p className="wall-dialog-enemy">
                   <span>{shadowBossModal ? `モヤ${wallEnemyMon.name}` : wallEnemyMon.name}</span>

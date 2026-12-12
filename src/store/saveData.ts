@@ -10,7 +10,21 @@ import { freshDungeon, type DungeonState } from '../engine/dungeon';
 import { canBeBase, EVO_NEED, type EvoPoints, type FusionRecord } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
-import { QUEST_STEPS, questCleared } from '../engine/quest';
+import {
+  isSugorokuBranch,
+  isSugorokuNodeId,
+  MAX_DICE,
+  migrateSugorokuNode,
+  QUEST_STEPS,
+  questCleared,
+  SUGOROKU_GOAL,
+  SUGOROKU_MAP,
+  SUGOROKU_START,
+  SUGOROKU_WALL1_NODE,
+  SUGOROKU_WALL2_NODE,
+  type SugorokuBranch,
+  type SugorokuNodeId,
+} from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
 import { SESSION_LENGTH, type Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
@@ -47,14 +61,21 @@ export interface StageProgress {
   wall6?: boolean;
   /** かべで 負けた 回数（リベンジ用。かつと 0 に もどる）。キーは マス（3・6・7 = ぬし） */
   wallLosses?: Partial<Record<WallTile, number>>;
+  /** すごろくの いまの マス（むかしのセーブは おぼえ度・かべから うつす）。 */
+  sugorokuNode?: SugorokuNodeId;
+  /** わかれみちで えらんだ ルート（'safe' | 'bold'）。 */
+  sugorokuBranch?: SugorokuBranch;
+  /** この しまで すでにもらった ごほうびマス（重複もらえない ため）。 */
+  sugorokuClaimed?: SugorokuNodeId[];
 }
 
 /**
  * いまの セーブの かたち。2 = しまごと（だんごと）に 保存。
  * 3 = しまが ふえた（1のしまから はじまる。それより まえの セーブは 5のしまで あそんでいた）。
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
+ * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState {
@@ -95,6 +116,10 @@ export interface SaveData extends DailyState, DungeonState {
   evoPoints: EvoPoints;
   /** がったい: さいごの 1回（保護者メニューの「さいごの がったいを もどす」用） */
   lastFusion: FusionRecord | null;
+  /** すごろくの サイコロの こり回数（1ぼうけん クリアで +1 / ノーミスで +2）。 */
+  dice: number;
+  /** つぎの バトルを ひっさつゲージ まんたんで はじめる（パワーアップマス）。 */
+  powerUp: boolean;
   // きょうの ガチャ（DailyState）: dailyDay・dailyTickets・stamps・shinyBoost。
   // きょうの ダンジョン（DungeonState）: dungeonDay・dungeonBest。むかしのセーブには ない → まだ クリアしていない。
   // 日付は「YYYY-MM-DD」だけ（時刻や 場所は 入れない）。
@@ -155,6 +180,8 @@ export function freshSave(): SaveData {
     sinceSuper: 0,
     evoPoints: {},
     lastFusion: null,
+    dice: 0,
+    powerUp: false,
     ...freshDaily(),
     ...freshDungeon(),
   };
@@ -191,6 +218,12 @@ export function bossOpen(p: StageProgress): boolean {
 /** その かべで 負けた 回数（リベンジ）。 */
 export function wallLosses(p: StageProgress, tile: WallTile): number {
   return p.wallLosses?.[tile] ?? 0;
+}
+
+/** その しまの すごろくの いまの マス（ぬし撃破済みは いつも ゴール）。 */
+export function sugorokuNodeOf(p: StageProgress): SugorokuNodeId {
+  if (p.bossDefeated) return SUGOROKU_GOAL;
+  return p.sugorokuNode && isSugorokuNodeId(p.sugorokuNode) ? p.sugorokuNode : SUGOROKU_START;
 }
 
 /** たおした ぬしの id（なかまに できる）。 */
@@ -338,6 +371,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   if (fromBefore) stages[LEGACY_DAN] = { ...stages[LEGACY_DAN], unlocked: true };
   // かべバトル: むかしのセーブは コマの 位置から、いまの セーブは きろくから（ぬしを たおしていれば ぜんぶ かった）
   const beforeWalls = count(rest.saveVersion) < 4;
+  const beforeSugoroku = count(rest.saveVersion) < 5;
   for (const dan of STAGE_ORDER) {
     const s = stages[dan];
     const raw = isObject(rest.stages) ? (rest.stages as Record<number, unknown>)[dan] : undefined;
@@ -355,6 +389,24 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
         if (n > 0) losses[tile] = n;
       }
       if (Object.keys(losses).length > 0) s.wallLosses = losses;
+    }
+    if (!s.bossDefeated) {
+      const minWallNode: SugorokuNodeId = wall6 ? SUGOROKU_WALL2_NODE : wall3 ? SUGOROKU_WALL1_NODE : SUGOROKU_START;
+      let node: SugorokuNodeId = beforeSugoroku
+        ? migrateSugorokuNode({ bossUnlocked: s.bossUnlocked, bossDefeated: s.bossDefeated, questBest: s.questBest, wall3, wall6 }, masteryByDan[dan])
+        : isSugorokuNodeId(saved.sugorokuNode)
+          ? saved.sugorokuNode
+          : SUGOROKU_START;
+      if (SUGOROKU_MAP[node].step < SUGOROKU_MAP[minWallNode].step) node = minWallNode;
+      if (node !== SUGOROKU_START) s.sugorokuNode = node;
+      const inferredBranch = isSugorokuBranch(saved.sugorokuBranch) ? saved.sugorokuBranch : SUGOROKU_MAP[node].branch;
+      if (inferredBranch) s.sugorokuBranch = inferredBranch;
+    } else if (isSugorokuBranch(saved.sugorokuBranch)) {
+      s.sugorokuBranch = saved.sugorokuBranch;
+    }
+    if (Array.isArray(saved.sugorokuClaimed)) {
+      const claimed = [...new Set(saved.sugorokuClaimed.filter(isSugorokuNodeId))];
+      if (claimed.length > 0) s.sugorokuClaimed = claimed;
     }
   }
   // ぬしを たおした しまの 次の「あそべる」しまは ひらいている（とちゅうで しまが ふえても 先へ すすめる）
@@ -393,6 +445,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     sinceSuper: count(rest.sinceSuper),
     evoPoints: cleanEvoPoints(rest.evoPoints),
     lastFusion: cleanFusionRecord(rest.lastFusion),
+    dice: Math.min(MAX_DICE, count(rest.dice)),
+    powerUp: rest.powerUp === true,
     dailyDay: typeof rest.dailyDay === 'string' && DAY_KEY.test(rest.dailyDay) ? rest.dailyDay : '',
     dailyTickets: Math.min(MAX_DAILY_TICKETS, count(rest.dailyTickets)),
     stamps: count(rest.stamps),

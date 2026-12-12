@@ -1,13 +1,14 @@
 /**
- * ぼうけんマップ（すごろく）の マスの ならび（純粋なロジック。Vitest でテスト）。
+ * ぼうけんマップ（本格すごろく 18マス・わかれみち分岐）の 配置ロジック（純粋なロジック。Vitest でテスト）。
  *
- * - よこむき（1024×768）: 下の だんを 左から 右へ → 右で おりかえして → おくの（上の）ぬしへ。
- * - たてむき（540×高さ 900〜1200）: 下から 3だんの じぐざぐ → いちばん 上が ぬし。高さに 合わせて だんの 間が ひろがる。
+ * - よこむき（iPad 1024×768）: 左から 右へ S字に 蛇行する 横スクロール盤面（2490×570）。
+ * - たてむき（スマホ 540×900〜1200）: 下から 上へ 登っていく 縦スクロール盤面（540×2220）。
  *
- * マスの 位置は「足もと（まるい 台の まんなか）」。コマや ぬしは その 上に 立つ。
+ * 座標は 盤面（boardW × boardH）の中の「足もと（まるい 台の まんなか）」。
+ * 下の アクションドック と 上の バーは viewport の 外に 置くので、マスと 重ならない。
  */
-import { BOSS_TILE } from '../engine/quest';
-import { tallness } from './stage';
+import { SUGOROKU_GOAL, type SugorokuBranch, type SugorokuNodeId } from '../engine/quest';
+import { clamp, tallness } from './stage';
 
 export interface QuestPoint {
   x: number;
@@ -22,8 +23,17 @@ export interface QuestBox {
 }
 
 export interface QuestLayout {
-  /** マス 8こ（0 とびいし / 1〜6 ぼうけん / 7 ぬし）の 足もと */
-  tiles: QuestPoint[];
+  scrollAxis: 'x' | 'y';
+  boardW: number;
+  boardH: number;
+  /** スクロール表示する まどの 位置・大きさ（ステージ座標） */
+  viewport: QuestBox;
+  /** 下の サイコロ／ぼうけん ドックの 位置・大きさ（ステージ座標） */
+  dock: QuestBox;
+  /** 18ノードの 足もと座標（盤面内ローカル座標） */
+  nodes: Readonly<Record<SugorokuNodeId, QuestPoint>>;
+  /** わかれみち標識（盤面内ローカル座標） */
+  routeSigns: Readonly<Record<SugorokuBranch, QuestBox>>;
   /** まるい 台の 大きさ（よこ × たて） */
   tileW: number;
   tileH: number;
@@ -32,80 +42,111 @@ export interface QuestLayout {
   bossSize: number;
   /** コマ（あいぼう）の 大きさ */
   pieceSize: number;
-  /** マスの 上に のる 絵（とびいし・モヤ・はた）の 大きさ */
+  /** マスの 上に のる 絵の 大きさ */
   propSize: number;
-  /** 「ほうせき」の カード */
-  info: QuestBox;
-  /** 下の ひとこと（つぎに やること） */
-  hint: QuestBox;
 }
 
 /** 上の バー（しまの 名前・ホームへ・メダル）の 高さ。 */
 export const QUEST_HEAD_H = 80;
 export const QUEST_HEAD_H_PORTRAIT = 76;
-/** 台の あつみ と、台の 下に はみ出す ふだ（ばんごう）の ぶん。 */
+/** 盤面の 上下に あける ふきだし用スペース（盤面内ローカル座標）。 */
+export const BOARD_TOP_PAD = 40;
+/** 台の あつみ と、台の 下に はみ出す ふだ（ばんごう・名前）の ぶん。 */
 export const TILE_DEPTH = 12;
 export const BADGE_DROP = 12;
 
+const LANDSCAPE_NODES: Readonly<Record<SugorokuNodeId, QuestPoint>> = {
+  n0: { x: 105, y: 395 },
+  n1: { x: 255, y: 250 },
+  n2: { x: 405, y: 410 },
+  n3: { x: 555, y: 240 },
+  n4: { x: 705, y: 405 },
+  n5: { x: 865, y: 305 },
+  n6a: { x: 1040, y: 160 },
+  n7a: { x: 1215, y: 145 },
+  n8a: { x: 1390, y: 170 },
+  n6b: { x: 1040, y: 465 },
+  n7b: { x: 1215, y: 480 },
+  n8b: { x: 1390, y: 455 },
+  n9: { x: 1560, y: 305 },
+  n10: { x: 1720, y: 210 },
+  n11: { x: 1875, y: 400 },
+  n12: { x: 2025, y: 225 },
+  n13: { x: 2175, y: 415 },
+  n14: { x: 2365, y: 290 },
+};
+
 const LANDSCAPE: QuestLayout = {
-  tiles: [
-    { x: 112, y: 648 },
-    { x: 272, y: 574 },
-    { x: 434, y: 648 },
-    { x: 598, y: 574 },
-    { x: 762, y: 648 },
-    { x: 916, y: 548 },
-    { x: 784, y: 400 },
-    { x: 596, y: 318 },
-  ],
-  tileW: 124,
-  tileH: 52,
-  bossTileW: 216,
-  bossSize: 176,
-  pieceSize: 104,
-  propSize: 74,
-  info: { x: 30, y: 98, w: 366, h: 148 },
-  hint: { x: 162, y: 702, w: 700, h: 52 },
+  scrollAxis: 'x',
+  boardW: 2490,
+  boardH: 570,
+  viewport: { x: 0, y: QUEST_HEAD_H, w: 1024, h: 570 },
+  dock: { x: 16, y: 654, w: 992, h: 102 },
+  nodes: LANDSCAPE_NODES,
+  routeSigns: {
+    safe: { x: 1090, y: 240, w: 250, h: 42 },
+    bold: { x: 1090, y: 298, w: 250, h: 42 },
+  },
+  tileW: 114,
+  tileH: 48,
+  bossTileW: 200,
+  bossSize: 156,
+  pieceSize: 96,
+  propSize: 60,
+};
+
+const PORTRAIT_NODES: Readonly<Record<SugorokuNodeId, QuestPoint>> = {
+  n0: { x: 110, y: 2110 },
+  n1: { x: 275, y: 2020 },
+  n2: { x: 435, y: 1930 },
+  n3: { x: 270, y: 1810 },
+  n4: { x: 105, y: 1700 },
+  n5: { x: 270, y: 1555 },
+  n6a: { x: 102, y: 1375 },
+  n7a: { x: 96, y: 1210 },
+  n8a: { x: 104, y: 1045 },
+  n6b: { x: 438, y: 1375 },
+  n7b: { x: 444, y: 1210 },
+  n8b: { x: 436, y: 1045 },
+  n9: { x: 270, y: 895 },
+  n10: { x: 110, y: 770 },
+  n11: { x: 275, y: 650 },
+  n12: { x: 430, y: 535 },
+  n13: { x: 220, y: 415 },
+  n14: { x: 335, y: 225 },
 };
 
 export function questLayout(stage: { h: number; portrait: boolean }): QuestLayout {
   if (!stage.portrait) return LANDSCAPE;
   const k = tallness(stage.h);
-  const bossSize = Math.round(150 + 30 * k);
-  const info: QuestBox = { x: 20, y: 84, w: 500, h: 74 };
-  const hint: QuestBox = { x: 20, y: stage.h - 82, w: 500, h: 62 };
-  // ぬしの 足もと（カードの 下に ぬしの 絵が 入る）から、いちばん 下の だんまでを 3つに 分ける
-  const bossY = info.y + info.h + 14 + bossSize;
-  const startY = hint.y - 58;
-  const d = (startY - bossY) / 3;
-  const row = (n: number, dy = 0) => Math.round(startY - d * n + dy);
+  const dockH = 122;
+  const dockMargin = 12;
+  const viewH = Math.max(480, stage.h - QUEST_HEAD_H_PORTRAIT - dockH - dockMargin);
   return {
-    tiles: [
-      { x: 84, y: row(0) },
-      { x: 262, y: row(0, -22) },
-      { x: 444, y: row(0) },
-      { x: 452, y: row(1, 4) },
-      { x: 276, y: row(1, -18) },
-      { x: 96, y: row(1, 4) },
-      { x: 108, y: row(2, 8) },
-      { x: 356, y: bossY },
-    ],
-    tileW: 112,
-    tileH: 46,
-    bossTileW: 196,
-    bossSize,
-    pieceSize: Math.round(92 + 12 * k),
-    propSize: 66,
-    info,
-    hint,
+    scrollAxis: 'y',
+    boardW: 540,
+    boardH: 2220,
+    viewport: { x: 0, y: QUEST_HEAD_H_PORTRAIT, w: 540, h: viewH },
+    dock: { x: 14, y: stage.h - dockH - dockMargin, w: 512, h: dockH },
+    nodes: PORTRAIT_NODES,
+    routeSigns: {
+      safe: { x: 170, y: 1155, w: 200, h: 48 },
+      bold: { x: 170, y: 1219, w: 200, h: 48 },
+    },
+    tileW: 108,
+    tileH: 44,
+    bossTileW: 186,
+    bossSize: Math.round(136 + 20 * k),
+    pieceSize: Math.round(86 + 10 * k),
+    propSize: 56,
   };
 }
 
 /** マスの タップできる はんい（台 ＋ 上に のる 絵）。tall: コマが 立っている マスは コマの 高さまで。 */
-export function tileBox(layout: QuestLayout, index: number, tall = false): QuestBox {
-  const p = layout.tiles[index];
+export function tileBox(layout: QuestLayout, id: SugorokuNodeId, tall = false): QuestBox {
+  const p = layout.nodes[id];
   const below = layout.tileH / 2 + TILE_DEPTH + BADGE_DROP;
-  if (index === BOSS_TILE) {
+  if (id === SUGOROKU_GOAL) {
     const w = Math.max(layout.bossTileW, layout.bossSize);
     return { x: p.x - w / 2, y: p.y - layout.bossSize, w, h: layout.bossSize + below };
   }
@@ -113,24 +154,36 @@ export function tileBox(layout: QuestLayout, index: number, tall = false): Quest
   return { x: p.x - layout.tileW / 2, y: p.y - up, w: layout.tileW, h: up + below };
 }
 
+/** コマの 足もと。ぬしの マスでは ぬしの 左前に ならぶ。 */
+export function piecePoint(layout: QuestLayout, id: SugorokuNodeId): QuestPoint {
+  const p = layout.nodes[id];
+  if (id !== SUGOROKU_GOAL) return { x: p.x, y: p.y + 4 };
+  return { x: p.x - layout.bossSize / 2 - layout.pieceSize / 2 + 22, y: p.y + 14 };
+}
+
 /** コマが 立つ はんい（その マスの 足もとから 上）。 */
-export function pieceBox(layout: QuestLayout, index: number): QuestBox {
-  const p = piecePoint(layout, index);
+export function pieceBox(layout: QuestLayout, id: SugorokuNodeId): QuestBox {
+  const p = piecePoint(layout, id);
   return { x: p.x - layout.pieceSize / 2, y: p.y - layout.pieceSize, w: layout.pieceSize, h: layout.pieceSize };
 }
 
-/** コマの 足もと。ぬしの マスでは ぬしの 左前に ならぶ。 */
-export function piecePoint(layout: QuestLayout, index: number): QuestPoint {
-  const p = layout.tiles[index];
-  if (index !== BOSS_TILE) return { x: p.x, y: p.y + 4 };
-  return { x: p.x - layout.bossSize / 2 - layout.pieceSize / 2 + 26, y: p.y + 18 };
+/** いまの マスに 画面を 合わせる スクロール位置（すすむ 先が 見やすい 位置）。 */
+export function focusScrollOffset(layout: QuestLayout, id: SugorokuNodeId): { left: number; top: number } {
+  const p = layout.nodes[id];
+  const maxX = Math.max(0, layout.boardW - layout.viewport.w);
+  const maxY = Math.max(0, layout.boardH - layout.viewport.h);
+  if (layout.scrollAxis === 'x') {
+    const left = Math.round(clamp(p.x - layout.viewport.w * 0.4, 0, maxX));
+    return { left, top: 0 };
+  }
+  const top = Math.round(clamp(p.y - layout.viewport.h * 0.58, 0, maxY));
+  return { left: 0, top };
 }
 
 /** マスと マスを つなぐ 道（SVG の path。まんなかを すこし ふくらませた カーブ）。 */
 export function roadPath(a: QuestPoint, b: QuestPoint, bend = 0.16): string {
   const mx = (a.x + b.x) / 2;
   const my = (a.y + b.y) / 2;
-  // 進む むきに 直角へ すこし ずらす（上に ふくらむ むき）
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const sign = dx >= 0 ? 1 : -1;

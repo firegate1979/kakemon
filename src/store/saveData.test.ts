@@ -3,7 +3,7 @@ import { STAGE_ORDER } from '../data/stages';
 import { initialMastery } from '../engine/mastery';
 import type { MasteryMap } from '../engine/types';
 import { questCleared } from '../engine/quest';
-import { bossOpen, defeatedBossIds, freshSave, hasSaveData, introSeen, masteryOf, mergeSave, openDans, partyMine, questWalls, SAVE_VERSION, stageProgress, wallLosses, type SavedData, type SaveData } from './saveData';
+import { bossOpen, defeatedBossIds, freshSave, hasSaveData, introSeen, masteryOf, mergeSave, openDans, partyMine, questWalls, SAVE_VERSION, stageProgress, sugorokuNodeOf, wallLosses, type SavedData, type SaveData } from './saveData';
 
 const entry = (kizuna = 0) => ({ count: 1, kizuna, shiny: false });
 /** 読みこんだ あとの 1ぴきぶん（もっている子には「であった」しるしが つく）。 */
@@ -108,7 +108,9 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
   it('まっさらな データ: 10この しまが 順番どおり あり、1のしまだけ ひらいている', () => {
     const save = freshSave();
     expect(save.saveVersion).toBe(SAVE_VERSION);
-    expect(save.saveVersion).toBe(4);
+    expect(save.saveVersion).toBe(5);
+    expect(save.dice).toBe(0);
+    expect(save.powerUp).toBe(false);
     expect(save.currentDan).toBe(1);
     expect(save.introDans).toEqual([]);
     expect(Object.keys(save.stages).map(Number).sort((a, b) => a - b)).toEqual([...STAGE_ORDER].sort((a, b) => a - b));
@@ -152,7 +154,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(openDans(v1)).toEqual([1, 5]);
     expect(v1.currentDan).toBe(5);
     expect(v1.introDans).toEqual([5]);
-    expect(v1.saveVersion).toBe(4);
+    expect(v1.saveVersion).toBe(5);
     // v2: しまごとの かたち（5のしまだけ ひらいていた）
     const v2base = freshSave();
     const v2 = mergeSave({
@@ -168,7 +170,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(openDans(v2)).toEqual([1, 5]);
     expect(v2.currentDan).toBe(5);
     expect(v2.introDans).toEqual([5]);
-    expect(v2.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true });
+    expect(v2.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true, sugorokuNode: 'n14' });
     expect(v2.masteryByDan[5][4].level).toBe(2);
     // とびいしが まだだった子は、5のしまの とびいしから
     const noIntro = mergeSave({ ...v1Fresh(), partner: 'grass', introDone: false });
@@ -240,7 +242,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
     const unlocked = mergeSave({ ...v1Fresh(), partner: 'fire', bossUnlocked: true });
     // ぬしバトルが ひらいていた セーブは、おおモヤ③・⑥を もう こえている ことに なる（コマは もどらない）
-    expect(unlocked.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true });
+    expect(unlocked.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true, sugorokuNode: 'n14' });
   });
 
   it('いまの セーブ: しまごとの おぼえ度・すすみぐあい・がったいポイントは そのまま', () => {
@@ -448,6 +450,7 @@ describe('セーブデータの後方互換', () => {
         'currentDan',
         'dailyDay',
         'dailyTickets',
+        'dice',
         'difficulty',
         'dungeonBest',
         'dungeonDay',
@@ -463,6 +466,7 @@ describe('セーブデータの後方互換', () => {
         'partner',
         'partnerStage',
         'party',
+        'powerUp',
         'reducedFx',
         'saveVersion',
         'sessionCount',
@@ -553,7 +557,7 @@ describe('かべバトルの セーブ（v4）: むかしのセーブは とお�
 
   it('ぬしを たおした しま: ぜんぶ かっている（しるしは ふやさない）', () => {
     const s = mergeSave(v3({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 }));
-    expect(s.saveVersion).toBe(4);
+    expect(s.saveVersion).toBe(5);
     expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 });
     expect(questWalls(s.stages[5])).toEqual({ wall3: true, wall6: true });
     expect(bossOpen(s.stages[5])).toBe(true);
@@ -594,7 +598,7 @@ describe('かべバトルの セーブ（v4）: むかしのセーブは とお�
     expect(kept.stages[5].wall3).toBeUndefined();
     expect(bossOpen(kept.stages[5])).toBe(false);
     now.stages[5] = { unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wallLosses: { 6: 2 } };
-    expect(mergeSave(now).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wallLosses: { 6: 2 } });
+    expect(mergeSave(now).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wallLosses: { 6: 2 }, sugorokuNode: 'n5' });
     expect(wallLosses(mergeSave(now).stages[5], 6)).toBe(2);
     expect(wallLosses(mergeSave(now).stages[5], 3)).toBe(0);
   });
@@ -611,5 +615,86 @@ describe('かべバトルの セーブ（v4）: むかしのセーブは とお�
     const now = freshSave();
     now.log = [{ at: 1, mode: 'boss', total: 9, firstTry: 8, medals: 12, maxCombo: 5, seconds: 80, dan: 5, wall: 3, won: false }];
     expect(mergeSave(now).log[0]).toMatchObject({ wall: 3, won: false, mode: 'boss' });
+  });
+});
+
+describe('すごろくマップの セーブ（v5）: 後方互換と こわれた値の 修正', () => {
+  const lv = (levels: number[]): MasteryMap => {
+    const m = initialMastery();
+    levels.forEach((level, i) => {
+      m[i + 1] = { ...m[i + 1], level: level as 0 | 1 | 2, levelSession: level ? 1 : 0, seen: level ? 1 : 0, correct: level ? 1 : 0 };
+    });
+    return m;
+  };
+
+  it('v4 からの 移行: ぬし撃破済み・wall6済み・wall3済み・questBest途中が もどらない（2回読んでも同じ）', () => {
+    const v4 = {
+      ...freshSave(),
+      saveVersion: 4,
+      partner: 'fire' as const,
+      introDone: true,
+      stages: {
+        ...freshSave().stages,
+        1: { unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 6 },
+        5: { unlocked: true, bossUnlocked: false, bossDefeated: false, wall3: true, questBest: 4 },
+        2: { unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 2 },
+      },
+      masteryByDan: { ...freshSave().masteryByDan, 5: lv([2, 2, 2, 2, 2, 2, 0, 0, 0]) },
+    } as SavedData;
+
+    const migrated = mergeSave(v4);
+    expect(migrated.saveVersion).toBe(5);
+    expect(sugorokuNodeOf(migrated.stages[1])).toBe('n14');
+    expect(migrated.stages[1].sugorokuNode).toBeUndefined();
+    expect(sugorokuNodeOf(migrated.stages[5])).toBe('n9');
+    expect(sugorokuNodeOf(migrated.stages[2])).toBe('n5');
+    // 冪等性
+    expect(mergeSave(migrated)).toEqual(migrated);
+  });
+
+  it('v5 の サイコロ・パワーアップ・わかれみち・受取済みマスの 保存と サニタイズ', () => {
+    const s = freshSave();
+    s.partner = 'water';
+    s.dice = 4;
+    s.powerUp = true;
+    s.stages[1] = {
+      unlocked: true,
+      bossUnlocked: false,
+      bossDefeated: false,
+      wall3: true,
+      sugorokuNode: 'n7b',
+      sugorokuBranch: 'bold',
+      sugorokuClaimed: ['n1', 'n7b'],
+    };
+    const merged = mergeSave(s);
+    expect(merged.dice).toBe(4);
+    expect(merged.powerUp).toBe(true);
+    expect(merged.stages[1]).toMatchObject({ sugorokuNode: 'n7b', sugorokuBranch: 'bold', sugorokuClaimed: ['n1', 'n7b'] });
+
+    // こわれた値・壁との矛盾を 直す
+    const dirty = mergeSave({
+      ...freshSave(),
+      dice: 500,
+      powerUp: 'yes' as never,
+      stages: {
+        ...freshSave().stages,
+        1: {
+          unlocked: true,
+          bossUnlocked: false,
+          bossDefeated: false,
+          wall3: true,
+          wall6: true,
+          sugorokuNode: 'n2',
+          sugorokuBranch: 'invalid' as never,
+          sugorokuClaimed: ['n1', 'n1', 'bad' as never],
+        },
+      },
+    });
+    expect(dirty.dice).toBe(99);
+    expect(dirty.powerUp).toBe(false);
+    // wall6 済みなので n10 未満には もどらない
+    expect(dirty.stages[1].sugorokuNode).toBe('n10');
+    expect(dirty.stages[1].sugorokuBranch).toBeUndefined();
+    expect(dirty.stages[1].sugorokuClaimed).toEqual(['n1']);
   });
 });

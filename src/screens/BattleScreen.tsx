@@ -115,6 +115,7 @@ export function BattleScreen() {
   const bossId = island.bossId ?? BOSS_ID;
   // バトルの ばしょ: ぼうけんマップの マス（おくほど てきが つよい）か、きょうの ダンジョン
   const [venue] = useState(() => useGame.getState().battleVenue);
+  const [powerUp] = useState(() => useGame.getState().battlePowerUp);
   // かべバトル（おおモヤ③⑥・ぬし）: 9問（ぬしは たおせるまで）で モヤを 0 に できたら かち。負けても ぜんぶ もちかえる
   const wallTile: WallTile | null = isBoss ? (venue.kind === 'wall' ? venue.tile : NUSHI_TILE) : null;
   const isNushi = wallTile === NUSHI_TILE;
@@ -122,6 +123,7 @@ export function BattleScreen() {
   const dungeonDef = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
   // テーマの ごほうび（なかまに なりやすい・レアが 出やすい）は その日の さいしょの 1回だけ。れんしゅうでは つかない
   const themeBonus = !!dungeon && !dungeon.practice;
+  const strongMoya = !isBoss && venue.kind === 'quest' && venue.strong === true;
   const tier = tileTier(venue.kind === 'quest' ? venue.tile : 1);
   // おさらい: 2つめの しまからは、まえの しま（ひらいている時）の 3問が まざる
   const reviewDan = prevDan(dan);
@@ -138,7 +140,7 @@ export function BattleScreen() {
     const mixed = mixSources.length > 1;
     // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
     const pool = mixed ? mixSources.flatMap((s) => stageOf(s.dan).wildIds) : island.wildIds;
-    const rareUp = dungeon ? themeBonus && !!dungeonDef?.rareUp : tier.big;
+    const rareUp = dungeon ? themeBonus && !!dungeonDef?.rareUp : tier.big || strongMoya;
     const ids = wallTile !== null ? [wallEnemyId(dan, wallTile)] : adventureLineup(Math.random, pool, !mixed && isFirstEver(mastery), 12, rarityOf, rareUp ? RARE_ENEMY_WEIGHT : ENEMY_WEIGHT);
     const opts: PlanOptions = {
       difficulty: save.difficulty,
@@ -149,12 +151,18 @@ export function BattleScreen() {
       tier: dungeon ? DUNGEON_TIERS : tier,
       ...(mixed ? { mix: mixSources } : {}),
       ...(dungeonDef ? { dropMul: themeBonus ? dungeonDef.dropMul : 1, gaugeGain: dungeonDef.gaugeGain, gaugeStart: dungeonDef.gaugeStart } : {}),
+      ...(powerUp ? { gaugeStart: SPECIAL_GAUGE_MAX } : {}),
     };
     // かべは リベンジ（負けた 回数ぶん モヤが うすい）と「かべの スリル」を のせる。出題は かわらない
-    const plan =
+    const rawWallPlan =
       wallTile !== null
         ? buildWall(Math.random, { dan, tile: wallTile, difficulty: save.difficulty, losses: wallOutlook(save, wallTile, dan).losses, thrill: save.wallThrill })
-        : buildAdventure(mastery, Math.random, opts);
+        : null;
+    const plan = rawWallPlan
+      ? powerUp
+        ? { ...rawWallPlan, gaugeStart: SPECIAL_GAUGE_MAX }
+        : rawWallPlan
+      : buildAdventure(mastery, Math.random, opts);
     const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)));
     return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(plan), stats) };
   });
@@ -212,7 +220,7 @@ export function BattleScreen() {
   const [loss, setLoss] = useState(0);
   const [orbs, setOrbs] = useState(0);
   const [orbFire, setOrbFire] = useState(false);
-  const [gauge, setGauge] = useState(0);
+  const [gauge, setGauge] = useState(initial.gauge);
   const [armed, setArmed] = useState(false);
   const [cutin, setCutin] = useState<'special' | 'finish'>('special');
   const [dizzy, setDizzy] = useState(false);
@@ -255,8 +263,8 @@ export function BattleScreen() {
   const enemyId = enemyIds[enemyIdx];
   const enemyMon = MONS[enemyId];
   const enemyName = shadowBoss ? `モヤ${enemyMon.name}` : enemyMon.name;
-  // ばしょの ふだ: ダンジョンは「ちか ○かい」、おおモヤの マスは「おおモヤ」
-  const venueTag = wallTile !== null ? (isNushi ? null : wallName(wallTile)) : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : tier.big ? 'おおモヤ' : null;
+  // ばしょの ふだ: ダンジョンは「ちか ○かい」、おおモヤの マスは「おおモヤ」、つよいモヤマスは「つよいモヤ」
+  const venueTag = wallTile !== null ? (isNushi ? null : wallName(wallTile)) : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : strongMoya ? 'つよいモヤ' : tier.big ? 'おおモヤ' : null;
   // 向き（よこ・たて）ごとの配置。よこむきは これまでの固定値そのまま
   const L = battleLayout(stage, isNushi, q.choices.length);
   const { enemySize, enemyBox } = L;
@@ -336,7 +344,17 @@ export function BattleScreen() {
     const kind = rarity >= 3 ? 'まぼろしの' : rarity === 2 ? 'レアな' : 'やせいの';
     // ダンジョン: はじめに テーマ、そのあとは「ちか ○かい」。おおモヤの マス: おおモヤに つつまれて 出てくる
     const where = dungeon ? (state.enemyIndex === 0 ? `${dungeonDef?.name ?? 'ダンジョン'}！ ` : `ちか ${dungeonFloor(state.enemyIndex)}かい！ `) : '';
-    setBanner(isNushi ? `${island.name}の ぬし ${name}！` : wallTile !== null ? `${wallName(wallTile)}の かべ！ ${name}！` : tier.big && !dungeon ? `おおモヤの ${name}が あらわれた！` : `${where}${kind} ${name}が あらわれた！`);
+    setBanner(
+      isNushi
+        ? `${island.name}の ぬし ${name}！`
+        : wallTile !== null
+          ? `${wallName(wallTile)}の かべ！ ${name}！`
+          : strongMoya && !dungeon
+            ? `つよいモヤの ${name}が あらわれた！`
+            : tier.big && !dungeon
+              ? `おおモヤの ${name}が あらわれた！`
+              : `${where}${kind} ${name}が あらわれた！`,
+    );
     const E = enemyRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });

@@ -1,6 +1,35 @@
 import { describe, expect, it } from 'vitest';
+import { rarityOf, WILD_5 } from '../data/monsters';
 import { initialMastery } from './mastery';
-import { BOSS_TILE, MAX_POINTS, masteryPoints, POINTS_PER_STEP, QUEST_STEPS, questCleared, questPosition, questTiles, tileKind } from './quest';
+import {
+  advanceSugoroku,
+  adventureTierForNode,
+  BOSS_TILE,
+  diceForBattle,
+  isBlockedAtWall,
+  isSugorokuBranch,
+  isSugorokuNodeId,
+  MAX_POINTS,
+  masteryPoints,
+  migrateSugorokuNode,
+  needsBranchChoice,
+  pickSugorokuAlly,
+  POINTS_PER_STEP,
+  QUEST_STEPS,
+  questCleared,
+  questPosition,
+  questTiles,
+  rollDice,
+  stepsToGoal,
+  SUGOROKU_BOARD,
+  SUGOROKU_EDGES,
+  SUGOROKU_GOAL,
+  SUGOROKU_MAP,
+  SUGOROKU_START,
+  sugorokuNodeState,
+  tileKind,
+} from './quest';
+import { seededRng } from './rng';
 import { MULTIPLIERS, type Mastery, type MasteryMap } from './types';
 
 /** かける数 1〜9 の おぼえ度を ならべて 作る。 */
@@ -145,5 +174,119 @@ describe('ぼうけんマップ: かべ（おおモヤ③・⑥は かつまで 
   it('かべを わたさない時（いままでの よびかた）は いままでどおり', () => {
     expect(questCleared(withPoints(10), false)).toBe(3);
     expect(questCleared(withPoints(18), false)).toBe(6);
+  });
+});
+
+describe('本格すごろくコース: 18マス・わかれみち・サイコロ・強制ストップ', () => {
+  const none = { wall3: false, wall6: false };
+  const w3 = { wall3: true, wall6: false };
+  const w6 = { wall3: true, wall6: true };
+
+  it('コースは 18ノード・18本の道・スタートから ぬし（14歩目）まで わかれみちが 1か所', () => {
+    expect(SUGOROKU_BOARD).toHaveLength(18);
+    expect(SUGOROKU_EDGES).toHaveLength(18);
+    expect(SUGOROKU_BOARD.filter((n) => n.branch === 'safe').map((n) => n.id)).toEqual(['n6a', 'n7a', 'n8a']);
+    expect(SUGOROKU_BOARD.filter((n) => n.branch === 'bold').map((n) => n.id)).toEqual(['n6b', 'n7b', 'n8b']);
+    expect(SUGOROKU_MAP.n5.nextByBranch).toEqual({ safe: 'n6a', bold: 'n6b' });
+    expect(stepsToGoal(SUGOROKU_START)).toBe(14);
+    expect(stepsToGoal(SUGOROKU_GOAL)).toBe(0);
+    expect(isSugorokuNodeId('n7b')).toBe(true);
+    expect(isSugorokuNodeId('n99')).toBe(false);
+    expect(isSugorokuBranch('safe')).toBe(true);
+    expect(isSugorokuBranch('bold')).toBe(true);
+    expect(isSugorokuBranch('other')).toBe(false);
+  });
+
+  it('サイコロ獲得: 1ぼうけん（12問）で +1、ノーミス（全問一発正解）で +2、かべ・ぬし戦では 0', () => {
+    expect(diceForBattle('adventure', 12, 11)).toBe(1);
+    expect(diceForBattle('adventure', 12, 0)).toBe(1);
+    expect(diceForBattle('adventure', 12, 12)).toBe(2);
+    expect(diceForBattle('boss', 9, 9)).toBe(0);
+    expect(diceForBattle('adventure', 0, 0)).toBe(0);
+  });
+
+  it('サイコロの出目は 1〜3 が ぜんぶ 出る', () => {
+    const rng = seededRng(42);
+    const seen = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const r = rollDice(rng);
+      expect(r).toBeGreaterThanOrEqual(1);
+      expect(r).toBeLessThanOrEqual(3);
+      seen.add(r);
+    }
+    expect(seen).toEqual(new Set([1, 2, 3]));
+  });
+
+  it('おおモヤ①(n5)・おおモヤ②(n10)・ぬし(n14) は 出目が 余っても 強制ストップ', () => {
+    const m1 = advanceSugoroku('n4', 3, 'safe', none, false);
+    expect(m1).toMatchObject({ from: 'n4', stepsRolled: 3, path: ['n5'], landed: 'n5', final: 'n5', stoppedByWall: 3, stepsUnused: 2, bouncedBack: false });
+    // かべの上では かつまで すすまない
+    const stuck = advanceSugoroku('n5', 2, 'safe', none, false);
+    expect(stuck).toMatchObject({ path: [], final: 'n5', stoppedByWall: 3, stepsUnused: 2 });
+    expect(isBlockedAtWall('n5', none, false)).toBe(3);
+    expect(isBlockedAtWall('n5', w3, false)).toBeNull();
+
+    // おおモヤ②(n10) でも 強制ストップ
+    const m2 = advanceSugoroku('n9', 3, 'safe', w3, false);
+    expect(m2).toMatchObject({ path: ['n10'], landed: 'n10', final: 'n10', stoppedByWall: 6, stepsUnused: 2 });
+
+    // ぬし(n14) でも 強制ストップ
+    const m3 = advanceSugoroku('n13', 3, 'bold', w6, false);
+    expect(m3).toMatchObject({ path: ['n14'], landed: 'n14', final: 'n14', stoppedByWall: 7, stepsUnused: 2 });
+  });
+
+  it('わかれみち: n5 クリア後に 分岐えらびが 必要。えらんだ ルートへ すすみ、合流する', () => {
+    expect(needsBranchChoice('n5', undefined, none, false)).toBe(false);
+    expect(needsBranchChoice('n5', undefined, w3, false)).toBe(true);
+    expect(needsBranchChoice('n5', 'bold', w3, false)).toBe(false);
+
+    // 未選択なら n5 から 先へ 進まない
+    expect(advanceSugoroku('n5', 2, undefined, w3, false).path).toEqual([]);
+    // あんしんルート
+    expect(advanceSugoroku('n5', 3, 'safe', w3, false)).toMatchObject({ path: ['n6a', 'n7a', 'n8a'], final: 'n8a' });
+    // つよい敵・レアなかまルート → n9 へ 合流
+    expect(advanceSugoroku('n5', 2, 'bold', w3, false)).toMatchObject({ path: ['n6b', 'n7b'], final: 'n7b' });
+    expect(advanceSugoroku('n7b', 2, 'bold', w3, false)).toMatchObject({ path: ['n8b', 'n9'], final: 'n9' });
+  });
+
+  it('🌀 1マスもどる(n3 / n12): 止まると 1マスまえに もどり、とおった時は スルーする', () => {
+    const back1 = advanceSugoroku('n2', 1, undefined, none, false);
+    expect(back1).toMatchObject({ path: ['n3'], landed: 'n3', final: 'n2', bouncedBack: true });
+    // 2マスすすむと n3 を とおりすぎて n4 に 止まる
+    const pass1 = advanceSugoroku('n2', 2, undefined, none, false);
+    expect(pass1).toMatchObject({ path: ['n3', 'n4'], landed: 'n4', final: 'n4', bouncedBack: false });
+    // n12 も 1マスもどる（n11 へ もどる。n11 の つよいモヤは bouncedBack で 判定できる）
+    const back2 = advanceSugoroku('n10', 2, 'safe', w6, false);
+    expect(back2).toMatchObject({ path: ['n11', 'n12'], landed: 'n12', final: 'n11', bouncedBack: true });
+  });
+
+  it('なかまマス・レアなかまマス: レアルートは ★2以上だけを えらぶ', () => {
+    const rng = seededRng(9);
+    for (let i = 0; i < 30; i++) {
+      const id = pickSugorokuAlly(WILD_5, true, {}, rng);
+      expect(rarityOf(id)).toBeGreaterThanOrEqual(2);
+    }
+    const normalId = pickSugorokuAlly(WILD_5, false, {}, rng);
+    expect(WILD_5).toContain(normalId);
+  });
+
+  it('むかしのセーブからの 移行位置 と マスの状態', () => {
+    expect(migrateSugorokuNode({ bossUnlocked: false, bossDefeated: false })).toBe('n0');
+    expect(migrateSugorokuNode({ bossUnlocked: false, bossDefeated: false, questBest: 2 })).toBe('n5');
+    expect(migrateSugorokuNode({ bossUnlocked: false, bossDefeated: false, wall3: true, questBest: 4 })).toBe('n9');
+    expect(migrateSugorokuNode({ bossUnlocked: false, bossDefeated: false, wall3: true, questBest: 5 })).toBe('n10');
+    expect(migrateSugorokuNode({ bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true })).toBe('n14');
+    expect(migrateSugorokuNode({ bossUnlocked: false, bossDefeated: true })).toBe('n14');
+
+    expect(sugorokuNodeState(SUGOROKU_MAP.n6b, 'n7a', 'safe', w3, false, false)).toBe('offBranch');
+    expect(sugorokuNodeState(SUGOROKU_MAP.n6a, 'n7a', 'safe', w3, false, false)).toBe('done');
+    expect(sugorokuNodeState(SUGOROKU_MAP.n7a, 'n7a', 'safe', w3, false, false)).toBe('now');
+    expect(sugorokuNodeState(SUGOROKU_MAP.n14, 'n14', 'safe', w6, false, false)).toBe('ahead');
+    expect(sugorokuNodeState(SUGOROKU_MAP.n14, 'n14', 'safe', w6, false, true)).toBe('now');
+    expect(sugorokuNodeState(SUGOROKU_MAP.n14, 'n14', 'safe', w6, true, true)).toBe('done');
+
+    expect(adventureTierForNode('n0')).toBe(1);
+    expect(adventureTierForNode('n6b')).toBe(3);
+    expect(adventureTierForNode('n11')).toBe(5);
   });
 });

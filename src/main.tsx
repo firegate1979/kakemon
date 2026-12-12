@@ -13,6 +13,7 @@ import './styles-quest.css';
 import './styles-phase3.css';
 import './styles-wall.css';
 import './styles-home.css';
+import './styles-sugoroku.css';
 
 installInputGuard();
 

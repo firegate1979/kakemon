@@ -4,10 +4,12 @@ import { stageOf } from '../data/stages';
 import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, DUNGEON_RECORD_BONUS, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
+import { SUGOROKU_GOAL, SUGOROKU_START } from '../engine/quest';
+import { seededRng } from '../engine/rng';
 import { MULTIPLIERS } from '../engine/types';
 import { wallEnemy, type WallTile } from '../engine/wall';
 import { DEFAULT_VENUE, gachaPool, NUSHI_VENUE, useGame, wallOutlook } from './gameStore';
-import { freshSave, openDans, stageProgress, type SaveData } from './saveData';
+import { freshSave, openDans, stageProgress, sugorokuNodeOf, type SaveData } from './saveData';
 
 /** 5のしまで あそんでいる セーブ（とびいしは おえている）。 */
 const fresh5 = (): SaveData => {
@@ -1019,5 +1021,161 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     useGame.getState().setPendingJoin('koinobon', 'hitoden');
     useGame.getState().autoParty();
     expect(useGame.getState()).toMatchObject({ pendingJoin: null, pendingSwapBase: null });
+  });
+});
+
+describe('本格すごろく・サイコロ・分岐・良い/悪いマス（ストア）', () => {
+  const save = () => useGame.getState().save;
+  const stage1 = () => stageProgress(save(), 1);
+  const rollWith = (value: 1 | 2 | 3, branch?: 'safe' | 'bold') => {
+    let first = true;
+    const rng = () => {
+      if (first) {
+        first = false;
+        return (value - 1) / 3 + 0.05;
+      }
+      return 0.25;
+    };
+    return useGame.getState().rollSugorokuDice({ branch, rng });
+  };
+
+  beforeEach(() => {
+    useGame.setState({
+      save: { ...freshSave(), partner: 'fire', introDone: true, introDans: [1] },
+      screen: 'quest',
+      battleMode: 'adventure',
+      battleVenue: DEFAULT_VENUE,
+      battleKey: 0,
+      battlePowerUp: false,
+      summary: null,
+      pendingJoin: null,
+      pendingSwapBase: null,
+      fusionBase: null,
+    });
+  });
+
+  it('1ぼうけん（12問）で サイコロ+1、ノーミスで +2、かべ・ぬし戦では 0', () => {
+    const missOnce = Array.from({ length: 12 }, (_, i) => ({ b: (i % 9) + 1, firstTryCorrect: i !== 0, usedHint: false }));
+    useGame.getState().completeBattle(clearedBattle(10, 'adventure', { results: missOnce }), 60);
+    expect(save().dice).toBe(1);
+    expect(useGame.getState().summary).toMatchObject({ diceEarned: 1, noMissDice: false });
+
+    useGame.getState().completeBattle(clearedBattle(12, 'adventure'), 60);
+    expect(save().dice).toBe(3);
+    expect(useGame.getState().summary).toMatchObject({ diceEarned: 2, noMissDice: true });
+
+    // かべ戦では増えない
+    useGame.getState().startBattle('boss', { kind: 'wall', tile: 3 });
+    useGame.getState().completeBattle(clearedBattle(10, 'boss', { won: true }), 60);
+    expect(save().dice).toBe(3);
+    expect(useGame.getState().summary).toMatchObject({ diceEarned: 0, noMissDice: false });
+  });
+
+  it('サイコロ0回・壁ブロック中・分岐未選択では 消費されずに null', () => {
+    expect(rollWith(1)).toBeNull();
+    useGame.setState({ save: { ...save(), dice: 2, stages: { ...save().stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, sugorokuNode: 'n5' } } } });
+    // wall3 未突破 → null（サイコロ減らない）
+    expect(rollWith(2)).toBeNull();
+    expect(save().dice).toBe(2);
+    // wall3 突破済みでも branch 未選択 → null
+    useGame.setState({ save: { ...save(), stages: { ...save().stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, wall3: true, sugorokuNode: 'n5' } } } });
+    expect(rollWith(2)).toBeNull();
+    expect(save().dice).toBe(2);
+  });
+
+  it('良いマス（たから・なかま・もう1かい・パワーアップ）と 悪いマス（1マスもどる・つよいモヤ）が 正しく動く', () => {
+    useGame.setState({ save: { ...save(), dice: 5 } });
+
+    // n0 + 1 -> n1 (たから +10)
+    const r1 = rollWith(1)!;
+    expect(r1.move.final).toBe('n1');
+    expect(r1.event).toEqual({ kind: 'treasure', medals: 10, alreadyClaimed: false });
+    expect(save().medals).toBe(10);
+    expect(save().dice).toBe(4);
+
+    // n1 + 1 -> n2 (なかまマス)
+    const r2 = rollWith(1)!;
+    expect(r2.move.final).toBe('n2');
+    expect(r2.event.kind).toBe('ally');
+    if (r2.event.kind === 'ally') {
+      expect(r2.event.drop).not.toBeNull();
+      expect(stageOf(1).wildIds).toContain(r2.event.drop!.id);
+    }
+
+    // n2 + 1 -> n3 (🌀 1マスもどる -> n2 に戻り、メダルや仲間は減らない)
+    const medalsBeforeBack = save().medals;
+    const colBeforeBack = JSON.stringify(save().collection);
+    const r3 = rollWith(1)!;
+    expect(r3.move).toMatchObject({ landed: 'n3', final: 'n2', bouncedBack: true });
+    expect(r3.event).toEqual({ kind: 'back', from: 'n3', to: 'n2' });
+    expect(save().medals).toBe(medalsBeforeBack);
+    expect(JSON.stringify(save().collection)).toBe(colBeforeBack);
+
+    // n2 + 2 -> n4 (🚀 もう1かい: dice -1 +1 で 増減なし)
+    const diceBeforeRocket = save().dice;
+    const r4 = rollWith(2)!;
+    expect(r4.move.final).toBe('n4');
+    expect(r4.event).toEqual({ kind: 'extraDice', added: 1, alreadyClaimed: false });
+    expect(save().dice).toBe(diceBeforeRocket);
+
+    // n4 + 3 -> n5 で 強制ストップ (wall3)
+    const r5 = rollWith(3)!;
+    expect(r5.move).toMatchObject({ final: 'n5', stoppedByWall: 3, stepsUnused: 2 });
+    expect(r5.event).toEqual({ kind: 'wall', wall: 3, stoppedEarly: true });
+
+    // バトルをしても すごろくの位置が もどらない
+    useGame.getState().startBattle('boss', { kind: 'wall', tile: 3 });
+    useGame.getState().completeBattle(clearedBattle(10, 'boss', { won: true }), 60);
+    expect(sugorokuNodeOf(stage1())).toBe('n5');
+    expect(stage1().wall3).toBe(true);
+
+    // わかれみち: safe ルートで n5 + 2 -> n7a (✨ パワーUP)
+    useGame.getState().chooseSugorokuBranch('safe');
+    const r6 = rollWith(2)!;
+    expect(r6.move.final).toBe('n7a');
+    expect(r6.event).toEqual({ kind: 'powerup', alreadyActive: false });
+    expect(save().powerUp).toBe(true);
+
+    // バトル開始で battlePowerUp=true になり、途中離脱では消えず、完了で消費される
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 3 });
+    expect(useGame.getState().battlePowerUp).toBe(true);
+    expect(save().powerUp).toBe(true);
+    useGame.getState().go('quest');
+    expect(save().powerUp).toBe(true);
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 3 });
+    useGame.getState().completeBattle(clearedBattle(10, 'adventure'), 60);
+    expect(save().powerUp).toBe(false);
+    expect(useGame.getState().battlePowerUp).toBe(false);
+    expect(sugorokuNodeOf(stage1())).toBe('n7a');
+  });
+
+  it('つよい敵・レアなかまルート と つよいモヤ ボーナス(+10)・ぬしゴール', () => {
+    useGame.setState({
+      save: {
+        ...save(),
+        dice: 6,
+        stages: { ...save().stages, 1: { unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, sugorokuNode: 'n5' } },
+      },
+    });
+    // bold ルートで n5 + 1 -> n6b (つよいモヤ)
+    const r1 = rollWith(1, 'bold')!;
+    expect(r1.move.final).toBe('n6b');
+    expect(r1.event).toMatchObject({ kind: 'strongMoya', bonus: 10 });
+
+    // つよいモヤのバトルをクリア → メダル +10 ボーナス
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 4, strong: true });
+    useGame.getState().completeBattle(clearedBattle(12, 'adventure'), 60);
+    expect(useGame.getState().summary).toMatchObject({ strongBonus: 10, medals: 22 });
+
+    // n6b + 1 -> n7b (レアなかま ★2以上)
+    const r2 = useGame.getState().rollSugorokuDice({ rng: seededRng(3) })!;
+    if (r2.move.final === 'n7b' && r2.event.kind === 'ally' && r2.event.drop) {
+      expect(['pikaichi', 'ikkaku', 'suginoo', 'ichibanboshi']).toContain(r2.event.drop.id);
+    }
+
+    // ゴール到達後は サイコロを振っても null
+    useGame.setState({ save: { ...save(), dice: 2, stages: { ...save().stages, 1: { ...stage1(), wall6: true, sugorokuNode: SUGOROKU_GOAL } } } });
+    expect(useGame.getState().rollSugorokuDice()).toBeNull();
+    expect(SUGOROKU_START).toBe('n0');
   });
 });

@@ -1,0 +1,887 @@
+/* かけモン — 本格すごろくマップ（18マス・わかれみち分岐・3Dサイコロ演出・完全無音）。
+   styles-quest.css の あとに 読みこんで、すごろく盤面・立体サイコロ・ドック・イベントモーダルを 整える。 */
+
+.quest-shake {
+  position: absolute;
+  inset: 0;
+}
+
+/* ヘッダーの すすめ状態バッジ */
+.quest-head-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.quest-goal-pill,
+.quest-powerup-pill {
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.3);
+}
+
+.quest-goal-pill {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ink);
+}
+
+.quest-powerup-pill {
+  background: linear-gradient(#fff3a3, #ff8fb4);
+  color: var(--ink);
+  animation: ready-pulse 1.1s ease-in-out infinite;
+}
+
+/* スクロールする すごろく盤面 */
+.quest-board-scroll {
+  position: absolute;
+  z-index: 2;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.quest-board-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.quest-board-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+}
+
+.quest-board-y {
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.quest-board-x button {
+  touch-action: pan-x;
+}
+
+.quest-board-y button {
+  touch-action: pan-y;
+}
+
+.quest-board-inner {
+  position: relative;
+}
+
+/* 道路の 状態 */
+.quest-road-chosen .quest-road-fill {
+  stroke: #b5ecff;
+}
+
+.quest-road-chosen .quest-road-dots {
+  stroke: #3c9cd6;
+}
+
+.quest-road-off {
+  opacity: 0.36;
+}
+
+/* わかれみち標識 */
+.quest-sign {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 5px 0 var(--ink);
+  transition: transform 0.08s, opacity 0.15s;
+}
+
+.quest-sign:active {
+  transform: translateY(3px);
+}
+
+.quest-sign-safe {
+  background: linear-gradient(#f2ffe9, #b7f5a6);
+  color: #195e29;
+}
+
+.quest-sign-bold {
+  background: linear-gradient(#fff1f8, #ffbde0);
+  color: #7c1848;
+}
+
+.quest-sign-on {
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 4px #ffd23f;
+}
+
+.quest-sign-off {
+  opacity: 0.45;
+  filter: grayscale(0.35);
+}
+
+.quest-sign-pulse {
+  animation: ready-pulse 1s ease-in-out infinite;
+}
+
+/* マスの しゅるい別の 台座カラー */
+.quest-tile-offBranch {
+  opacity: 0.42;
+  filter: grayscale(0.35);
+}
+
+.quest-disc-treasure-ahead .quest-disc-side,
+.quest-disc-treasure-now .quest-disc-side {
+  fill: #e09100;
+}
+.quest-disc-treasure-ahead .quest-disc-top,
+.quest-disc-treasure-now .quest-disc-top {
+  fill: #ffe066;
+}
+
+.quest-disc-ally-ahead .quest-disc-side,
+.quest-disc-ally-now .quest-disc-side {
+  fill: #2088c4;
+}
+.quest-disc-ally-ahead .quest-disc-top,
+.quest-disc-ally-now .quest-disc-top {
+  fill: #bfeaff;
+}
+
+.quest-disc-powerup-ahead .quest-disc-side,
+.quest-disc-powerup-now .quest-disc-side {
+  fill: #c2255c;
+}
+.quest-disc-powerup-ahead .quest-disc-top,
+.quest-disc-powerup-now .quest-disc-top {
+  fill: #ffd0e6;
+}
+
+.quest-disc-extraDice-ahead .quest-disc-side,
+.quest-disc-extraDice-now .quest-disc-side {
+  fill: #d9480f;
+}
+.quest-disc-extraDice-ahead .quest-disc-top,
+.quest-disc-extraDice-now .quest-disc-top {
+  fill: #ffd8b8;
+}
+
+.quest-disc-strongMoya-ahead .quest-disc-side,
+.quest-disc-strongMoya-now .quest-disc-side {
+  fill: #5f3dc4;
+}
+.quest-disc-strongMoya-ahead .quest-disc-top,
+.quest-disc-strongMoya-now .quest-disc-top {
+  fill: #d0bfff;
+}
+
+.quest-disc-back-ahead .quest-disc-side,
+.quest-disc-back-now .quest-disc-side {
+  fill: #0c8599;
+}
+.quest-disc-back-ahead .quest-disc-top,
+.quest-disc-back-now .quest-disc-top {
+  fill: #c5f6fa;
+}
+
+.quest-disc-adventure-ahead .quest-disc-side,
+.quest-disc-adventure-now .quest-disc-side {
+  fill: #2f9e44;
+}
+.quest-disc-adventure-ahead .quest-disc-top,
+.quest-disc-adventure-now .quest-disc-top {
+  fill: #d3f9d8;
+}
+
+.quest-tile-claimed .quest-prop {
+  opacity: 0.72;
+}
+
+/* マス名バッジを 18マスに ちょうどいい サイズに */
+.quest-tile .quest-badge {
+  height: 26px;
+  padding: 0 8px;
+  border-width: 3px;
+  font-size: 14px;
+  line-height: 20px;
+  gap: 3px;
+}
+
+.quest-tile-boss .quest-badge {
+  height: 32px;
+  padding: 0 14px;
+  border-width: 3.5px;
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* GSAP が left/top を 動かすため CSS transition を 無効化 */
+.quest-piece {
+  transition: none;
+}
+
+.quest-step-bubble {
+  position: absolute;
+  left: 50%;
+  top: -32px;
+  translate: -50% 0;
+  padding: 2px 12px;
+  border: 3.5px solid var(--ink);
+  border-radius: 999px;
+  background: #ffd23f;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.35);
+}
+
+/* 右上の カメラ補助ボタン */
+.quest-cam-btns {
+  position: absolute;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  gap: 8px;
+}
+
+.quest-cam-btn {
+  min-height: 38px;
+  padding: 3px 12px;
+  border-width: 3px;
+  font-size: 15px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+/* トースト通知 */
+.quest-toast {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 8;
+  padding: 8px 20px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(36, 20, 69, 0.92);
+  color: #ffe066;
+  font-size: 20px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: map-note 3.2s both;
+}
+
+/* 下部アクションドック */
+.quest-dock {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 5px solid var(--ink);
+  border-radius: 30px;
+  background: rgba(255, 250, 240, 0.95);
+  box-shadow: 0 8px 0 rgba(36, 20, 69, 0.35);
+}
+
+.quest-dice-counter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 76px;
+  padding: 0 14px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: linear-gradient(#fffbe0, #ffe27a);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.quest-dice-counter > div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.quest-dice-label {
+  font-size: 12px;
+  color: #5b5078;
+}
+
+.quest-dice-count {
+  font-size: 28px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-main-btn {
+  flex: 1;
+  min-width: 0;
+  height: 76px;
+  min-height: 76px;
+  padding: 6px 20px;
+  border-radius: 24px;
+  gap: 12px;
+  text-align: left;
+}
+
+.quest-main-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.quest-main-btn .btn-main {
+  font-size: 29px;
+  line-height: 1.1;
+}
+
+.quest-main-btn .btn-sub {
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.quest-wall-btn {
+  background: linear-gradient(#ffd0e4, #ff7aa8);
+  color: var(--ink);
+  text-align: center;
+}
+
+.quest-sub-btn {
+  flex: none;
+  height: 76px;
+  min-height: 76px;
+  padding: 6px 16px;
+  border-radius: 22px;
+  gap: 8px;
+  background: linear-gradient(#eef9ff, #bde5ff);
+  text-align: left;
+}
+
+.quest-sub-btn > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.quest-sub-btn b {
+  font-size: 20px;
+}
+
+.quest-sub-btn small {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+/* ───────── 3Dサイコロ演出モーダル ───────── */
+
+.dice-overlay {
+  z-index: 70;
+  background: radial-gradient(circle at 50% 48%, rgba(56, 36, 114, 0.88), rgba(20, 12, 46, 0.92));
+}
+
+.dice-stage {
+  --dice-size: 120px;
+  --dice-half: 60px;
+  position: relative;
+  width: 440px;
+  height: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  perspective: 820px;
+}
+
+.dice-word {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 5;
+}
+
+.dice-word-koro {
+  top: 28px;
+  font-size: 44px;
+  color: #fff7ae;
+}
+
+.dice-word-don {
+  top: 16px;
+  font-size: 70px;
+  color: #ffd23f;
+  text-shadow: var(--outline-5), 0 10px 0 rgba(36, 20, 69, 0.5);
+}
+
+.dice-shadow {
+  position: absolute;
+  top: 274px;
+  width: 140px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(14, 8, 34, 0.55);
+  z-index: 1;
+}
+
+.dice-cube-wrap {
+  position: relative;
+  width: var(--dice-size);
+  height: var(--dice-size);
+  margin-top: 20px;
+  transform-style: preserve-3d;
+  z-index: 3;
+}
+
+.dice-cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  background: #241445;
+  backface-visibility: hidden;
+  box-shadow: inset 0 0 0 2px #241445;
+}
+
+.dice-face-front {
+  transform: rotateY(0deg) translateZ(var(--dice-half));
+}
+.dice-face-back {
+  transform: rotateY(180deg) translateZ(var(--dice-half));
+}
+.dice-face-right {
+  transform: rotateY(90deg) translateZ(var(--dice-half));
+}
+.dice-face-left {
+  transform: rotateY(-90deg) translateZ(var(--dice-half));
+}
+.dice-face-top {
+  transform: rotateX(90deg) translateZ(var(--dice-half));
+}
+.dice-face-bottom {
+  transform: rotateX(-90deg) translateZ(var(--dice-half));
+}
+
+.dice-result-badge {
+  position: absolute;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 5;
+}
+
+.dice-result-num {
+  font-size: 86px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: var(--outline-5), 0 9px 0 rgba(36, 20, 69, 0.45);
+}
+
+.dice-result-3 .dice-result-num {
+  color: #ffd23f;
+}
+
+.dice-result-2 .dice-result-num {
+  color: #9be7ff;
+}
+
+.dice-result-1 .dice-result-num {
+  color: #ffb3cb;
+}
+
+.dice-result-text {
+  padding: 6px 24px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 900;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+/* ───────── わかれみち選択モーダル ───────── */
+
+.branch-overlay {
+  z-index: 66;
+}
+
+.branch-dialog {
+  width: 720px;
+  max-width: calc(100% - 36px);
+  padding: 26px 30px 28px;
+}
+
+.branch-title {
+  margin-bottom: 6px;
+  font-size: 36px;
+}
+
+.branch-sub {
+  margin-bottom: 18px;
+  font-size: 19px;
+  color: #5b5078;
+}
+
+.branch-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.branch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px;
+  border: 5px solid var(--ink);
+  border-radius: 28px;
+  box-shadow: 0 8px 0 var(--ink);
+  text-align: center;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.branch-card:active {
+  transform: translateY(5px);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.branch-card-safe {
+  background: linear-gradient(#f2ffe9, #c8f7be);
+}
+
+.branch-card-bold {
+  background: linear-gradient(#fff2f8, #ffc2df);
+}
+
+.branch-card-icons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-card b {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.branch-card > span:last-child {
+  font-size: 16px;
+  line-height: 1.35;
+  color: #3d315c;
+  word-break: keep-all;
+}
+
+.branch-cancel {
+  min-width: 160px;
+}
+
+/* ───────── 着地イベントモーダル ───────── */
+
+.event-overlay {
+  z-index: 65;
+}
+
+.event-dialog {
+  width: 520px;
+  max-width: calc(100% - 36px);
+  min-width: 0;
+  padding: 26px 30px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.event-dialog .dialog-title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.25;
+}
+
+.event-art {
+  width: 132px;
+  height: 132px;
+  border: 4px solid var(--ink);
+  border-radius: 28px;
+  background: radial-gradient(circle, #fff 30%, #fff1b8 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.event-dialog-strongMoya .event-art {
+  background: radial-gradient(circle, #fff 25%, #dfd0ff 100%);
+}
+
+.event-dialog-back .event-art {
+  background: radial-gradient(circle, #fff 25%, #c5f6fa 100%);
+}
+
+.event-mon-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.event-tag {
+  padding: 2px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 16px;
+}
+
+.event-tag-new {
+  background: #ff5d8f;
+  color: #fff;
+}
+
+.event-reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: #fff3a3;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.event-desc {
+  font-size: 19px;
+  line-height: 1.4;
+  color: #4b3d70;
+  word-break: keep-all;
+}
+
+.event-dialog .dialog-buttons {
+  width: 100%;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.event-dialog .btn-big {
+  min-width: 240px;
+  min-height: 72px;
+  font-size: 28px;
+}
+
+/* ───────── リザルト: サイコロ獲得行 ───────── */
+
+.result-dice {
+  background: linear-gradient(90deg, #fffbe6, #e6f7ff);
+  border-radius: 14px;
+  margin-bottom: 4px;
+}
+
+.result-dice-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-dice-nomiss {
+  padding: 2px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #ffd23f;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+/* ───────── たてむき（スマホ 540×900〜1200） ───────── */
+
+.is-portrait .quest-head-status {
+  position: absolute;
+  left: 12px;
+  top: 84px;
+  z-index: 6;
+  margin-left: 0;
+  gap: 6px;
+}
+
+.is-portrait .quest-goal-pill,
+.is-portrait .quest-powerup-pill {
+  padding: 3px 10px;
+  border-width: 2.5px;
+  font-size: 13.5px;
+}
+
+.is-portrait .quest-cam-btns {
+  right: 12px;
+  gap: 6px;
+}
+
+.is-portrait .quest-cam-btn {
+  min-height: 34px;
+  padding: 2px 9px;
+  font-size: 13.5px;
+}
+
+.is-portrait .quest-tile .quest-badge {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.is-portrait .quest-tile-boss .quest-badge {
+  height: 30px;
+  font-size: 18px;
+}
+
+.is-portrait .quest-sign {
+  padding: 0 8px;
+  border-width: 3px;
+  font-size: 14.5px;
+}
+
+.is-portrait .quest-dock {
+  padding: 8px;
+  gap: 6px;
+  border-width: 4px;
+  border-radius: 26px;
+}
+
+.is-portrait .quest-dice-counter {
+  height: 92px;
+  padding: 0 8px;
+  gap: 4px;
+  border-width: 3px;
+  border-radius: 20px;
+}
+
+.is-portrait .quest-dice-label {
+  font-size: 11px;
+}
+
+.is-portrait .quest-dice-count {
+  font-size: 24px;
+}
+
+.is-portrait .quest-main-btn {
+  height: 92px;
+  min-height: 92px;
+  padding: 6px 8px;
+  gap: 6px;
+  border-width: 4px;
+  border-radius: 22px;
+}
+
+.is-portrait .quest-main-btn .btn-main {
+  font-size: 18.5px;
+  line-height: 1.15;
+}
+
+.is-portrait .quest-main-btn .btn-sub {
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+.is-portrait .quest-sub-btn {
+  height: 92px;
+  min-height: 92px;
+  padding: 6px 8px;
+  gap: 4px;
+  border-width: 4px;
+  border-radius: 20px;
+}
+
+.is-portrait .quest-sub-btn b {
+  font-size: 15px;
+}
+
+.is-portrait .quest-sub-btn small {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.is-portrait .quest-toast {
+  font-size: 16px;
+  padding: 6px 14px;
+  max-width: 500px;
+}
+
+.is-portrait .dice-stage {
+  --dice-size: 108px;
+  --dice-half: 54px;
+  width: 360px;
+  height: 400px;
+}
+
+.is-portrait .dice-word-don {
+  font-size: 60px;
+}
+
+.is-portrait .dice-result-num {
+  font-size: 74px;
+}
+
+.is-portrait .dice-result-text {
+  font-size: 22px;
+}
+
+.is-portrait .branch-dialog {
+  width: 500px;
+  padding: 20px 18px 24px;
+}
+
+.is-portrait .branch-title {
+  font-size: 29px;
+}
+
+.is-portrait .branch-sub {
+  font-size: 16px;
+}
+
+.is-portrait .branch-cards {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.is-portrait .branch-card {
+  padding: 14px 16px;
+  gap: 6px;
+}
+
+.is-portrait .branch-card b {
+  font-size: 20px;
+}
+
+.is-portrait .event-dialog {
+  width: 470px;
+  padding: 22px 20px 26px;
+}
+
+.is-portrait .event-dialog .dialog-title {
+  font-size: 28px;
+}
+
+/* 演出ひかえめ */
+.reduced-fx .quest-powerup-pill,
+.reduced-fx .quest-sign-pulse {
+  animation: none;
+}

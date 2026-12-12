@@ -72,7 +72,7 @@ describe('セーブの 書き出し／読み込み（バックアップ）', () 
     if (!result.ok) return;
     expect(result.save.masteryByDan[5][2].level).toBe(2);
     // ぬしバトルが ひらいていた むかしのセーブは、おおモヤ③・⑥を もう こえている ことに なる
-    expect(result.save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true });
+    expect(result.save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true, sugorokuNode: 'n14' });
     expect(result.save.collection.hanago.count).toBe(2);
     expect(result.save).toMatchObject({ partner: 'fire', medals: 30, party: ['hanago'] });
   });
@@ -102,5 +102,24 @@ describe('セーブの 書き出し／読み込み（バックアップ）', () 
     expect(result.save.party).toEqual([]);
     expect(result.save.stages[5].unlocked).toBe(true);
     expect(result.save.evoPoints).toEqual({});
+  });
+
+  it('すごろく項目（dice・powerUp・sugorokuNode・sugorokuBranch・sugorokuClaimed）も バックアップで そのまま 復元する', () => {
+    const save = played();
+    save.dice = 3;
+    save.powerUp = true;
+    save.stages[2] = {
+      unlocked: true,
+      bossUnlocked: false,
+      bossDefeated: false,
+      wall3: true,
+      sugorokuNode: 'n8a',
+      sugorokuBranch: 'safe',
+      sugorokuClaimed: ['n1', 'n6a', 'n7a', 'n8a'],
+    };
+    const parsed = parseBackup(exportBackup(save, new Date(2026, 11, 12)));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.save).toEqual(save);
   });
 });
