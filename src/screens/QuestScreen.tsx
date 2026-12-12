@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
 import { HomeIcon, IslandIcon, StonesIcon } from '../components/icons';
-import { Backdrop, CrownIcon, Gem, MedalCounter, TypeBadge } from '../components/ui';
+import { Backdrop, CrownIcon, MedalCounter, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, typeOf } from '../data/monsters';
 import { nextPlayableDan, stageOf } from '../data/stages';
 import { matchup, MATCHUP_MARK } from '../engine/affinity';
@@ -9,7 +9,6 @@ import { clearedToday, MAX_DAILY_TICKETS } from '../engine/daily';
 import { masteredCount } from '../engine/mastery';
 import { PARTY_SIZE } from '../engine/party';
 import { BOSS_TILE, QUEST_STEPS, questCleared, questPosition, questTiles, tileTier, type QuestTile } from '../engine/quest';
-import { MULTIPLIERS } from '../engine/types';
 import { FORECAST_LABEL, isWallTile, NUSHI_TILE, WALL_REWARD, wallEnemyId, wallName, wallWon, type WallTile } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
@@ -157,7 +156,7 @@ export function QuestScreen() {
     if (tile.kind === 'boss') {
       if (tile.state === 'ahead') {
         if (!walls.wall6) return setNote('おおモヤ⑥の かべを こえると ぬしと たたかえるよ！');
-        return setNote(`ほうせきを 9こ ひからせると ぬしと たたかえるよ（いま ${lit}こ）`);
+        return setNote(`あと ${9 - lit}もん おぼえると ぬしと たたかえるよ！`);
       }
       return setWallModal(NUSHI_TILE);
     }
@@ -171,7 +170,6 @@ export function QuestScreen() {
   };
 
   const box = (b: { x: number; y: number; w: number; h: number }): CSSProperties => ({ left: b.x, top: b.y, width: b.w, height: b.h });
-  const gemSize = stage.portrait ? 27 : 31;
 
   return (
     <div className={`screen quest-screen quest-theme-${island.theme}`}>
@@ -258,15 +256,7 @@ export function QuestScreen() {
                 {tile.kind === 'stones' ? (
                   'とびいし'
                 ) : boss ? (
-                  <>
-                    ぬし
-                    {tile.state === 'ahead' && (
-                      <span className="quest-badge-gems">
-                        <Gem index={0} level={2} size={18} />
-                        {lit}/9
-                      </span>
-                    )}
-                  </>
+                  'ぬし'
                 ) : tile.state === 'done' ? (
                   <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden="true">
                     <path d="M12 2 L15 8.800 L22.300 9.600 L16.800 14.500 L18.400 21.700 L12 18 L5.600 21.700 L7.200 14.500 L1.700 9.600 L9 8.800 Z" fill="#ffd23f" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
@@ -292,9 +282,9 @@ export function QuestScreen() {
         {!hopping && pieceAt === at && !progress.bossDefeated && <span className="quest-tap">{at === BOSS_TILE ? 'ちょうせん！' : 'タップ！'}</span>}
       </div>
 
-      {/* ほうせき: ひかると コマが すすむ */}
+      {/* ぼうけんの すすみぐあい */}
       <div className="quest-info" style={box(layout.info)}>
-        {!stage.portrait && <p className="quest-info-place">{island.place}</p>}
+        <p className="quest-info-place">{island.place}</p>
         <p className="quest-info-title">
           {progress.bossDefeated ? (
             'ぬしを たおした！'
@@ -306,12 +296,7 @@ export function QuestScreen() {
             </>
           )}
         </p>
-        <div className="quest-info-gems" aria-label={`ほうせき ${lit} / 9`}>
-          {MULTIPLIERS.map((m, i) => (
-            <Gem key={m} index={i} level={mastery[m]?.level ?? 0} size={gemSize} />
-          ))}
-        </div>
-        {!stage.portrait && <p className="quest-info-note">ほうせきが ひかると コマが すすむよ</p>}
+        {!stage.portrait && <p className="quest-info-note">バトルで おぼえると コマが すすむよ</p>}
       </div>
 
       {/* 下の ひとこと: つぎに やること */}

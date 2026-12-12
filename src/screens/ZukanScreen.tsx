@@ -268,7 +268,7 @@ export function ZukanScreen() {
                   : tab === 'partner'
                     ? 'あいぼうが しんかした すがた。ぬしを たおすと…？'
                     : isBossId(entry.monId)
-                      ? `${stageOf(entry.bossOf ?? save.currentDan).name}の どこかに いる ぬし。ほうせきを ぜんぶ ひからせると…？`
+                      ? `${stageOf(entry.bossOf ?? save.currentDan).name}の おくに いる ぬし。ぼうけんマップを すすむと…？`
                       : entry.rarity === 3
                         ? 'まぼろしの かけモン。メダルガチャを つづけると かならず あえる！'
                         : entry.rarity === 2

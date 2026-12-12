@@ -12,6 +12,7 @@ import './styles-phase2.css';
 import './styles-quest.css';
 import './styles-phase3.css';
 import './styles-wall.css';
+import './styles-home.css';
 
 installInputGuard();
 

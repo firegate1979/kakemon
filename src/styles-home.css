@@ -1,0 +1,541 @@
+/* かけモン — ホーム3層レイアウト（ごほうび／あそぶ／そだてる）と ほうせき非表示後のリザルト余白調整。
+   よこむき（1024×768）が きほん。たてむきの上書きは .is-portrait。音は 一切 使わない。 */
+
+/* ───────── ホーム: 3層レイアウト（ヘッダー ＋ ごほうび ＋ あそぶ ＋ そだてる） ───────── */
+
+.home-screen {
+  display: flex;
+  flex-direction: column;
+  padding: 0 32px 20px;
+}
+
+.home-screen .home-head {
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  flex: none;
+  height: 68px;
+  padding: 0;
+  z-index: 5;
+}
+
+.home-reward,
+.home-play,
+.home-dock {
+  position: relative;
+  z-index: 2;
+}
+
+/* ── 上部: ごほうびエリア（大きなガチャボタン ＋ 7マススタンプ） ── */
+
+.home-reward {
+  flex: none;
+  margin-top: 4px;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+  z-index: 3;
+}
+
+.btn-gacha-hero {
+  position: relative;
+  width: 100%;
+  height: 96px;
+  padding: 8px 18px 8px 14px;
+  border-radius: 28px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 14px;
+  text-align: left;
+  overflow: visible;
+  background: linear-gradient(#ffecf3, #f3c4d6);
+}
+
+.btn-gacha-hero.btn-gacha-can {
+  background: linear-gradient(135deg, #ffe0ec 0%, #ff9fc4 55%, #ff78ab 100%);
+}
+
+.btn-gacha-hero.btn-gacha-free {
+  padding-right: 84px;
+  background: linear-gradient(135deg, #fff5be 0%, #ffa8cc 46%, #ff6b9d 100%);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 4px rgba(255, 243, 163, 0.85);
+}
+
+.btn-gacha-hero.btn-gacha-shiny {
+  background: linear-gradient(135deg, #fff7b8 0%, #ffd23f 48%, #ff8fb4 100%);
+  box-shadow: 0 8px 0 var(--ink), 0 0 0 5px rgba(255, 230, 102, 0.95);
+}
+
+.btn-gacha-hero:active {
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.gacha-hero-icon {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.25);
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.gacha-hero-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.gacha-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.05;
+}
+
+.btn-gacha-hero .btn-main {
+  font-size: 35px;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+
+.gacha-hero-shiny-tag {
+  padding: 2px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff3a3;
+  color: #b45309;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.gacha-hero-pill {
+  display: inline-block;
+  padding: 2px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.btn-gacha-can .gacha-hero-pill {
+  background: linear-gradient(#fff5b8, #ffd23f);
+  color: var(--ink);
+  box-shadow: 0 2px 0 rgba(36, 20, 69, 0.25);
+}
+
+.btn-gacha-free .gacha-hero-pill {
+  background: #e8385c;
+  color: #fff;
+  text-shadow: 0 1.5px 0 rgba(36, 20, 69, 0.45);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.btn-gacha-hero .gacha-hero-capsule {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 2;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.btn-gacha-hero .gacha-hero-capsule .daily-badge-count {
+  right: -8px;
+  bottom: -6px;
+}
+
+.home-stamp-panel {
+  height: 96px;
+  padding: 6px 14px 8px;
+  border: 5px solid var(--ink);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 0 rgba(36, 20, 69, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-stamp-panel .stamp-card {
+  gap: 5px;
+}
+
+.home-stamp-panel .stamp-cells {
+  gap: 8px;
+}
+
+/* ── 中央: あそぶエリア（あいぼう＆なかま ＋ ぼうけん＆きょうのダンジョン） ── */
+
+.home-play {
+  flex: 1;
+  min-height: 0;
+  margin: 14px 0;
+  display: grid;
+  grid-template-columns: 368px 1fr;
+  gap: 24px;
+  align-items: center;
+}
+
+.home-screen .home-partner {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.home-screen .home-bubble {
+  right: -20px;
+  top: 4px;
+}
+
+.home-screen .home-menu.home-play-actions {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+
+.home-play-actions .btn-adventure {
+  height: 158px;
+  border-radius: 38px;
+  padding: 10px 96px 10px 108px;
+}
+
+.home-play-actions .btn-adventure .btn-main {
+  font-size: 56px;
+}
+
+.home-play-actions .btn-adventure .btn-sub {
+  font-size: 19px;
+  white-space: nowrap;
+}
+
+.home-play-actions .btn-dungeon {
+  height: 124px;
+  border-radius: 30px;
+  padding: 8px 96px 8px 20px;
+}
+
+.home-play-actions .btn-dungeon.btn-locked {
+  padding-right: 18px;
+}
+
+.home-play-actions .btn-dungeon .btn-main {
+  font-size: 33px;
+}
+
+.home-play-actions .btn-dungeon .btn-sub {
+  font-size: 16.5px;
+}
+
+/* ── 下部: そだてるドック（なかま・がったい・ずかん の3つ） ── */
+
+.home-dock {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.home-dock .btn {
+  position: relative;
+  height: 128px;
+  padding: 10px 16px;
+  border-radius: 30px;
+  flex-direction: row;
+  justify-content: center;
+  gap: 14px;
+  text-align: left;
+}
+
+.home-dock-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.home-dock .btn-main {
+  font-size: 32px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.home-dock .btn-sub {
+  font-size: 16.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.home-dock .fusion-badge-evolve {
+  width: auto;
+  height: 34px;
+  right: 10px;
+  top: -15px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.home-dock .fusion-badge:not(.fusion-badge-evolve) {
+  right: 8px;
+  top: -14px;
+}
+
+/* ───────── たてむき（スマホ） ───────── */
+
+.is-portrait .home-screen {
+  padding: 0 20px 20px;
+}
+
+.is-portrait .home-screen .home-head {
+  height: 66px;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
+.is-portrait .home-reward {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.is-portrait .btn-gacha-hero {
+  height: 92px;
+  padding: 8px 16px 8px 12px;
+  gap: 12px;
+}
+
+.is-portrait .btn-gacha-hero.btn-gacha-free {
+  padding-right: 78px;
+}
+
+.is-portrait .gacha-hero-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.is-portrait .btn-gacha-hero .btn-main {
+  font-size: 32px;
+}
+
+.is-portrait .gacha-hero-pill {
+  padding: 2px 12px;
+  font-size: 16.5px;
+}
+
+.is-portrait .btn-gacha-hero .gacha-hero-capsule {
+  right: 12px;
+  top: 50%;
+}
+
+.is-portrait .home-stamp-panel {
+  height: 64px;
+  padding: 0 14px;
+  border-width: 4px;
+  border-radius: 22px;
+  box-shadow: 0 6px 0 rgba(36, 20, 69, 0.32);
+}
+
+.is-portrait .home-stamp-panel .stamp-card {
+  flex-direction: row;
+  gap: 10px;
+}
+
+.is-portrait .home-stamp-panel .stamp-cells {
+  gap: 7px;
+}
+
+.is-portrait .home-stamp-panel .stamp-card-label {
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.is-portrait .home-play {
+  flex: 1;
+  min-height: 0;
+  margin: 10px 0 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.is-portrait .home-screen .home-partner {
+  flex: 1;
+  min-height: 0;
+  gap: 4px;
+}
+
+.is-portrait .home-screen .home-bubble {
+  right: -28px;
+  top: 2px;
+}
+
+.is-portrait .home-screen .home-menu.home-play-actions {
+  flex: none;
+  gap: 12px;
+}
+
+.is-portrait .home-play-actions .btn-adventure {
+  height: 118px;
+  border-radius: 34px;
+  padding: 8px 80px 8px 90px;
+}
+
+.is-portrait .home-play-actions .btn-adventure .btn-main {
+  font-size: 48px;
+}
+
+.is-portrait .home-play-actions .btn-adventure .btn-sub {
+  font-size: 17px;
+}
+
+.is-portrait .home-play-actions .btn-dungeon {
+  height: 92px;
+  border-radius: 26px;
+  padding: 6px 76px 6px 14px;
+}
+
+.is-portrait .home-play-actions .btn-dungeon.btn-locked {
+  padding-right: 12px;
+}
+
+.is-portrait .home-play-actions .btn-dungeon .btn-main {
+  font-size: 27px;
+}
+
+.is-portrait .home-play-actions .btn-dungeon .btn-sub {
+  font-size: 14.5px;
+}
+
+.is-portrait .home-dock {
+  gap: 12px;
+}
+
+.is-portrait .home-dock .btn {
+  height: 118px;
+  padding: 6px 4px;
+  border-radius: 26px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.is-portrait .home-dock-text {
+  align-items: center;
+  gap: 1px;
+}
+
+.is-portrait .home-dock .btn-main {
+  font-size: 23px;
+}
+
+.is-portrait .home-dock .btn-sub {
+  font-size: 13px;
+}
+
+.is-portrait .home-dock .fusion-badge-evolve {
+  height: 28px;
+  right: 6px;
+  top: -13px;
+  padding: 0 9px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+/* ───────── リザルト（ほうせき非表示後の余白バランス調整） ───────── */
+
+.result-title {
+  top: 72px;
+}
+
+.result-main {
+  top: 184px;
+  height: 274px;
+}
+
+.result-review {
+  left: 50%;
+  top: 484px;
+  width: auto;
+  translate: -50% 0;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 20px;
+  font-size: 19px;
+}
+
+.result-notice {
+  top: 556px;
+}
+
+.result-buttons {
+  bottom: 42px;
+}
+
+.is-portrait .result-title {
+  top: auto;
+}
+
+.is-portrait .result-main {
+  top: auto;
+  height: auto;
+}
+
+.is-portrait .result-review {
+  left: auto;
+  top: auto;
+  translate: none;
+  padding: 0 18px 2px;
+}
+
+.is-portrait .result-notice {
+  top: auto;
+}
+
+.is-portrait .result-buttons {
+  bottom: auto;
+}
+
+/* ───────── えんしゅつ ひかえめ ───────── */
+
+.reduced-fx .gacha-hero-capsule {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gacha-hero-capsule,
+  .btn-gacha-hero.btn-ready {
+    animation: none;
+  }
+}

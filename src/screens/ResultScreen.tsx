@@ -2,14 +2,13 @@ import gsap from 'gsap';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StampCard } from '../components/daily';
 import { ChestIcon } from '../components/icons';
-import { Backdrop, BagIcon, CrownIcon, Gem, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
+import { Backdrop, BagIcon, CrownIcon, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
 import { DUNGEON_THEME_DEFS } from '../engine/dungeon';
 import { evolvableBases } from '../engine/fusion';
 import { GACHA_COST } from '../engine/gacha';
-import { MULTIPLIERS } from '../engine/types';
 import { NUSHI_TILE, wallEnemyId, wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
@@ -23,9 +22,7 @@ export function ResultScreen() {
   const go = useGame((s) => s.go);
   const setFusionBase = useGame((s) => s.setFusionBase);
   const [shownMedals, setShownMedals] = useState(0);
-  const [gemStep, setGemStep] = useState(0); // 何こ目の ほうせきまで 新しい色を見せたか
   const { portrait, h: stageH } = useStage();
-  const gemsRef = useRef<HTMLDivElement>(null);
 
   const earned = summary?.medals ?? 0;
   // きょうの なかま（バッグの中）: さいしょに まとめて あける。あけおわってから メダルを 数える
@@ -82,24 +79,10 @@ export function ResultScreen() {
       ease: 'power1.out',
       onUpdate: () => setShownMedals(Math.round(proxy.v)),
     });
-    const timer = window.setInterval(() => setGemStep((n) => (n < 9 ? n + 1 : n)), 130);
     return () => {
       tween.kill();
-      window.clearInterval(timer);
     };
   }, [earned, dropsDone, wallLost]);
-
-  useEffect(() => {
-    if (!summary || gemStep === 0 || gemStep > 9) return;
-    const b = gemStep;
-    const before = summary.before[b]?.level ?? 0;
-    const after = summary.after[b]?.level ?? 0;
-    if (after <= before) return;
-    // たてむきは ほうせきの位置が変わるので実測する
-    const [x, y] = (portrait ? stagePoint(gemsRef.current?.children[b - 1], 0.5, 0.4) : null) ?? [232 + (b - 1) * 70, 520];
-    fx()?.stars(x, y, after === 2 ? 10 : 5, 0.55);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gemStep, summary]);
 
   if (!summary) {
     return (
@@ -142,7 +125,7 @@ export function ResultScreen() {
           ? wall.revengeMax
             ? `リベンジ さいだい！ つぎは モヤが ${wall.revengeNext}% うすいよ！`
             : `つぎは リベンジ！ モヤが ${wall.revengeNext}% うすく なるよ！`
-          : 'メダルも ほうせきも ぜんぶ もちかえり！ そだてて また いどもう！',
+          : 'メダルは ぜんぶ もちかえり！ そだてて また いどもう！',
     };
   } else if (wallWonHere && wall?.firstWin && (wall.rewardMedals > 0 || wall.rewardMon)) {
     notice =
@@ -190,7 +173,7 @@ export function ResultScreen() {
   } else if (summary.bossJustUnlocked) {
     notice = {
       className: 'result-notice',
-      content: `ほうせきが ぜんぶ ひかった！ ぬしの ${MONS[bossId].name}が めを さました…！`,
+      content: `${dan}のだん ぜんぶ おぼえた！ ぬしの ${MONS[bossId].name}が めを さました…！`,
     };
   } else if (newIsland) {
     notice = {
@@ -209,7 +192,7 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -349,24 +332,6 @@ export function ResultScreen() {
             )}
           </div>
         )}
-      </div>
-
-      <div className="result-gems" ref={gemsRef}>
-        {MULTIPLIERS.map((b, i) => {
-          const before = summary.before[b]?.level ?? 0;
-          const after = summary.after[b]?.level ?? 0;
-          const shown = gemStep > i ? after : before;
-          const up = gemStep > i && after > before;
-          return (
-            <span key={b} className={`home-gem${up ? ' gem-up' : ''}`}>
-              <Gem index={i} level={shown} size={portrait ? 44 : 50} />
-              <span className="home-gem-text">
-                {dan}×{b}
-              </span>
-              {up && <span className="gem-up-mark">UP!</span>}
-            </span>
-          );
-        })}
       </div>
 
       {review && (

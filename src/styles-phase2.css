@@ -660,7 +660,7 @@
   box-shadow: 0 6px 0 var(--ink);
   display: grid;
   grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto auto auto;
+  grid-template-rows: auto auto auto;
   align-content: center;
   justify-items: center;
   align-items: center;

@@ -1,21 +1,20 @@
 import { useState } from 'react';
-import { CrownIcon, Gem, MedalCounter, TypeBadge } from '../components/ui';
+import { CrownIcon, MedalCounter, TypeBadge } from '../components/ui';
 import { MONS } from '../data/monsters';
 import { prevDan, STAGES, type StageDef } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
-import { MULTIPLIERS } from '../engine/types';
 import { useStage } from '../layout/StageContext';
 import { tallness } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { hasSaveData, masteryOf, stageProgress } from '../store/saveData';
+import { hasSaveData, stageProgress } from '../store/saveData';
 
 type IslandState = 'open' | 'fog' | 'soon';
 
 /**
  * しまえらび（ちず）: 10この しまが 順番に ならぶ（よこむき 5×2・たてむき 2×5。スクロールなし）。
  * - ひらいた しまを タップすると、その しまの すごろくマップへ 直接 すすむ（はじめての しまは とびいしから）。ぬしを たおすと 次の しまの モヤが はれる。
- * - 1まいに: だんの 数・ばしょの 名前・ぞくせい・ほうせき 9こ・ぬし（かげ／おうかん）・ずかんの すすみぐあい。
+ * - 1まいに: だんの 数・ばしょの 名前・ぞくせい・ぬし（かげ／おうかん）・ずかんの すすみぐあい。
  */
 export function MapScreen() {
   const save = useGame((s) => s.save);
@@ -24,8 +23,7 @@ export function MapScreen() {
   const { portrait, h } = useStage();
   const [note, setNote] = useState<string | null>(null);
   const k = portrait ? tallness(h) : 0;
-  const artSize = portrait ? Math.round(64 + 30 * k) : 92;
-  const gemSize = portrait ? 17 : 17;
+  const artSize = portrait ? Math.round(70 + 32 * k) : 104;
 
   const stateOf = (s: StageDef): IslandState => (!s.playable ? 'soon' : stageProgress(save, s.dan).unlocked ? 'open' : 'fog');
 
@@ -57,7 +55,6 @@ export function MapScreen() {
         {STAGES.map((s, i) => {
           const state = stateOf(s);
           const progress = stageProgress(save, s.dan);
-          const mastery = masteryOf(save, s.dan);
           const here = state === 'open' && s.dan === save.currentDan;
           const total = s.wildIds.length + (s.bossId ? 1 : 0);
           const found = ownedCount(save.collection, s.wildIds) + (progress.bossDefeated ? 1 : 0);
@@ -94,11 +91,6 @@ export function MapScreen() {
                       </svg>
                       <b>{found}</b>/{total}
                     </span>
-                  </span>
-                  <span className="map-gems" aria-label={`ほうせき ${MULTIPLIERS.filter((b) => (mastery[b]?.level ?? 0) >= 2).length} / 9`}>
-                    {MULTIPLIERS.map((b, gi) => (
-                      <Gem key={b} index={gi} level={mastery[b]?.level ?? 0} size={gemSize} />
-                    ))}
                   </span>
                   {here && <span className="map-here">いま ここ</span>}
                 </>
