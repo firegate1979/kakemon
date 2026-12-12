@@ -54,6 +54,7 @@ function play(start: BattleState, opts: PlayOptions = {}) {
       const r = answer(s, -1);
       misses.push(r.event as MissEvent);
       s = r.state;
+      if (s.finished) break;
     }
     const r = answer(s, currentQuestion(s).answer);
     hits.push(r.event as HitEvent);
@@ -69,11 +70,11 @@ const TANK = teamStats(['mikazukin', 'nijipega'], true);
 describe('学習の芯は パーティが だれでも 変わらない', () => {
   const patterns: ((n: number) => boolean)[] = [() => false, (n) => n % 3 === 1, (n) => n === 0 || n === 7, () => true];
 
-  it('かならず 12問（ぬしは 9問）。出る問題・じゅんばん・おぼえ度の記録は まったく同じ', () => {
+  it('やさしいで 12問（ぬしは 9問）。出る問題・じゅんばん・おぼえ度の記録は まったく同じ', () => {
     for (let seed = 1; seed <= 25; seed++) {
       for (const wrongAt of patterns) {
         for (const mode of ['adventure', 'boss'] as const) {
-          const p = mode === 'boss' ? buildBoss(seededRng(seed)) : plan(seed);
+          const p = { ...(mode === 'boss' ? buildBoss(seededRng(seed)) : plan(seed)), difficulty: 'easy' as const };
           const solo = play(createBattle(mode, p), { wrongAt });
           for (const t of [STRONG, TANK]) {
             for (const arm of [false, true]) {
@@ -111,24 +112,13 @@ describe('学習の芯は パーティが だれでも 変わらない', () => {
     expect(state.results[0].firstTryCorrect).toBe(false);
   });
 
-  it('まちがえても げんき（HP）は へらない・ゲージも へらない（せめない）', () => {
-    // てきが つよくても、まちがいだけでは げんきは 1 も へらない
+  it('カウンターで げんきは へるが ゲージは へらない', () => {
     const p = withEnemies(plan(4), { hp: 99999, attack: 30 });
-    let s = createBattle('adventure', p);
-    for (let i = 0; i < 20; i++) {
-      const before = s;
-      const r = answer(s, -1);
-      s = r.state;
-      expect(r.event.type).toBe('miss');
-      expect(s.partyHp).toBe(before.partyHp);
-      expect(s.gauge).toBe(before.gauge);
-      expect(s.downs).toBe(0);
-    }
-    // ぜんぶ いっぱつ と、まいかい 1回 まちがえる のとで、うける こうげきは 同じ
     const clean = play(createBattle('adventure', p));
     const messy = play(createBattle('adventure', p), { wrongAt: () => true });
-    expect(messy.hits.map((e) => e.attack?.damage ?? 0)).toEqual(clean.hits.map((e) => e.attack?.damage ?? 0));
-    expect(messy.state.partyHp).toBe(clean.state.partyHp);
+    expect(messy.state.won).toBe(false);
+    expect(clean.state.won).not.toBe(false);
+    expect(messy.misses[0].counter?.damage).toBe(10);
     // ゲージは まちがえた問題で ふえないだけ
     let g = createBattle('adventure', withEnemies(plan(4), WALL));
     g = answer(g, currentQuestion(g).answer).state;
@@ -140,9 +130,9 @@ describe('学習の芯は パーティが だれでも 変わらない', () => {
     expect(g.gauge).toBe(2);
   });
 
-  it('負けは ない: どんなに つよい てきでも かならず さいごまで いける', () => {
+  it('やさしい: 何回 ダウンしても さいごまで いける', () => {
     const p = withEnemies(plan(2), { hp: 99999, attack: 999 });
-    const { state, hits } = play(createBattle('adventure', p), { wrongAt: () => true });
+    const { state, hits } = play(createBattle('adventure', { ...p, difficulty: 'easy' }), { wrongAt: () => true });
     expect(state.finished).toBe(true);
     expect(hits).toHaveLength(12);
     expect(state.partyHp).toBeGreaterThan(0);
@@ -257,7 +247,7 @@ describe('ステップ1: てきの HP と なかまの ついげき', () => {
       expect(state.partyHp).toBe(90);
       expect(state.cleared).toBeGreaterThanOrEqual(4);
       // ぜんぶ やり直しでも（ダメージは 答えの数だけ 入るので）同じ ところで はれる
-      const retry = play(createBattle('adventure', buildAdventure(initialMastery(), seededRng(seed))), { wrongAt: () => true });
+      const retry = play(createBattle('adventure', { ...buildAdventure(initialMastery(), seededRng(seed)), difficulty: 'easy' }), { wrongAt: () => true });
       expect(retry.hits.map((e, i) => (e.enemyDefeated ? i + 1 : 0)).filter((n) => n > 0).slice(0, 3)).toEqual([3, 7, 9]);
     }
   });
@@ -306,17 +296,17 @@ describe('ステップ2: みかたの げんき（HP）と てきの こうげ�
     expect(state.downs).toBe(0);
   });
 
-  it('よこくの たまは こたえた問題数で つく（orbsLit）', () => {
+  it('よこくの たまは ふつうでは 誤答でも つく（orbsLit）', () => {
     let s = createBattle('adventure', withEnemies(plan(4), WALL));
     expect(orbsLit(s)).toBe(0);
     s = answer(s, -1).state;
-    expect(orbsLit(s)).toBe(0); // まちがいでは すすまない
-    s = answer(s, currentQuestion(s).answer).state;
     expect(orbsLit(s)).toBe(1);
     s = answer(s, currentQuestion(s).answer).state;
     expect(orbsLit(s)).toBe(2);
     s = answer(s, currentQuestion(s).answer).state;
     expect(orbsLit(s)).toBe(0);
+    s = answer(s, currentQuestion(s).answer).state;
+    expect(orbsLit(s)).toBe(1);
   });
 
   it('こうげきの番に モヤを はらせば、たまは とんでこない', () => {
@@ -342,16 +332,14 @@ describe('ステップ2: みかたの げんき（HP）と てきの こうげ�
     expect(hit.attack).toEqual({ raw: 20, scaled: 20, guard: false, guardSlot: null, exposed: false, damage: 10, blocked: 10, hpAfter: 90, down: false, hpRevived: 90, retreat: false, rage: 0, charge: 0, chargeBonus: 0, regen: 0, enemyHpAfter: hit.hpAfter });
   });
 
-  it('げんきが 0 に なっても 負けない: その場で はんぶん ふっかつ（ダウン +1）', () => {
+  it('ふつうは 1回目で はんぶん ふっかつ、2回目で てったい', () => {
     const p = withEnemies(plan(4), { hp: 99999, attack: 60 });
     const { hits, state } = play(createBattle('adventure', p));
     expect(hits[2].attack).toMatchObject({ damage: 60, hpAfter: 40, down: false, hpRevived: 40 });
     expect(hits[5].attack).toMatchObject({ damage: 60, hpAfter: 0, down: true, hpRevived: 50 });
-    expect(hits[8].attack).toMatchObject({ hpAfter: 0, down: true, hpRevived: 50 });
-    expect(state.downs).toBe(2);
-    expect(state.partyHp).toBe(50);
-    expect(state.finished).toBe(true);
-    expect(state.results).toHaveLength(12);
+    expect(hits[8].attack).toMatchObject({ hpAfter: 0, down: true, hpRevived: 0, retreat: true });
+    expect(state).toMatchObject({ downs: 2, partyHp: 0, finished: true, won: false });
+    expect(state.results).toHaveLength(9);
     // しんか＋❤ で さいだいHP が 大きければ、はんぶんも 大きい
     const big = play(createBattle('adventure', withEnemies(plan(4), { hp: 99999, attack: 999 }), teamStats(['nijipega'], true)));
     expect(big.hits[2].attack).toMatchObject({ down: true, hpRevived: 90 });
@@ -372,7 +360,7 @@ describe('ステップ2: みかたの げんき（HP）と てきの こうげ�
   it('げんきボーナスは おわった時に メダルへ 入る（とちゅうでは 入らない）', () => {
     for (const [attack, want] of [[0, 3], [10, 2], [20, 1], [60, 0]] as const) {
       const p = withEnemies(plan(4), { hp: 99999, attack });
-      const { hits, state } = play(createBattle('adventure', p));
+      const { hits, state } = play(createBattle('adventure', { ...p, difficulty: 'easy' }));
       expect(hits.slice(0, 11).every((e) => e.genkiBonus === 0)).toBe(true);
       expect(hits[11].genkiBonus).toBe(want);
       expect(state.genkiBonus).toBe(want);
@@ -390,14 +378,14 @@ describe('ステップ2: みかたの げんき（HP）と てきの こうげ�
     expect(play(createBattle('adventure', p, teamStats(['nijipega', 'sakukon']))).state.genkiBonus).toBe(2);
   });
 
-  it('安全設計: いまの てき（★1〜★3・ぬし）では、なかまなしでも げんきは 0 に ならない', () => {
+  it('やさしいでは いまの てき（★1〜★3・ぬし）に なかまなしでも ダウンしない', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const rng = seededRng(seed);
       const rarities = Array.from({ length: 12 }, () => (1 + Math.floor(rng() * 3)) as 1 | 2 | 3);
-      const adv = play(createBattle('adventure', buildAdventure(masteryAt(1), seededRng(seed), { rarities })), { wrongAt: () => true });
+      const adv = play(createBattle('adventure', buildAdventure(masteryAt(1), seededRng(seed), { rarities, difficulty: 'easy' })), { wrongAt: () => true });
       expect(adv.state.downs).toBe(0);
       expect(adv.state.partyHp).toBeGreaterThanOrEqual(10);
-      const boss = play(createBattle('boss', buildBoss(seededRng(seed))), { wrongAt: () => true });
+      const boss = play(createBattle('boss', buildBoss(seededRng(seed), { difficulty: 'easy' })), { wrongAt: () => true });
       expect(boss.state.downs).toBe(0);
       expect(boss.state.partyHp).toBeGreaterThanOrEqual(20);
     }

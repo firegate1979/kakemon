@@ -322,15 +322,15 @@ describe('バトル', () => {
     expect(state.results.map((r) => r.b)).toEqual(start.questions.map((q) => q.b));
   });
 
-  it('まちがいは減点なし: HPもメダルも変わらず、同じ問題をもう一度', () => {
+  it('ふつうの まちがい: HPがへり、メダルはそのままで 同じ問題をもう一度', () => {
     const s = adventure();
     const q = currentQuestion(s);
     const wrong = q.choices.find((c) => c !== q.answer)!;
     const { state, event } = answer(s, wrong);
-    expect(event).toEqual({ type: 'miss', chosen: wrong, correctAnswer: q.answer, orbAdvanced: false, orbs: 0 });
+    expect(event).toMatchObject({ type: 'miss', chosen: wrong, correctAnswer: q.answer, orbAdvanced: true, orbs: 1, counter: { damage: 10 } });
     expect(state.enemies[0].hp).toBe(s.enemies[0].hp);
     expect(state.medalsEarned).toBe(0);
-    expect(state.partyHp).toBe(s.partyHp);
+    expect(state.partyHp).toBe(s.partyHp - 10);
     expect(currentQuestion(state)).toBe(q);
     expect(state.results).toHaveLength(0);
   });
@@ -408,8 +408,8 @@ describe('バトル', () => {
     expect(state.enemies[0].hp).toBe(0);
     expect(events[8]).toMatchObject({ enemyDefeated: true, finished: true, word: 'ドッカーン！' });
     expect(events.slice(0, 8).every((e) => !e.enemyDefeated)).toBe(true);
-    // 途中で何回まちがえても、最後はかならず0になる（やり直しは メダル0 → ボーナスの5だけ）
-    let s = start;
+    // やさしい なら 全問やり直しでも、さいごに 撃破ボーナスの5メダル。
+    let s = { ...start, difficulty: 'easy' as const } as BattleState;
     while (!s.finished) {
       s = answer(s, -1).state;
       s = answer(s, currentQuestion(s).answer).state;

@@ -3,10 +3,10 @@ import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchu
 import { rollsDrop } from './drops';
 import { BASE_UNIT, scaled, toUnit } from './scale';
 import { damageTaken, SOLO_TEAM, type TeamStats } from './party';
-import type { BattlePlan, EnemyPlan, WallRules } from './session';
+import type { BattlePlan, Difficulty, EnemyPlan, WallRules } from './session';
 import { learnedPartnerSkills, PARTNER_GAUGE_MAX, type PartnerSkillId } from './partnerSkills';
 import { skillAoeBonusValue, skillHealValue, skillOf, type ActiveSkillDef, type SkillKind } from './skills';
-import type { Question, QuestionResult } from './types';
+import { isMultiplication, type Question, type QuestionResult } from './types';
 
 export type BattleMode = 'adventure' | 'boss';
 
@@ -88,7 +88,8 @@ export interface SkillUseEvent {
 
 export interface BattleState {
   mode: BattleMode;
-  /** 出る問題（ぼうけん12問・ぬし9問）。てきの HP に よらず かならず ぜんぶ 出る */
+  difficulty: Difficulty;
+  /** 出題順。通常ぼうけんは12問、ぬしは9問ずつ出る。 */
   questions: Question[];
   /** いま 何問目か（0 はじまり・とおし） */
   questionIndex: number;
@@ -109,9 +110,9 @@ export interface BattleState {
   finished: boolean;
   /** パーティの つよさ（HP・ついげき・ぼうぎょ・ひっさつ）。出題と おぼえ度には 関係しない */
   team: TeamStats;
-  /** みんなの げんき（HP）。まちがえても へらない。へるのは モヤモヤだまの 時だけ */
+  /** みんなの げんき（HP）。 */
   partyHp: number;
-  /** げんきが 0 になって わけてもらった回数（負けには ならない） */
+  /** げんきが 0 になった回数（てったいを ふくむ）。 */
   downs: number;
   /** ひっさつゲージ（0〜5） */
   gauge: number;
@@ -135,11 +136,11 @@ export interface BattleState {
   gaugeGain?: number;
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。ない時は いつもの バトル */
   wall?: WallRules;
-  /** かべバトル: おわった時に かったか（モヤを 0 に できたか）。おわるまで・ふつうの バトルは ない */
+  /** おわった時に かったか。ふつうの バトルで クリアした時は 省略。 */
   won?: boolean;
-  /** かべバトル: いま ついている モヤモヤだま（こたえるたびに 1つ・スリルで まちがえると もう 1つ） */
+  /** リーダーの モヤモヤだまの 点灯数。 */
   orbCount?: number;
-  /** かべの スリル: いまの 問題で もう モヤモヤだまが すすんだ（1問に 1回まで） */
+  /** いまの 問題で もう モヤモヤだまが すすんだ（1問に 1回まで） */
   missOrb?: boolean;
   /** かべの スリル: てきが ためた ちから（0〜CHARGE_MAX）。次の こうげきで つかって 0 に もどる */
   charge?: number;
@@ -168,7 +169,7 @@ export type Onomatopoeia = 'ドン！' | 'ドドン！' | 'キラーン！' | '�
 export interface AttackEvent {
   /** てきの もとの つよさ */
   raw: number;
-  /** 3すくみを かけた あとの つよさ（ガード: はんぶん / あいぼうが にがて: 1.5ばい / ふつうは raw と 同じ） */
+  /** ぞくせいの 相性を かけた あとの つよさ。カウンターは raw と 同じ。 */
   scaled: number;
   /** とくいな子が まもった（「ガード！」） */
   guard: boolean;
@@ -182,11 +183,11 @@ export interface AttackEvent {
   blocked: number;
   /** こうげきの あとの げんき（0 に なったら down） */
   hpAfter: number;
-  /** げんきが 0 になった → みんなで わけて はんぶん ふっかつ（負けなし） */
+  /** げんきが 0 になった。 */
   down: boolean;
   /** ふっかつ後の げんき（down の時だけ hpAfter と ちがう） */
   hpRevived: number;
-  /** ぬしバトル: げんきが 0 に なって てったい（ふっかつしない。バトルは ここで おわる） */
+  /** げんきが 0 に なって てったい。 */
   retreat: boolean;
   /** ぬしの いかり（0 = 1しゅうめ・1 = 2しゅうめ …）。その ぶん こうげきが つよい（raw に ふくまれる） */
   rage: number;
@@ -259,7 +260,7 @@ export interface HitEvent {
   cleared: number;
   /** おわった時だけ: げんきボーナス（HP 80%以上 +3 / 50%以上 +2 / ダウンなし +1 / ダウンあり 0） */
   genkiBonus: number;
-  /** かべバトルが おわって、モヤを 0 に できなかった（「おしい！」で てったい。ごほうびは ぜんぶ もちかえる） */
+  /** かべバトルの 問題が おわって、モヤを 0 に できなかった。 */
   lost: boolean;
   word: Onomatopoeia;
   /** ダメージを 与えた てき 1体ごとの 結果 */
@@ -279,7 +280,9 @@ export interface MissEvent {
   type: 'miss';
   chosen: number;
   correctAnswer: number;
-  /** かべの スリル: この まちがいで モヤモヤだまが 1つ すすんだ */
+  counter?: AttackEvent;
+  rushed?: boolean;
+  /** この まちがいで モヤモヤだまが 1つ すすんだ */
   orbAdvanced: boolean;
   /** まちがいの あとの モヤモヤだま（点灯数） */
   orbs: number;
@@ -358,7 +361,10 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
   }));
   return {
     mode,
-    ...(plan.wall ? { wall: { ...plan.wall }, orbCount: 0, missOrb: false, charge: 0, regens: 0 } : {}),
+    difficulty: plan.difficulty ?? 'normal',
+    orbCount: 0,
+    missOrb: false,
+    ...(plan.wall ? { wall: { ...plan.wall }, charge: 0, regens: 0 } : {}),
     questions: plan.questions,
     questionIndex: 0,
     enemies,
@@ -504,8 +510,7 @@ export function isEndless(s: Pick<BattleState, 'wall'>): boolean {
 /** いま ついている モヤモヤだま（こたえた問題数で 1つずつ つく。ふらふらの ぬしは ためない）。 */
 export function orbsLit(s: Pick<BattleState, 'results' | 'attackEvery' | 'dizzy' | 'finished' | 'wall' | 'orbCount'>): number {
   if (s.dizzy || s.finished) return 0;
-  if (s.wall) return Math.min(s.attackEvery, s.orbCount ?? 0);
-  return s.results.length % s.attackEvery;
+  return Math.min(s.attackEvery, s.orbCount ?? s.results.length % s.attackEvery);
 }
 
 /** かべの スリル: てきが いま ちからを ためられるか（さいごの 問題・ふらふらの 時・まんたんの 時は ためない）。 */
@@ -642,52 +647,147 @@ export function spilloverHits(hps: readonly number[], target: number, remaining:
   return hits;
 }
 
+export interface AnswerOptions {
+  elapsedMs?: number;
+  usedHint?: boolean;
+  encounter?: boolean;
+}
+
+/** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
+export function damageOf(q: Question, unit: number): number {
+  return isMultiplication(q.op) ? q.answer : unit * 6;
+}
+
+function questionResult(q: Question, firstTryCorrect: boolean, usedHint: boolean, elapsedMs?: number): QuestionResult {
+  return {
+    b: q.b,
+    firstTryCorrect,
+    usedHint,
+    ...(q.op === undefined ? {} : { op: q.op }),
+    ...(q.level === undefined ? {} : { level: q.level }),
+    ...(elapsedMs === undefined ? {} : { elapsedMs }),
+  };
+}
+
+function takeEnemyDamage(
+  s: Pick<BattleState, 'team' | 'difficulty' | 'partyHp' | 'downs' | 'barrier' | 'barrierHalf'>,
+  baseDamage: number,
+  counter = false,
+) {
+  const barrierBlocked = (s.barrier ?? 0) > 0 && baseDamage > 0;
+  const barrierHalved = !barrierBlocked && (s.barrierHalf ?? 0) > 0 && baseDamage > 0;
+  const halfDamage = counter ? Math.ceil(baseDamage / 2) : toUnit(baseDamage / 2, s.team.unit ?? BASE_UNIT);
+  const damage = barrierBlocked ? 0 : barrierHalved ? halfDamage : baseDamage;
+  const hpAfter = Math.max(0, s.partyHp - damage);
+  const down = hpAfter === 0;
+  const retreat = down && (s.difficulty === 'hard' || (s.difficulty === 'normal' && s.downs >= 1));
+  const hpRevived = down && !retreat ? Math.ceil(s.team.maxHp / 2) : hpAfter;
+  return {
+    attack: {
+      damage,
+      hpAfter,
+      down,
+      hpRevived,
+      retreat,
+      ...(barrierBlocked ? { barrierBlocked: true } : {}),
+      ...(barrierHalved ? { barrierHalved: true } : {}),
+    },
+    barrier: (s.barrier ?? 0) - Number(barrierBlocked),
+    barrierHalf: (s.barrierHalf ?? 0) - Number(barrierHalved),
+    downs: s.downs + Number(down),
+  };
+}
+
+function wallRegen(s: BattleState, field: EnemyState[], attackerIndex: number, down: boolean, retreat: boolean) {
+  const targetIndex = field[0].hp > 0 ? 0 : attackerIndex;
+  const target = field[targetIndex];
+  const regen = down && !retreat && s.wall && !isEndless(s)
+    ? Math.max(0, Math.min(target.maxHp - target.hp, Math.round(target.maxHp * s.wall.regen)))
+    : 0;
+  if (regen > 0) field[targetIndex] = { ...target, hp: target.hp + regen };
+  return { regen, enemyHpAfter: (regen > 0 ? field[targetIndex] : field[attackerIndex]).hp };
+}
+
+function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOptions, usedHint: boolean): { state: BattleState; event: MissEvent } {
+  const field = activeField(s).slice();
+  const leader = field[0];
+  const every = Math.max(1, leader.attackEvery ?? s.attackEvery);
+  const orbs = enemyOrbsLit(s);
+  const orbAdvanced = !s.missOrb && !s.dizzy && !isLastQuestion(s) && leader.hp > 0 && orbs < every
+    && (s.difficulty !== 'easy' || s.wall?.thrill === true);
+  if (orbAdvanced) field[0] = { ...leader, orbs: orbs + 1 };
+  const state: BattleState = {
+    ...s,
+    field,
+    misses: s.misses + 1,
+    hintUsed: usedHint,
+    combo: 0,
+    ...(orbAdvanced ? { orbCount: orbs + 1, missOrb: true } : {}),
+  };
+  const event: MissEvent = { type: 'miss', chosen, correctAnswer: q.answer, orbAdvanced, orbs: orbsLit(state) };
+  if (s.difficulty === 'easy' || opts.encounter || s.dizzy || field.every((e) => e.hp <= 0)) return { state, event };
+
+  const unit = s.team.unit ?? BASE_UNIT;
+  const streakMul = Math.min(1 + s.misses * 0.5, s.difficulty === 'hard' ? 2.5 : 2);
+  const rushed = opts.elapsedMs !== undefined && opts.elapsedMs >= 0 && opts.elapsedMs <= 1500;
+  const raw = Math.round(unit * 2 * streakMul * (rushed ? 1.5 : 1));
+  const reduced = damageTaken(raw, s.team.defense, unit);
+  const impact = takeEnemyDamage(s, usedHint ? Math.ceil(reduced / 2) : reduced, true);
+  const attackerIndex = firstAliveIndex(field);
+  const { regen, enemyHpAfter } = wallRegen(s, field, attackerIndex, impact.attack.down, impact.attack.retreat);
+  const counter: AttackEvent = {
+    ...impact.attack,
+    raw,
+    scaled: raw,
+    blocked: raw - impact.attack.damage,
+    guard: false,
+    guardSlot: null,
+    exposed: false,
+    charge: 0,
+    chargeBonus: 0,
+    rage: 0,
+    regen,
+    enemyHpAfter,
+    ...(attackerIndex > 0 ? { attackerIndex } : {}),
+  };
+  return {
+    state: {
+      ...state,
+      partyHp: counter.hpRevived,
+      downs: impact.downs,
+      barrier: impact.barrier,
+      barrierHalf: impact.barrierHalf,
+      ...(regen > 0 ? {
+        enemies: s.enemies.map((enemy, i) => i === s.enemyIndex ? { ...enemy, hp: field[0].hp } : enemy),
+        regens: (s.regens ?? 0) + 1,
+      } : {}),
+      ...(counter.retreat ? {
+        finished: true,
+        won: false,
+        results: [...s.results, questionResult(q, false, usedHint, opts.elapsedMs)],
+      } : {}),
+    },
+    event: { ...event, counter, rushed, ...(counter.retreat ? { orbs: 0 } : {}) },
+  };
+}
+
 /**
  * 答えを1つ受けとって、次の状態と演出用イベントを返す（もとの状態は書きかえない）。
  *
  * - 正解: 大きな数字は 答えの数。最初の1回で正解なら メダル・コンボ・ひっさつゲージ★1・なかまの ついげき。
- * - まちがい: 減点なし。コンボだけ静かに0にもどり、同じ問題をもう一度。げんき（HP）は へらない。
+ * - まちがい: コンボが 0 に もどり、てきが カウンター。てったいしなければ 同じ問題を もう一度。
  * - モヤ（てきの HP）が 0 になったら はれて 次の てき（ぬしは「ふらふら」になり、さいごの問題まで つづく）。
  * - さいごの問題の正解は 自動で「みんなで フィニッシュ」: かならず モヤが はれて おわる。
  * - てきは attackEvery 問ごとに モヤモヤだまを うつ（その正解で モヤを はらしていれば とんでこない）。
- *   げんきが 0 に なっても その場で はんぶん ふっかつ（負けなし。おうかんと げんきボーナスだけ のがす）。
+ *   げんきが 0 に なったら、むずかしさに あわせて ふっかつ か てったい。
  *
- * 出る問題・問題数・おぼえ度の記録（results）は、パーティが だれでも まったく同じ。
+ * おぼえ度は てったいまでの こたえを 記録する。
  */
-export function answer(s: BattleState, choice: number): { state: BattleState; event: BattleEvent } {
+export function answer(s: BattleState, choice: number, opts: AnswerOptions = {}): { state: BattleState; event: BattleEvent } {
   if (s.finished) throw new Error('battle already finished');
   const q = currentQuestion(s);
-
-  if (choice !== q.answer) {
-    // かべの スリル: まちがえると モヤモヤだまが 1つ すすむ（1問に 1回まで・げんきは へらない）
-    const curField = activeField(s);
-    const canAdvance = !!s.wall?.thrill && !s.dizzy && !s.missOrb && !isLastQuestion(s);
-    let orbAdvanced = false;
-    const nextField = canAdvance
-      ? curField.map((e, index) => {
-          if (index !== 0) return e;
-          const every = Math.max(1, e.attackEvery ?? s.attackEvery);
-          const curOrbs = e.orbs ?? 0;
-          if (e.hp > 0 && curOrbs < every) {
-            orbAdvanced = true;
-            return { ...e, orbs: curOrbs + 1 };
-          }
-          return e;
-        })
-      : curField;
-    const nextOrbCount = orbAdvanced ? Math.min(s.attackEvery, (s.orbCount ?? 0) + 1) : s.orbCount;
-    const next: BattleState = {
-      ...s,
-      misses: s.misses + 1,
-      combo: 0,
-      ...(s.field ? { field: nextField } : {}),
-      ...(orbAdvanced ? { orbCount: nextOrbCount, missOrb: true } : {}),
-    };
-    return {
-      state: next,
-      event: { type: 'miss', chosen: choice, correctAnswer: q.answer, orbAdvanced, orbs: orbsLit(next) },
-    };
-  }
+  const usedHint = s.hintUsed || opts.usedHint === true;
+  if (choice !== q.answer) return answerMiss(s, q, choice, opts, usedHint);
 
   const retry = s.misses > 0;
   const fever = s.feverLeft > 0;
@@ -696,6 +796,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   const endless = isEndless(s);
   let finished = last;
   const unit = s.team.unit ?? BASE_UNIT;
+  const answerDamage = damageOf(q, unit);
   const wall = s.wall;
 
   // 構えている 仲間スキル（⚔ ぜんたいアタック / ✨ パワーチャージ）
@@ -755,8 +856,8 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     const hpBefore = enemy.hp;
     const answerHits = idx === targetIdx ? totalHits : totalHits - partnerExtraHits;
     const skillBonus = aoeBonusSum + (idx === targetIdx ? spBonus : 0);
-    if (idx === targetIdx) overflow = q.answer * answerHits + pursuitSum + skillBonus - hpBefore;
-    let hpAfterAnswer = Math.max(0, hpBefore - q.answer * answerHits);
+    if (idx === targetIdx) overflow = answerDamage * answerHits + pursuitSum + skillBonus - hpBefore;
+    let hpAfterAnswer = Math.max(0, hpBefore - answerDamage * answerHits);
     let hpAfter = Math.max(0, hpAfterAnswer - pursuitSum - skillBonus);
     if (last && !wall) {
       // みんなで フィニッシュ: のこりの モヤは ぜんぶ はれる（かべバトルは じぶんの ちからで 0 に する）
@@ -847,12 +948,10 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   });
 
   // てきの こうげき: 生きている てきごとに カウント。モヤを はらした・ふらふらにした・おわった時は とんでこない
-  const answered = s.results.length + 1;
   let barrier = s.barrier ?? 0;
   let barrierHalf = s.barrierHalf ?? 0;
   let partyHp = s.partyHp;
   let downs = s.downs;
-  let totalRegen = 0;
   let regensAdded = 0;
   let prevented = false;
   const attacks: AttackEvent[] = [];
@@ -865,65 +964,36 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     const rage = idx === 0 ? rageLevel(s) : 0;
     const raw = e.attack + chargeBonus + rage * (wall?.rage ?? 0);
     const scaledAttack = enemyAttackWith(raw, af.guard, af.exposed, unit);
-    const baseDmg = damageTaken(scaledAttack, s.team.defense, unit);
-    let damage = baseDmg;
-    let barrierBlocked = false;
-    let barrierHalved = false;
-    if (barrier > 0 && baseDmg > 0) {
-      barrier -= 1;
-      damage = 0;
-      barrierBlocked = true;
-    } else if (barrierHalf > 0 && baseDmg > 0) {
-      barrierHalf -= 1;
-      damage = toUnit(baseDmg / 2, unit);
-      barrierHalved = true;
-    }
-    const hpLeft = Math.max(0, partyHp - damage);
-    const down = hpLeft === 0;
-    const retreat = down && endless;
-    const hpRevived = retreat ? 0 : down ? Math.ceil(s.team.maxHp / 2) : hpLeft;
-    let regen = 0;
-    let regenIdx = idx;
-    if (down && wall && !endless) {
-      regenIdx = field[0].hp > 0 ? 0 : idx;
-      const target = field[regenIdx];
-      regen = Math.max(0, Math.min(target.maxHp - target.hp, Math.round(target.maxHp * wall.regen)));
-      if (regen > 0) {
-        field[regenIdx] = { ...target, hp: target.hp + regen };
-        totalRegen += regen;
-        regensAdded += 1;
-      }
-    }
-    if (retreat) finished = true;
+    const { attack, ...impact } = takeEnemyDamage(
+      { ...s, barrier, barrierHalf, partyHp, downs },
+      damageTaken(scaledAttack, s.team.defense, unit),
+    );
+    ({ barrier, barrierHalf, downs } = impact);
+    const { regen, enemyHpAfter } = wallRegen(s, field, idx, attack.down, attack.retreat);
+    if (regen > 0) regensAdded += 1;
+    if (attack.retreat) finished = true;
     attacks.push({
+      ...attack,
       raw,
       scaled: scaledAttack,
       guard: af.guard,
       guardSlot: af.guardSlot,
       exposed: af.exposed,
-      damage,
-      blocked: scaledAttack - damage,
-      hpAfter: hpLeft,
-      down,
-      hpRevived,
-      retreat,
+      blocked: scaledAttack - attack.damage,
       rage,
       charge,
       chargeBonus,
       regen,
-      enemyHpAfter: field[regenIdx].hp,
+      enemyHpAfter,
       ...(idx > 0 ? { attackerIndex: idx } : {}),
-      ...(barrierBlocked ? { barrierBlocked: true } : {}),
-      ...(barrierHalved ? { barrierHalved: true } : {}),
     });
-    partyHp = hpRevived;
-    if (down) downs += 1;
-    return retreat;
+    partyHp = attack.hpRevived;
+    return attack.retreat;
   };
 
   if (field.length === 1) {
-    const orbsNow = (s.orbCount ?? 0) + 1;
-    const attackDue = !finished && !s.dizzy && (wall ? orbsNow >= s.attackEvery : answered % s.attackEvery === 0);
+    const orbsNow = orbsLit(s) + 1;
+    const attackDue = !finished && !s.dizzy && orbsNow >= s.attackEvery;
     prevented = attackDue && (enemyDefeated || dizzied);
     if (attackDue && !prevented) fireEnemyAttack(0);
     field[0] = { ...field[0], orbs: dizzy || finished ? 0 : attackDue ? orbsNow - s.attackEvery : orbsNow };
@@ -953,12 +1023,11 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   }
 
   const attack = attacks[0] ?? null;
+  const retreated = attacks.some((a) => a.retreat);
   const leaderFired = attacks.some((a) => !a.attackerIndex);
   const leaderOrbsAfter = field[0]?.orbs ?? 0;
   const wallState: Partial<BattleState> = wall
     ? {
-        orbCount: dizzy || finished ? 0 : leaderOrbsAfter,
-        missOrb: false,
         charge: leaderFired || dizzy || finished ? 0 : (s.charge ?? 0),
         regens: (s.regens ?? 0) + regensAdded,
         ...(finished ? { won: enemyDefeated } : {}),
@@ -976,7 +1045,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
       const eDef = field[detail.index];
       if (eDef.id === undefined) continue;
       const lucky = rollsDrop(eDef.dropRoll ?? 1, eDef.rarity ?? 1, fever, drops.length, s.dropMul ?? 1);
-      const guaranteeLast = finished && k === defeatedDetails.length - 1 && drops.length === 0;
+      const guaranteeLast = finished && !retreated && k === defeatedDetails.length - 1 && drops.length === 0;
       if ((lucky || guaranteeLast) && drops.length < 3) {
         detail.drop = eDef.id;
         drops = [...drops, eDef.id];
@@ -985,7 +1054,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     }
   }
 
-  const bonus = finished ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
+  const bonus = finished && !lost && !retreated ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
   const enemies = s.enemies.map((e, i) => (i === s.enemyIndex ? { ...e, hp: field[0].hp } : e));
   const cleared = s.cleared + (enemyDefeated ? 1 : 0);
   const nextEnemy = enemyDefeated && !finished;
@@ -1014,7 +1083,7 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     maxCombo: Math.max(s.maxCombo, combo),
     feverLeft,
     medalsEarned: s.medalsEarned + medals + bonus,
-    results: [...s.results, { b: q.b, firstTryCorrect: !retry, usedHint: s.hintUsed }],
+    results: [...s.results, questionResult(q, !retry, usedHint, opts.elapsedMs)],
     finished,
     partyHp,
     downs,
@@ -1033,11 +1102,14 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
     barrierHalf,
     skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length,
     ...wallState,
+    orbCount: field.length > 1 && nextEnemy ? 0 : leaderOrbsAfter,
+    missOrb: false,
+    ...(retreated ? { won: false } : {}),
   };
 
   const event: HitEvent = {
     type: 'hit',
-    damage: q.answer,
+    damage: answerDamage,
     retry,
     medals,
     combo,

@@ -124,6 +124,7 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   dice: number;
   /** つぎの バトルを ひっさつゲージ まんたんで はじめる（パワーアップマス）。 */
   powerUp: boolean;
+  adventureRevenge: boolean;
   // きょうの ガチャ（DailyState）: dailyDay・dailyTickets・stamps・shinyBoost。
   // きょうの ダンジョン（DungeonState）: dungeonDay・dungeonBest。むかしのセーブには ない → まだ クリアしていない。
   // 日付は「YYYY-MM-DD」だけ（時刻や 場所は 入れない）。
@@ -186,6 +187,7 @@ export function freshSave(): SaveData {
     lastFusion: null,
     dice: 0,
     powerUp: false,
+    adventureRevenge: false,
     ...freshDaily(),
     commemorativeTicket: false,
     ...freshShinwa(),
@@ -469,6 +471,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     lastFusion: cleanFusionRecord(rest.lastFusion),
     dice: Math.min(MAX_DICE, count(rest.dice)),
     powerUp: rest.powerUp === true,
+    adventureRevenge: rest.adventureRevenge === true,
     dailyDay: typeof rest.dailyDay === 'string' && DAY_KEY.test(rest.dailyDay) ? rest.dailyDay : '',
     dailyTickets: Math.min(MAX_DAILY_TICKETS, count(rest.dailyTickets)),
     stamps: count(rest.stamps),

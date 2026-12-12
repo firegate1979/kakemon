@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { MONS, PARTNERS, wildRarityOf, type PartnerKey } from '../data/monsters';
+import { MONS, PARTNERS, rarityOf, wildRarityOf, type PartnerKey } from '../data/monsters';
 import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
-import { waveRemainingHp } from '../engine/battle';
+import { isEndless, waveRemainingHp } from '../engine/battle';
 import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
 import { completeDungeon, dungeonFloor, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
@@ -135,6 +135,7 @@ export interface DungeonSummary {
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
+  retreated: boolean;
   mode: BattleMode;
   total: number;
   firstTry: number;
@@ -237,6 +238,7 @@ interface GameStore {
   introReturnTo: 'home' | 'quest';
   /** この バトルが パワーアップ（ひっさつ まんたん開始）を つかうか（保存しない）。 */
   battlePowerUp: boolean;
+  battleRevenge: boolean;
   save: SaveData;
 
   go: (screen: Screen) => void;
@@ -371,6 +373,7 @@ export const useGame = create<GameStore>()(
       fusionBase: null,
       introReturnTo: 'home',
       battlePowerUp: false,
+      battleRevenge: false,
       save: freshSave(),
 
       go: (screen) =>
@@ -555,6 +558,8 @@ export const useGame = create<GameStore>()(
           battleVenue: mode === 'boss' ? (venue?.kind === 'wall' ? venue : NUSHI_VENUE) : venue && venue.kind !== 'wall' ? venue : DEFAULT_VENUE,
           battleKey: s.battleKey + 1,
           battlePowerUp: s.save.powerUp,
+          battleRevenge: mode === 'adventure' && s.save.adventureRevenge,
+          ...(mode === 'adventure' && s.save.adventureRevenge ? { save: { ...s.save, adventureRevenge: false } } : {}),
           screen: 'battle',
         })),
 
@@ -565,7 +570,7 @@ export const useGame = create<GameStore>()(
         const before = masteryOf(save, dan);
         const stage = stageProgress(save, dan);
         // おさらいの 問題は まえの しまの おぼえ度に 入る（この しまの 9問は この しまへ）
-        const byDan = resultsByDan(battle.questions, battle.results, dan);
+        const byDan = resultsByDan(battle.questions, battle.results, dan, isEndless(battle));
         const after = applyResults(before, byDan.get(dan) ?? [], sessionId);
         const masteryByDan = { ...save.masteryByDan, [dan]: after };
         let review: SessionSummary['review'] = null;
@@ -578,7 +583,7 @@ export const useGame = create<GameStore>()(
         }
         const firstTry = battle.results.filter((r) => r.firstTryCorrect).length;
         const unlockedNow = allMastered(after);
-        // かべバトル（おおモヤ③⑥・ぬし）: 9問で モヤを 0 に できたら かち。負けても ごほうびは ぜんぶ もちかえる
+        // てったいでは 学習記録と バトル中に 集めた メダルを もちかえる。
         const wallTile: WallTile | null = battle.mode === 'boss' ? (battleVenue.kind === 'wall' && isWallTile(battleVenue.tile) ? battleVenue.tile : NUSHI_TILE) : null;
         const won = battle.won !== false;
         // ぬしを たおした（ぬしの かべに かった）
@@ -592,16 +597,16 @@ export const useGame = create<GameStore>()(
         const unlockedDan = next !== null && !stageProgress(save, next).unlocked ? next : null;
         // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
         const today = dayKey(new Date());
-        const { state: daily, grant } = grantDaily(save, today);
+        const { state: daily, grant } = grantDaily(save, today, won);
         // きょうの ダンジョン: その日の さいしょの クリアで テーマの ボーナス ＋ たからばこ（れんしゅうは なし）
         const inDungeon = wallTile === null && battleVenue.kind === 'dungeon' ? battleVenue : null;
-        const dungeonDone = inDungeon ? completeDungeon(save, inDungeon.day, battle.cleared, inDungeon.practice) : null;
+        const dungeonDone = won && inDungeon ? completeDungeon(save, inDungeon.day, battle.cleared, inDungeon.practice) : null;
         const reward = inDungeon && dungeonDone ? dungeonReward(inDungeon.theme, battle.medalsEarned, dungeonDone.first) : null;
         // いちばん ふかい きろくを こうしん: しんきろくの ボーナス（れんしゅうでも もらえる）
         const recordBonus = inDungeon && dungeonDone?.newBest ? dungeonRecordBonus(save.dungeonBest, battle.cleared) : 0;
         const dungeon: DungeonSummary | null =
-          inDungeon && dungeonDone && reward
-            ? { theme: inDungeon.theme, first: dungeonDone.first, practice: !dungeonDone.first, floors: battle.cleared, newBest: dungeonDone.newBest, recordBonus, themeBonus: reward.themeBonus, chest: reward.chest }
+          inDungeon
+            ? { theme: inDungeon.theme, first: dungeonDone?.first ?? false, practice: dungeonDone ? !dungeonDone.first : inDungeon.practice, floors: battle.cleared, newBest: dungeonDone?.newBest ?? false, recordBonus, themeBonus: reward?.themeBonus ?? 0, chest: reward?.chest ?? 0 }
             : null;
         // かべ: はじめて かった ごほうび（③ つつまれていた ★2 の子 ＋ メダル 20 / ⑥ メダル 40）。負けたら リベンジが たまる
         const wallWasWon = wallTile !== null && wallWon(stage, wallTile);
@@ -610,9 +615,9 @@ export const useGame = create<GameStore>()(
         const lossesBefore = wallTile !== null ? wallLosses(stage, wallTile) : 0;
         const lossesAfter = wallTile === null || wallWasWon ? lossesBefore : won ? 0 : lossesBefore + 1;
         // サイコロ獲得（1ぼうけんクリアで +1、ノーミスで +2）と つよいモヤボーナス（+10）
-        const diceEarned = diceForBattle(battle.mode, battle.results.length, firstTry);
+        const diceEarned = won ? diceForBattle(battle.mode, battle.results.length, firstTry) : 0;
         const noMissDice = diceEarned >= 2;
-        const strongBonus = wallTile === null && battleVenue.kind === 'quest' && battleVenue.strong ? STRONG_MOYA_BONUS : 0;
+        const strongBonus = won && wallTile === null && battleVenue.kind === 'quest' && battleVenue.strong ? STRONG_MOYA_BONUS : 0;
         // バトルの メダル ＋ ダンジョン・かべ・つよいモヤの ごほうび（リザルトで いっしょに 数える）
         const earned = battle.medalsEarned + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + strongBonus;
         const gained = earned + grant.medalBonus;
@@ -629,7 +634,13 @@ export const useGame = create<GameStore>()(
               return ids.filter((id): id is string => !!id);
             });
         const rewardMons = wallReward?.mon && wallEnemyHere ? [wallEnemyHere] : [];
-        const { collection, results: drops } = applyDrops(markSeen(save.collection, met), noDrops ? rewardMons : battle.drops);
+        // てったいでは いちばん レアな子だけ。同じレアなら さきに 出会った子。
+        const rescued = battle.drops.reduce<string | undefined>(
+          (best, id) => best === undefined || rarityOf(id) > rarityOf(best) ? id : best,
+          undefined,
+        );
+        const bag = won ? battle.drops : rescued ? [rescued] : [];
+        const { collection, results: drops } = applyDrops(markSeen(save.collection, met), noDrops ? rewardMons : bag);
         const wallRem = waveRemainingHp(battle);
         const wall: WallSummary | null =
           wallTile === null
@@ -689,18 +700,19 @@ export const useGame = create<GameStore>()(
           maxCombo: battle.maxCombo,
           seconds: Math.round(seconds),
           dan,
-          ...(wallTile !== null ? { wall: wallTile, won } : {}),
+          ...(wallTile !== null ? { wall: wallTile, won } : !won ? { won } : {}),
         };
         const stages: SaveData['stages'] = { ...save.stages, [dan]: nextStage };
         if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         const withKuku = awardKuku(collection, stages, masteryByDan);
         const shinwa = grantMythShards(save, {
-          dungeonDay: inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
+          dungeonDay: won && inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
           rematchDay: isBoss && stage.bossDefeated ? today : undefined,
           stampCardCompleted: grant.shinyBoost,
           bossGift: bossShardGift(stages, save.mythBossGift),
         });
         const summary: SessionSummary = {
+          retreated: !won,
           mode: battle.mode,
           total: battle.results.length,
           firstTry,
@@ -750,6 +762,7 @@ export const useGame = create<GameStore>()(
             totalMedals: save.totalMedals + gained,
             dice: Math.min(MAX_DICE, save.dice + diceEarned),
             powerUp: battlePowerUp ? false : save.powerUp,
+            adventureRevenge: save.adventureRevenge || (!won && wallTile === null),
             dailyDay: daily.dailyDay,
             dailyTickets: daily.dailyTickets,
             stamps: daily.stamps,

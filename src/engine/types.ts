@@ -19,7 +19,16 @@ export interface FactState {
 /** かける数(1〜9) → その問題の状態 */
 export type MasteryMap = Record<number, FactState>;
 
+export type QuestionOp = 'mul' | 'add' | 'sub';
+export type QuestionLevel = 0 | 1 | 2 | 3;
+
+export function isMultiplication(op?: QuestionOp): boolean {
+  return op === undefined || op === 'mul';
+}
+
 export interface Question {
+  op?: QuestionOp;
+  level?: QuestionLevel;
   a: number;
   b: number;
   answer: number;
@@ -28,6 +37,9 @@ export interface Question {
 
 /** 1問ぶんの結果（最初の1回で正解できたか）。おぼえ度の更新に使う。 */
 export interface QuestionResult {
+  op?: QuestionOp;
+  level?: QuestionLevel;
+  elapsedMs?: number;
   b: number;
   firstTryCorrect: boolean;
   usedHint: boolean;

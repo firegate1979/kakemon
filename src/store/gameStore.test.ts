@@ -12,6 +12,46 @@ import { wallEnemy, type WallTile } from '../engine/wall';
 import { DEFAULT_VENUE, gachaPool, NUSHI_VENUE, useGame, wallOutlook } from './gameStore';
 import { freshSave, mergeSave, openDans, stageProgress, sugorokuNodeOf, type SaveData } from './saveData';
 
+describe('ぼうけん・ダンジョンの てったい', () => {
+  const dungeon = { kind: 'dungeon', theme: 'treasure', day: '2026-12-13', practice: false } as const;
+  const strong = { kind: 'quest', tile: 6, strong: true } as const;
+
+  afterEach(() => useGame.setState({ battleVenue: DEFAULT_VENUE, battleRevenge: false }));
+
+  it.each([strong, dungeon])('$kind: 学習・メダル・最高レア1体を持ち帰る', (venue) => {
+    const initial = { ...fresh5(), dice: 3 };
+    useGame.setState({ save: initial });
+    useGame.getState().startBattle('adventure', venue);
+    useGame.getState().completeBattle(clearedBattle(7, 'adventure', {
+      won: false, partyHp: 0, downs: 2, cleared: 6, drops: ['tebukuron', 'ryusei', 'nijipega'],
+    }), 40);
+    const { save, summary } = useGame.getState();
+    expect(save).toMatchObject({
+      adventureRevenge: true, medals: initial.medals + 7, dice: 3,
+      stamps: 0, dailyTickets: 0, dungeonBest: 0, dungeonDay: '',
+      mythShards: initial.mythShards,
+    });
+    expect(save.log.at(-1)).toMatchObject({ won: false, medals: 7 });
+    expect(save.masteryByDan[5]).not.toEqual(initial.masteryByDan[5]);
+    expect(summary).toMatchObject({ retreated: true, drops: [{ id: 'ryusei' }], strongBonus: 0, diceEarned: 0 });
+    expect(save.collection.ryusei.count).toBe(1);
+    expect(save.collection.nijipega?.count ?? 0).toBe(0);
+    expect(save.collection.tebukuron?.count ?? 0).toBe(0);
+  });
+
+  it('リベンジは かべでは消費せず、次の通常ぼうけん・ダンジョンで一度だけ使う', () => {
+    useGame.setState({ save: { ...fresh5(), adventureRevenge: true } });
+    useGame.getState().startBattle('boss');
+    expect(useGame.getState().battleRevenge).toBe(false);
+    expect(useGame.getState().save.adventureRevenge).toBe(true);
+    useGame.getState().startBattle('adventure', dungeon);
+    expect(useGame.getState().battleRevenge).toBe(true);
+    expect(useGame.getState().save.adventureRevenge).toBe(false);
+    useGame.getState().startBattle('adventure', strong);
+    expect(useGame.getState().battleRevenge).toBe(false);
+  });
+});
+
 /** 5のしまで あそんでいる セーブ（とびいしは おえている）。 */
 const fresh5 = (): SaveData => {
   const s = freshSave();
@@ -91,6 +131,7 @@ describe('タイトルからの画面遷移と はじめから リセット', ()
 function clearedBattle(medals = 14, mode: BattleState['mode'] = 'adventure', over: Partial<BattleState> = {}): BattleState {
   return {
     mode,
+    difficulty: 'normal',
     questions: [],
     questionIndex: 11,
     enemies: [],
@@ -939,13 +980,13 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     expect(stage5().wall3).toBe(true);
   });
 
-  it('負けても ぜんぶ もちかえる: メダル・おぼえ度・チケット・スタンプ。「あと ○○」と リベンジが のこる', () => {
+  it('負けても メダル・おぼえ度は もちかえる。クリアごほうびは なし。「あと ○○」と リベンジが のこる', () => {
     const before = save().masteryByDan[5];
     wallBattle(3, false, 11, 120);
     expect(summary().wall).toEqual({ tile: 3, won: false, remaining: 120, maxHp: 313, firstWin: false, rewardMedals: 0, rewardMon: null, revengeNext: 12, revengeMax: false });
     expect(summary()).toMatchObject({ medals: 11, total: 9, firstTry: 9, bossFirstDefeat: false, bossJustUnlocked: false });
-    expect(save()).toMatchObject({ medals: 11, totalMedals: 11, dailyTickets: 1, stamps: 1, sessionCount: 1 });
-    expect(summary().daily).toMatchObject({ granted: true, ticketAdded: true, stampNo: 1 });
+    expect(save()).toMatchObject({ medals: 11, totalMedals: 11, dailyTickets: 0, stamps: 0, sessionCount: 1 });
+    expect(summary().daily).toMatchObject({ granted: false, ticketAdded: false, stampNo: 0 });
     // おぼえ度は いつもどおり（9問 いっぱつ → ぜんぶ 1）
     expect(save().masteryByDan[5]).not.toEqual(before);
     expect(MULTIPLIERS.every((b) => save().masteryByDan[5][b].level === 1)).toBe(true);

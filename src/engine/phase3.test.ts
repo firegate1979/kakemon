@@ -38,6 +38,7 @@ function play(start: BattleState, opts: { wrongAt?: (n: number) => boolean; arm?
   while (!s.finished) {
     if (opts.arm) s = armSpecial(s);
     if (opts.wrongAt?.(n)) s = answer(s, -1).state;
+    if (s.finished) break;
     const r = answer(s, currentQuestion(s).answer);
     hits.push(r.event as HitEvent);
     s = r.state;
@@ -152,14 +153,14 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     expect(BOSS_STATS).toEqual({ hp: 300, attack: 20 });
   });
 
-  it('学習の芯は マスが かわっても 同じ: 12問・おぼえ度の 記録・大きい数字＝答え・やり直しの 正解は メダル 0（はらした時の +1 だけ・いままでどおり）', () => {
+  it('やさしい: 学習の芯は マスが かわっても 同じ: 12問・おぼえ度の 記録・大きい数字＝答え・やり直しの 正解は メダル 0（はらした時の +1 だけ・いままでどおり）', () => {
     const patterns: ((n: number) => boolean)[] = [() => false, (n) => n % 3 === 1, () => true];
     for (let seed = 1; seed <= 12; seed++) {
       for (const wrongAt of patterns) {
-        const base = play(createBattle('adventure', buildAdventure(masteryAt(1), seededRng(seed))), { wrongAt });
+        const base = play(createBattle('adventure', buildAdventure(masteryAt(1), seededRng(seed), { difficulty: 'easy' })), { wrongAt });
         for (let tile = 1; tile <= QUEST_STEPS; tile++) {
           for (const team of [SOLO_TEAM, teamStats(['gurenoh', 'sunraio'], true)]) {
-            const p = tierPlan(tile, seed);
+            const p = tierPlan(tile, seed, { difficulty: 'easy' });
             const got = play(createBattle('adventure', p, team), { wrongAt });
             expect(got.hits).toHaveLength(12);
             expect(got.state.results).toEqual(base.state.results);
@@ -172,30 +173,28 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     }
   });
 
-  it('負けは ない: いちばん おくの マスで ぜんぶ まちがえても、げんきが 0 に なったら はんぶん ふっかつして 12問 やりきる', () => {
-    let downsSeen = 0;
+  it('おくの マスで 全問まちがえると、ふつうは てったい・やさしいは 12問 やりきれる', () => {
+    let retreats = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const p = tierPlan(6, seed, { rarities: Array(12).fill(3) });
       const got = play(createBattle('adventure', p), { wrongAt: () => true });
       expect(got.state.finished).toBe(true);
-      expect(got.state.results).toHaveLength(12);
-      expect(got.state.partyHp).toBeGreaterThan(0);
-      downsSeen += got.state.downs;
+      if (got.state.won === false) retreats++;
       // やさしい なら ぐっと らく
       const easy = play(createBattle('adventure', tierPlan(6, seed, { rarities: Array(12).fill(3), difficulty: 'easy' })), { wrongAt: () => true });
-      expect(easy.state.downs).toBeLessThanOrEqual(got.state.downs);
+      expect(easy.state.results).toHaveLength(12);
       expect(easy.state.partyHp).toBeGreaterThan(0);
     }
     // 手応え: なかまなしで ★3 の おおモヤに ぜんぶ まちがえると、さすがに ダウンする
-    expect(downsSeen).toBeGreaterThan(0);
+    expect(retreats).toBeGreaterThan(25);
   });
 
-  it('マス 1 は いままでどおり あんぜん（なかまなし・ぜんぶ まちがえても ダウンしない）。おくの マスほど モヤモヤだまで げんきが へる', () => {
+  it('全問正解では マス 1 は ダウンしない。おくの マスほど モヤモヤだまで げんきが へる', () => {
     // うけた ダメージの 合計（20回ぶん）。マスが おくに なるほど ふえる
     const taken = [1, 2, 3, 4, 5, 6].map((tile) => {
       let sum = 0;
       for (let seed = 1; seed <= 20; seed++) {
-        const got = play(createBattle('adventure', tierPlan(tile, seed, { rarities: Array(12).fill(1) })), { wrongAt: () => true });
+        const got = play(createBattle('adventure', tierPlan(tile, seed, { rarities: Array(12).fill(1) })));
         sum += got.hits.reduce((n, e) => n + (e.attack?.damage ?? 0), 0);
         if (tile === 1) {
           expect(got.state.downs).toBe(0);
@@ -243,7 +242,7 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     // 🛡ぼうぎょ・❤たいりょくの なかまで、マス 6 の モヤモヤだまにも たえられる
     const tank = teamStats(['daijuoh', 'sunraio'], true);
     for (let seed = 1; seed <= 20; seed++) {
-      const s = play(createBattle('adventure', tierPlan(6, seed, { rarities: Array(12).fill(3) }), tank), { wrongAt: () => true }).state;
+      const s = play(createBattle('adventure', tierPlan(6, seed, { rarities: Array(12).fill(3) }), tank), { wrongAt: (n) => n % 4 === 1 }).state;
       expect(s.downs).toBe(0);
     }
   });
@@ -252,7 +251,7 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     const grass: MonType = 'くさ';
     const info = Array.from({ length: 12 }, () => ({ id: 'hanago', type: grass, rarity: 1 as const }));
     const mk = (partnerType: MonType) => ({ ...SOLO_TEAM, partnerType, allyTypes: [] as MonType[] });
-    const hpLeft = (team: TeamStats) => play(createBattle('adventure', tierPlan(6, 4, { enemyInfo: info }), team), { wrongAt: () => true }).state;
+    const hpLeft = (team: TeamStats) => play(createBattle('adventure', { ...tierPlan(6, 4, { enemyInfo: info }), difficulty: 'easy' }, team), { wrongAt: () => true }).state;
     const good = hpLeft(mk('ほのお')); // ほのお は くさに つよい → ガード
     const bad = hpLeft(mk('みず')); // みず は くさに にがて → 1.5ばい
     const even = hpLeft(mk('ひかり'));

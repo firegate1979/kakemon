@@ -939,6 +939,32 @@
   white-space: nowrap;
 }
 
+.result-buttons-wall-retreat .btn-big {
+  min-width: 170px;
+}
+
+.is-portrait .result-buttons-wall-retreat {
+  grid-template-columns: repeat(2, 1fr);
+  row-gap: 6px;
+}
+
+.is-portrait .result-buttons-wall-retreat .btn-big {
+  min-height: 50px;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.is-portrait .result-buttons-wall-retreat .btn-big small {
+  margin-top: 2px;
+}
+
+.result-tips p {
+  max-width: 430px;
+  margin: 12px 0;
+  line-height: 1.6;
+  text-align: left;
+}
+
 /* ───────── 保護者メニュー: 3段階つよさ・スリル ───────── */
 
 .parent-row-stack {

@@ -223,7 +223,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             <div className="parent-row parent-row-stack">
               <div>
                 <b>てきの つよさ</b>
-                <p>やさしい＝敵弱め・スリルOFF ／ ふつう＝標準・スリルOFF ／ やりごたえ＝敵強め・スリルON</p>
+                <p>やさしい＝カウンターなし・何度でも復活 ／ ふつう＝2回目のダウンでてったい ／ やりごたえ＝強いカウンター・1回でてったい</p>
               </div>
               <span className="segmented" role="group" aria-label="てきの つよさ">
                 <button className={`segmented-btn${save.difficulty === 'easy' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('easy')} aria-pressed={save.difficulty === 'easy'}>
@@ -240,7 +240,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             <div className="parent-row">
               <div>
                 <b>かべの スリル</b>
-                <p>かべバトル中、18秒ごとにリーダーが力をため、まちがえるとリーダーのモヤモヤ玉が1つ進みます（「やりごたえ」で自動ON）。</p>
+                <p>かべバトル中、18秒ごとにリーダーが力をためます（「やりごたえ」で自動ON）。やさしいでも、ONにすると誤答でモヤモヤ玉が進みます。</p>
               </div>
               <button className={`toggle${save.wallThrill ? ' toggle-on' : ''}`} onClick={() => setWallThrill(!save.wallThrill)} aria-pressed={save.wallThrill}>
                 <span className="toggle-knob" />

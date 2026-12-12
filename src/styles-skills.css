@@ -259,6 +259,31 @@
   background: radial-gradient(circle, rgba(255, 149, 89, 0.55) 0%, rgba(255, 149, 89, 0) 72%);
 }
 
+.battle-ally.is-heal-urgent::before {
+  border-color: #ff8cb7;
+  box-shadow: 0 0 0 5px #ffe1ee, 0 0 18px #e53471;
+}
+
+.battle-ally.is-heal-urgent .ally-skill-badge {
+  background: #9f2054;
+  color: #fff;
+}
+
+.is-counter-streak .mon-body {
+  filter: drop-shadow(0 0 8px #ff284e);
+  animation: counter-streak-pulse 0.9s ease-in-out infinite alternate;
+}
+
+.battle-reduced .is-counter-streak .mon-body,
+.battle-reduced .battle-ally.is-heal-urgent::before {
+  animation: none;
+}
+
+@keyframes counter-streak-pulse {
+  from { filter: drop-shadow(0 0 3px #c73854); }
+  to { filter: drop-shadow(0 0 12px #ff284e); }
+}
+
 @keyframes skill-ready-pulse {
   0%,
   100% {

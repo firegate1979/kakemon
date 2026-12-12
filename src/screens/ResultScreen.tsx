@@ -25,6 +25,7 @@ export function ResultScreen() {
   const setFusionBase = useGame((s) => s.setFusionBase);
   const [kukuShown, setKukuShown] = useState(false);
   const [shownMedals, setShownMedals] = useState(0);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const { portrait, h: stageH } = useStage();
 
   const earned = summary?.medals ?? 0;
@@ -69,11 +70,12 @@ export function ResultScreen() {
 
   const wall = summary?.wall ?? null;
   const wallLost = !!wall && !wall.won;
+  const retreated = summary?.retreated === true;
   const wallWonHere = !!wall && wall.won;
 
   useEffect(() => {
     if (!dropsDone) return;
-    if (!wallLost) fx()?.confetti(80);
+    if (!retreated) fx()?.confetti(80);
     const proxy = { v: 0 };
     const tween = gsap.to(proxy, {
       v: earned,
@@ -85,7 +87,7 @@ export function ResultScreen() {
     return () => {
       tween.kill();
     };
-  }, [earned, dropsDone, wallLost]);
+  }, [earned, dropsDone, retreated]);
 
   if (!summary) {
     return (
@@ -129,6 +131,11 @@ export function ResultScreen() {
             ? `リベンジ さいだい！ つぎは モヤが ${wall.revengeNext}% うすいよ！`
             : `つぎは リベンジ！ モヤが ${wall.revengeNext}% うすく なるよ！`
           : 'メダルは ぜんぶ もちかえり！ そだてて また いどもう！',
+    };
+  } else if (retreated) {
+    notice = {
+      className: 'result-notice result-notice-revenge',
+      content: <>きろくは のこるよ！<br />つぎの ぼうけんは モヤが 10% うすいよ！</>,
     };
   } else if (wallWonHere && wall?.firstWin && (wall.rewardMedals > 0 || wall.rewardMon)) {
     notice =
@@ -204,14 +211,14 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!retreated && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (retreated ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
-    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${wallLost ? ' result-retreat' : ''}`}>
+    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${retreated ? ' result-retreat' : ''}`}>
       <Backdrop variant={wallLost ? 'boss' : dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
       <header className="home-head">
-        {wallLost ? (
+        {retreated ? (
           <button className="btn btn-small" onClick={() => go('quest')}>
             マップへ
           </button>
@@ -224,6 +231,8 @@ export function ResultScreen() {
       <h1 className="screen-title result-title outlined">
         {wallLost
           ? `おしい！ あと ${wall.remaining}！`
+          : retreated
+          ? 'てったい！'
           : wallWonHere
             ? wall.tile === NUSHI_TILE
               ? 'ぬしバトル クリア！'
@@ -248,7 +257,7 @@ export function ResultScreen() {
           <div className="result-medals">
             <MedalIcon size={64} />
             <span className="result-plus">+{shownMedals}</span>
-            {summary.crown && !wallLost && (
+            {summary.crown && !retreated && (
               <span className="result-crown">
                 <CrownIcon size={portrait ? 34 : 38} />
                 <span>
@@ -375,9 +384,13 @@ export function ResultScreen() {
 
       {notice && <p className={notice.className}>{notice.content}</p>}
 
-      {wallLost ? (
-        <div className="result-buttons result-buttons-retreat">
-          <button
+      {retreated ? (
+        <div className={`result-buttons result-buttons-retreat${wallLost ? ' result-buttons-wall-retreat' : ''}`}>
+          <button className="btn btn-primary btn-big" onClick={() => setTipsOpen(true)}>
+            ヒント
+            <small>つぎの いって</small>
+          </button>
+          {wallLost && <button
             className={`btn btn-fusion btn-big${canEvolve ? ' btn-ready' : ''}`}
             onClick={() => {
               setFusionBase(null);
@@ -386,14 +399,14 @@ export function ResultScreen() {
           >
             がったい
             <small>{canEvolve ? 'しんか できる！' : 'つよく する'}</small>
-          </button>
+          </button>}
           <button className={`btn btn-gacha btn-big${canGacha ? ' btn-ready' : ''}`} onClick={() => go('gacha')}>
             ガチャ
             <small>{freeGacha ? 'デイリー かくりつ2ばい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</small>
           </button>
           <button className="btn btn-party btn-big" onClick={() => go('party')}>
             なかま
-            <small>パーティを かえる</small>
+            <small>❤・🛡を くむ</small>
           </button>
         </div>
       ) : (
@@ -434,13 +447,26 @@ export function ResultScreen() {
         </div>
       )}
 
+      {tipsOpen && (
+        <div className="overlay">
+          <div className="dialog result-tips" role="dialog" aria-modal="true" aria-labelledby="result-tips-title">
+            <h2 id="result-tips-title" className="dialog-title">つぎの いって</h2>
+            <p>わからない ときは、こたえる まえに「ヒント」を おそう。カウンターも はんぶんに なるよ。</p>
+            <p>❤の なかまで げんきを かいふく。🛡の なかまで カウンターを ふせごう。</p>
+            <div className="dialog-buttons">
+              <button className="btn btn-primary" onClick={() => setTipsOpen(false)}>わかった！</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* きょうの なかま: バッグに 入った子を まとめて あける */}
       {!dropsDone && (
         <div className="overlay drops-overlay" onPointerDown={() => !allOpen && setOpened(drops.length)}>
           <div className="dialog drops-dialog">
             <p className="dialog-title drops-title">
               <BagIcon size={46} />
-              きょうの なかま
+              {retreated ? 'ついてきてくれた！' : 'きょうの なかま'}
             </p>
             <ul className={`drops-list drops-list-${drops.length}`}>
               {drops.map((d, i) => {

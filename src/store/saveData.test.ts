@@ -447,6 +447,7 @@ describe('セーブデータの後方互換', () => {
   it('個人情報の項目は ふえていない（端末の外に出すものは ない）', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
+        'adventureRevenge',
         'collection',
         'commemorativeTicket',
         'mythBossGift',
@@ -666,6 +667,13 @@ describe('すごろくマップの セーブ（v5）: 後方互換と こわれ�
     const loaded = mergeSave(prev);
     expect(loaded.stages[4].unlocked).toBe(true);
     expect(openDans(loaded)).toContain(4);
+  });
+
+  it('ぼうけんの リベンジを 保存し、旧セーブや こわれた値は 無効にする', () => {
+    const { adventureRevenge: _missing, ...old } = freshSave();
+    expect(mergeSave(old).adventureRevenge).toBe(false);
+    expect(mergeSave({ ...old, adventureRevenge: true }).adventureRevenge).toBe(true);
+    expect(mergeSave({ ...old, adventureRevenge: 1 as never }).adventureRevenge).toBe(false);
   });
 
   it('v5 の サイコロ・パワーアップ・わかれみち・受取済みマスの 保存と サニタイズ', () => {

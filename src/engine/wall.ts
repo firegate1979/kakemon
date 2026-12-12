@@ -233,6 +233,7 @@ export function buildWall(rng: Rng, opts: WallOptions): BattlePlan {
     questions,
     enemies: [{ ...leader, ...(minions.length > 0 ? { minions } : {}) }],
     attackEvery: WALL_ATTACK_EVERY,
+    difficulty,
     wall: { regen: WALL_DIFFICULTY[difficulty].regen, thrill: opts.thrill === true, ...(endless ? { endless: true, rage: wallRage(dan, tile, difficulty) } : {}) },
   };
 }

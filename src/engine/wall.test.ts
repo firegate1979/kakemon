@@ -359,14 +359,17 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
     expect(last.state.results).toHaveLength(9);
   });
 
-  it('みんなの げんきが 0 に なったら「おしい！」で てったい（ふっかつしない）。メダル・きろくは ぜんぶ のこる', () => {
+  it('ふつうの ぬしでも 1回目で ふっかつ、2回目で てったい。メダル・きろくは のこる', () => {
     let s = nushi({ hp: 99999, attack: 500 });
     s = hit(s).state;
+    const first = hit(s);
+    expect(first.event.attack).toMatchObject({ down: true, retreat: false, hpRevived: 50 });
+    s = hit(first.state).state;
     const r = hit(s);
     expect(r.event.attack).toMatchObject({ down: true, retreat: true, hpAfter: 0, hpRevived: 0, regen: 0 });
     expect(r.event).toMatchObject({ enemyDefeated: false, lost: false });
-    expect(r.state).toMatchObject({ finished: true, won: false, partyHp: 0, downs: 1 });
-    expect(r.state.results).toHaveLength(2);
+    expect(r.state).toMatchObject({ finished: true, won: false, partyHp: 0, downs: 2 });
+    expect(r.state.results).toHaveLength(4);
     expect(r.state.medalsEarned).toBeGreaterThanOrEqual(2);
     expect(() => answer(r.state, 1)).toThrow();
   });
@@ -452,12 +455,12 @@ describe('ぬしの かべ（たおせるまで つづく）', () => {
 });
 
 describe('かべの スリル（じかん＆まちがい）', () => {
-  it('まちがえると モヤモヤだまが 1つ すすむ（1問に 1回まで・げんきは へらない）。こうげきが 1問 早まる', () => {
+  it('まちがえると モヤモヤだまが 1つ すすむ（1問に 1回まで）。こうげきが 1問 早まる', () => {
     let s = createBattle('boss', planWith(wallPlan(3, { thrill: true }), { hp: 99999, attack: 20 }), SOLO_TEAM);
     expect(orbsLit(s)).toBe(0);
     const m1 = miss(s);
     expect(m1.event).toMatchObject({ type: 'miss', orbAdvanced: true, orbs: 1 });
-    expect(m1.state.partyHp).toBe(SOLO_TEAM.maxHp);
+    expect(m1.state.partyHp).toBe(SOLO_TEAM.maxHp - 10);
     // 同じ 問題で もういちど まちがえても、それ以上は すすまない
     const m2 = miss(m1.state);
     expect(m2.event).toMatchObject({ orbAdvanced: false, orbs: 1 });
@@ -473,13 +476,13 @@ describe('かべの スリル（じかん＆まちがい）', () => {
     expect(h3.event.attack).not.toBeNull();
   });
 
-  it('スリル OFF の かべ・ふつうの ぼうけんでは まちがえても すすまない', () => {
+  it('ふつうでは スリル OFF でも まちがいで すすむが、ちからは ためない', () => {
     const off = createBattle('boss', planWith(wallPlan(3), { hp: 99999, attack: 20 }), SOLO_TEAM);
     const m = miss(off);
-    expect(m.event).toMatchObject({ orbAdvanced: false, orbs: 0 });
-    expect(hit(m.state).event.attack).toBeNull();
+    expect(m.event).toMatchObject({ orbAdvanced: true, orbs: 1 });
+    expect(hit(m.state).event.attack).not.toBeNull();
     const adventure = createBattle('adventure', buildAdventure(initialMastery(), seededRng(1)), SOLO_TEAM);
-    expect(miss(adventure).event).toMatchObject({ orbAdvanced: false, orbs: 0 });
+    expect(miss(adventure).event).toMatchObject({ orbAdvanced: true, orbs: 1 });
     expect(canCharge(adventure)).toBe(false);
     expect(chargeUp(adventure)).toBe(adventure);
     expect(canCharge(off)).toBe(false);
@@ -529,8 +532,8 @@ describe('かべの スリル（じかん＆まちがい）', () => {
     expect(miss(d).event.orbAdvanced).toBe(false);
   });
 
-  it('スリルが あっても 問題は ぜんぶ 出る・まちがいで げんきは へらない', () => {
-    let s = createBattle('boss', planWith(wallPlan(6, { thrill: true }), { hp: 99999, attack: 20 }), SOLO_TEAM);
+  it('やさしいは スリル ON でも カウンターなしで 9問こたえられる', () => {
+    let s = createBattle('boss', { ...planWith(wallPlan(6, { thrill: true }), { hp: 99999, attack: 20 }), difficulty: 'easy' }, SOLO_TEAM);
     while (!s.finished) {
       // まちがい・ためる だけでは げんきは へらない（へるのは モヤモヤだまが とんできた時だけ）
       const m = miss(s).state;

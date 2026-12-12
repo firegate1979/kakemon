@@ -88,8 +88,8 @@ const NO_GRANT: DailyGrant = { granted: false, ticketAdded: false, stampNo: 0, m
  * その日の さいしょの1回だけ チケット＋スタンプ。同じ日の 2回目からは 何も かわらない。
  * 休んだ日が あっても スタンプは 減らないし、あいだの日が 空白に なることも ない。
  */
-export function grantDaily(state: DailyState, today: string): { state: DailyState; grant: DailyGrant } {
-  if (clearedToday(state, today)) return { state, grant: NO_GRANT };
+export function grantDaily(state: DailyState, today: string, won = true): { state: DailyState; grant: DailyGrant } {
+  if (!won || clearedToday(state, today)) return { state, grant: NO_GRANT };
   const stamps = state.stamps + 1;
   const stampNo = stampsOnCard(stamps);
   const ticketAdded = state.dailyTickets < MAX_DAILY_TICKETS;

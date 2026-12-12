@@ -1,4 +1,4 @@
-import { MAX_MASTERY, MULTIPLIERS, type FactState, type MasteryMap, type QuestionResult } from './types';
+import { isMultiplication, MAX_MASTERY, MULTIPLIERS, type FactState, type MasteryMap, type QuestionOp, type QuestionResult } from './types';
 
 export function initialFact(): FactState {
   return { level: 0, levelSession: 0, seen: 0, correct: 0, wrong: 0 };
@@ -71,6 +71,7 @@ export function masteredCount(mastery: MasteryMap): number {
 }
 
 /** おぼえ度0の問題は、ブロック図ヒントを最初から見せる（であい）。 */
-export function needsAutoHint(fact: FactState | undefined): boolean {
+export function needsAutoHint(fact: FactState | undefined, op?: QuestionOp): boolean {
+  if (!isMultiplication(op)) return false;
   return !fact || fact.level === 0;
 }

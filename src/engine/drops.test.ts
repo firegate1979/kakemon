@@ -30,6 +30,7 @@ function play(start: BattleState, wrongAt: (n: number) => boolean = () => false)
   let n = 0;
   while (!s.finished) {
     if (wrongAt(n)) s = answer(s, -1).state;
+    if (s.finished) break;
     const r = answer(s, currentQuestion(s).answer);
     hits.push(r.event as HitEvent);
     s = r.state;
@@ -132,7 +133,7 @@ describe('バトルドロップ: ぼうけん1回', () => {
   });
 
   it('まちがえても もらえる数は かわらない（やり直しの正解で はらしても なかまに なる）', () => {
-    const p = planWithRolls(4, 0);
+    const p = { ...planWithRolls(4, 0), difficulty: 'easy' as const };
     const clean = play(createBattle('adventure', p, strong));
     const messy = play(createBattle('adventure', p, strong), () => true);
     expect(clean.state.drops).toHaveLength(3);

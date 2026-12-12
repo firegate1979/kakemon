@@ -43,7 +43,7 @@ import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../
 import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
-import { buildAdventure, isFirstEver, planScaleDan, scaleEnemyForIsland, type BattlePlan, type PlanOptions } from '../engine/session';
+import { buildAdventure, isFirstEver, planScaleDan, scaleEnemyForIsland, withAdventureRevenge, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout, damagePopCenter, orbsWidth } from '../layout/battleLayout';
@@ -113,7 +113,7 @@ export function BattleScreen() {
   const completeBattle = useGame((s) => s.completeBattle);
   const go = useGame((s) => s.go);
   const [save] = useState(() => useGame.getState().save); // はじまった時点のセーブ
-  const reduced = save.reducedFx;
+  const reduced = save.reducedFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const partnerClears = defeatedBossIds(save).length;
   const partnerSkills = learnedPartnerSkills(partnerClears);
   const isBoss = mode === 'boss';
@@ -130,7 +130,8 @@ export function BattleScreen() {
   // バトルの ばしょ: ぼうけんマップの マス（おくほど てきが つよい）か、きょうの ダンジョン
   const [venue] = useState(() => useGame.getState().battleVenue);
   const [powerUp] = useState(() => useGame.getState().battlePowerUp);
-  // かべバトル（おおモヤ③⑥・ぬし）: 9問（ぬしは たおせるまで）で モヤを 0 に できたら かち。負けても ぜんぶ もちかえる
+  const [revenge] = useState(() => useGame.getState().battleRevenge);
+  // かべバトル（おおモヤ③⑥・ぬし）: 9問（ぬしは たおせるまで）で モヤを 0 に できたら かち
   const wallTile: WallTile | null = isBoss ? (venue.kind === 'wall' ? venue.tile : NUSHI_TILE) : null;
   const isNushi = wallTile === NUSHI_TILE;
   const dungeon = !isBoss && venue.kind === 'dungeon' ? venue : null;
@@ -180,7 +181,8 @@ export function BattleScreen() {
       : buildAdventure(mastery, Math.random, opts);
     const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)));
     const scaledPlan = plan.wall ? plan : { ...plan, enemies: plan.enemies.map((enemy) => scaleEnemyForIsland(enemy, dan)) };
-    return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(scaledPlan), stats, partnerClears) };
+    const readyPlan = revenge ? withAdventureRevenge(scaledPlan) : scaledPlan;
+    return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(readyPlan), stats, partnerClears) };
   });
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ぬしを なかまに して ぬしに いどむ時は、モヤが つくった かげ（いろちがい）が あいて
@@ -194,6 +196,7 @@ export function BattleScreen() {
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const animStartRef = useRef(0);
   const shownAtRef = useRef(0);
+  const inputUnlockedAfterRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const finishedRef = useRef(false);
   const rageRef = useRef(0);
@@ -283,6 +286,8 @@ export function BattleScreen() {
   /** ぬしの いかり（0 = 1しゅうめ） */
   const [rage, setRage] = useState(0);
   const [retreating, setRetreating] = useState(false);
+  const [missStreak, setMissStreak] = useState(0);
+  const [counterSlot, setCounterSlot] = useState<number | null>(null);
 
   const setPhase = (p: Phase) => {
     phaseRef.current = p;
@@ -385,13 +390,15 @@ export function BattleScreen() {
   };
 
   /* ───── 出題 ───── */
+  const isEncounter = (question: Question) => needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b], question.op);
+
   const startQuestion = (state: BattleState, retryQuestion?: Question) => {
     let s = state;
     const question = retryQuestion ?? currentQuestion(s);
     if (!retryQuestion) {
       // であい: おぼえ度0の問題は、ブロック図を最初から見せる
       // （おさらいの 問題は その だんの おぼえ度で 見る）
-      const auto = !isNushi && needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b]);
+      const auto = !isNushi && isEncounter(question);
       if (auto) s = markHint(s);
       battleRef.current = s;
       setHintOpen(auto);
@@ -423,7 +430,9 @@ export function BattleScreen() {
     // ダンジョン: はじめに テーマ、そのあとは「ちか ○かい」。おおモヤの マス: おおモヤに つつまれて 出てくる
     const where = dungeon ? (state.enemyIndex === 0 ? `${dungeonDef?.name ?? 'ダンジョン'}！ ` : `ちか ${dungeonFloor(state.enemyIndex)}かい！ `) : '';
     setBanner(
-      isNushi
+      revenge && state.enemyIndex === 0
+        ? 'リベンジ！ モヤが 10% うすいよ！'
+        : isNushi
         ? `${island.name}の ぬし ${name}${withMinions}！`
         : wallTile !== null
           ? `${wallName(wallTile)}の かべ！ ${name}${withMinions}！`
@@ -942,7 +951,6 @@ export function BattleScreen() {
           if (hasMore) playAttackSeq(attacks, idx + 1, event, state);
           else resume(event, state);
         };
-        // ぬしの かべ: みんなの げんきが 0 →「おしい！」で てったい（ふっかつしない）
         if (attack.retreat) playRetreat(state);
         else if (attack.down) playRevive(attack, cont, state);
         else cont();
@@ -1003,7 +1011,7 @@ export function BattleScreen() {
     run(tl);
   };
 
-  /* ───── げんきが 0: 負けない。「みんなの げんきを わけた！」で はんぶん ふっかつ（1.2秒・タップでスキップ） ───── */
+  /* ───── げんきが 0:「みんなの げんきを わけた！」で はんぶん ふっかつ ───── */
   const playRevive = (attack: AttackEvent, onDone: () => void, state: BattleState) => {
     setBanner('みんなの げんきを わけた！');
     setRegen(attack.regen);
@@ -1184,7 +1192,7 @@ export function BattleScreen() {
     later(() => playEnter(state), 20);
   };
 
-  /* ───── かべバトルで 負けた:「おしい！ あと ○○！」で てったい（メダル・おぼえ度・チケット・スタンプは ぜんぶ もちかえる） ───── */
+  /* ───── てったい: かべでは のこりの モヤも 見せる ───── */
   const playRetreat = (state: BattleState) => {
     setPhase('leave');
     setHintOpen(false);
@@ -1193,7 +1201,7 @@ export function BattleScreen() {
     setAttackingSlot(null);
     setCharge(0);
     const left = waveRemainingHp(state).remaining;
-    setBanner(`おしい！ あと ${left}！`);
+    setBanner(wallTile !== null ? `おしい！ あと ${left}！` : 'てったい！ つぎは いけるよ！');
     const P = partnerRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => finish(state) });
@@ -1218,39 +1226,71 @@ export function BattleScreen() {
     completeBattle(state, (performance.now() - startedAtRef.current) / 1000);
   };
 
-  /* ───── まちがい: 責めない。「ひらり」→「おしい！」→ ブロック図 → もういちど（げんきも ひっさつゲージも へらない） ───── */
+  /* ───── まちがい: カウンターの あとは、ブロック図で もういちど ───── */
   const playMiss = (event: MissEvent, state: BattleState) => {
     const P = partnerRef.current;
     const E = enemyRefs.current[targetEnemyIndex(state)];
     const Dg = dodgeRef.current;
     const Ms = missRef.current;
     setCombo(0);
-    // かべの スリル: まちがえると モヤモヤだまが 1つ すすむ（げんきは へらない）
-    if (event.orbAdvanced) {
-      later(() => {
-        setSlotOrbs(activeField(state).map((_, i) => enemyOrbsLit(state, i)));
-        setOrbJump((n) => n + 1);
-      }, 380);
-    }
+    const counter = event.counter;
+    if (counter) setCounterSlot(counter.attackerIndex ?? 0);
+    const teach = () => {
+      battleRef.current = markHint(state);
+      syncField(state);
+      setPicked(null);
+      setHintOpen(true);
+      setLabels(true);
+      setRevealed(true);
+      setPhase('teach');
+    };
     const tl = gsap.timeline({
       onComplete: () => {
-        setPicked(null);
-        setHintOpen(true);
-        setLabels(true);
-        setRevealed(true);
-        setPhase('teach');
+        if (counter?.retreat) {
+          setAnswered(state.results);
+          playRetreat(state);
+        } else if (counter?.down) playRevive(counter, teach, state);
+        else teach();
       },
     });
-    tl.to(P, { x: L.missRushX, y: L.missRushY, duration: 0.14, ease: 'power2.in' }, 0)
+    if (event.orbAdvanced) tl.call(() => {
+      setSlotOrbs(activeField(state).map((_, i) => enemyOrbsLit(state, i)));
+      setOrbJump((n) => n + 1);
+    }, [], 0.38);
+    if (!reduced) tl.to(P, { x: L.missRushX, y: L.missRushY, duration: 0.14, ease: 'power2.in' }, 0)
       .to(E, { x: L.dodgeX, y: L.dodgeY, rotation: 12, duration: 0.16, ease: 'power2.out' }, 0.1)
       .fromTo(Dg, { opacity: 0, y: 10 }, { opacity: 1, y: -12, duration: 0.15 }, 0.14)
       .to(P, { x: 0, y: 0, duration: 0.22, ease: 'power2.out' }, 0.2)
       .to(E, { x: 0, y: 0, rotation: 0, duration: 0.26, ease: 'power2.inOut' }, 0.34)
-      .to(Dg, { opacity: 0, duration: 0.12 }, 0.5)
-      .fromTo(Ms, { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2.2)' }, 0.3)
-      .to(Ms, { opacity: 0, duration: 0.15 }, 0.95);
+      .to(Dg, { opacity: 0, duration: 0.12 }, 0.5);
+    if (counter) {
+      const text = counter.barrierBlocked ? 'バリア！' : `−${counter.damage}`;
+      setBanner(`カウンター！ ${text}`);
+      const attacker = counter.attackerIndex ?? 0;
+      const attackerEl = enemyRefs.current[attacker];
+      const [ex, ey] = slotCenter(attacker);
+      const [px, py] = partnerCenter;
+      const impactAt = 0.66;
+      if (!reduced && attackerEl) {
+        tl.to(attackerEl, { x: (px - ex) * 0.75, y: (py - ey) * 0.75, duration: 0.14, ease: 'power2.in' }, 0.52)
+          .to(attackerEl, { x: 0, y: 0, duration: 0.23, ease: 'power2.out' }, impactAt);
+        if (counter.damage > 0) tl.to(shakeRef.current, { keyframes: { x: [0, -5, 4, -3, 0] }, duration: 0.18 }, impactAt);
+      }
+      const bannerEl = bannerRef.current;
+      tl.call(() => {
+        setTeamHp(counter.hpAfter);
+        teamProxy.current.v = counter.hpAfter;
+        setBarrier(state.barrier ?? 0);
+        setBarrierHalf(state.barrierHalf ?? 0);
+      }, [], impactAt)
+        .fromTo(bannerEl, { opacity: 0 }, { opacity: 1, duration: 0.12 }, 0.5)
+        .to(bannerEl, { opacity: 0, duration: 0.15 }, 1.05);
+    } else {
+      tl.fromTo(Ms, { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2.2)' }, 0.3)
+        .to(Ms, { opacity: 0, duration: 0.15 }, 0.95);
+    }
     // なかまは こうげきしない。うなずいて おうえんする（おしい！の 0.95秒の中で）
-    if (allies.length > 0) {
+    if (!counter && allies.length > 0) {
       const slot = state.misses % allies.length;
       const el = allyRefs.current[slot];
       tl.to(el, { rotation: 9, duration: 0.11, ease: 'sine.inOut', yoyo: true, repeat: 3 }, 0.34).call(() => say(slot, pick(Math.random, CHEERS)), [], 0.34);
@@ -1261,13 +1301,20 @@ export function BattleScreen() {
   /* ───── 入力 ───── */
   const onAnswer = (choice: number) => {
     if (phaseRef.current !== 'ask' || paused) return;
-    if (isAnswerLocked(shownAtRef.current, performance.now())) return; // 出題直後0.4秒ロック
+    const now = performance.now();
+    if (now < inputUnlockedAfterRef.current || isAnswerLocked(shownAtRef.current, now)) return;
     setHealPop(null);
     setBarrierPop(null);
     const before = battleRef.current;
     const preField = activeField(before);
     const hitTarget = targetEnemyIndex(before);
-    const { state, event } = answer(before, choice);
+    const { state, event } = answer(before, choice, {
+      elapsedMs: now - shownAtRef.current,
+      usedHint: hintOpen,
+      encounter: isEncounter(currentQuestion(before)),
+    });
+    setMissStreak(state.misses);
+    if (event.type === 'hit') setCounterSlot(null);
     battleRef.current = state;
     setPartnerSkill(state.partnerArmed);
     setPartnerGauge(state.partnerGauge);
@@ -1405,7 +1452,7 @@ export function BattleScreen() {
   const onResume = () => {
     setPaused(false);
     tlRef.current?.resume();
-    shownAtRef.current = performance.now();
+    inputUnlockedAfterRef.current = performance.now() + ANSWER_LOCK_MS;
   };
 
   const enemyCenterRef = useRef(slotCenter(0));
@@ -1480,7 +1527,7 @@ export function BattleScreen() {
 
   return (
     <div
-      className={`screen battle-screen${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${multi ? ' is-multi-enemy' : ''}${retreating ? ' is-retreating' : ''}`}
+      className={`screen battle-screen${reduced ? ' battle-reduced' : ''}${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${multi ? ' is-multi-enemy' : ''}${retreating ? ' is-retreating' : ''}`}
       style={rootVars}
       onPointerDown={onSkip}
     >
@@ -1623,7 +1670,7 @@ export function BattleScreen() {
             <button
               type="button"
               key={id}
-              className={`battle-ally${gaugeFull ? ' is-skill-ready' : ''}${skillArmed ? ' is-skill-armed' : ''}${sk ? ` skill-role-${sk.kind}` : ''}`}
+              className={`battle-ally${readySkill && (skDef?.healAmount ?? 0) > 0 && teamHp <= team.maxHp * 0.3 ? ' is-heal-urgent' : ''}${gaugeFull ? ' is-skill-ready' : ''}${skillArmed ? ' is-skill-armed' : ''}${sk ? ` skill-role-${sk.kind}` : ''}`}
               ref={(el) => {
                 allyRefs.current[i] = el;
               }}
@@ -1687,7 +1734,7 @@ export function BattleScreen() {
 
         {!multi ? (
           <div
-            className={`battle-enemy${dizzy ? ' is-dizzy' : ''}${charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
+            className={`battle-enemy${missStreak >= 2 && counterSlot === 0 ? ' is-counter-streak' : ''}${dizzy ? ' is-dizzy' : ''}${charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
             ref={(el) => {
               enemyRefs.current[0] = el;
             }}
@@ -1723,7 +1770,7 @@ export function BattleScreen() {
               <div key={`${enemyIdx}-${i}`} className="battle-enemy-group">
                 <button
                   type="button"
-                  className={`battle-enemy battle-enemy-slot${isTarget ? ' is-targeted' : ''}${eDead ? ' is-defeated' : ''}${i === 0 && dizzy ? ' is-dizzy' : ''}${i === 0 && charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${i === 0 && rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
+                  className={`battle-enemy battle-enemy-slot${missStreak >= 2 && counterSlot === i ? ' is-counter-streak' : ''}${isTarget ? ' is-targeted' : ''}${eDead ? ' is-defeated' : ''}${i === 0 && dizzy ? ' is-dizzy' : ''}${i === 0 && charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${i === 0 && rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
                   ref={(el) => {
                     enemyRefs.current[i] = el as unknown as HTMLDivElement | null;
                   }}

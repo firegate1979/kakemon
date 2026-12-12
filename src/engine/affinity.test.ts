@@ -43,6 +43,7 @@ function play(start: BattleState, wrongAt: (n: number) => boolean = () => false)
   let n = 0;
   while (!s.finished) {
     if (wrongAt(n)) s = answer(s, -1).state;
+    if (s.finished) break;
     answers.push(currentQuestion(s).answer);
     const r = answer(s, currentQuestion(s).answer);
     hits.push(r.event as HitEvent);
@@ -230,7 +231,7 @@ describe('3すくみ バトル: 学習の芯は かわらない', () => {
   it('てきの こうげき: ガードで はんぶん / ガードなし＋あいぼうが にがてで 1.5ばい / ふつうは そのまま', () => {
     // 1問目で まちがえて ついげきなし → モヤが のこって こうげきが とんでくる
     const attacksOf = (team: TeamStats, enemyId = GRASS) =>
-      play(createBattle('adventure', planOf(11, enemyId), team), () => true)
+      play(createBattle('adventure', { ...planOf(11, enemyId), difficulty: 'easy' }, team), () => true)
         .hits.map((h) => h.attack)
         .filter((a) => a !== null);
     const g = attacksOf(guarded);
@@ -257,9 +258,9 @@ describe('3すくみ バトル: 学習の芯は かわらない', () => {
     for (const a of attacksOf(weak, 'chikutan')) expect(a).toMatchObject({ scaled: a.raw, guard: false, exposed: false });
   });
 
-  it('にがてでも 負けない: げんきが 0 に なっても その場で ふっかつし、12問 さいごまで できる', () => {
+  it('やさしい なら にがてでも 負けない: げんきが 0 に なっても その場で ふっかつし、12問 さいごまで できる', () => {
     for (const seed of [1, 2, 3]) {
-      const { state, hits } = play(createBattle('adventure', planOf(seed, GRASS), weak), () => true);
+      const { state, hits } = play(createBattle('adventure', { ...planOf(seed, GRASS), difficulty: 'easy' }, weak), () => true);
       expect(state.finished).toBe(true);
       expect(state.results).toHaveLength(12);
       expect(state.partyHp).toBeGreaterThan(0);
@@ -270,7 +271,7 @@ describe('3すくみ バトル: 学習の芯は かわらない', () => {
   it('ぬし（ひかり）は どの あいぼうでも ふつう。9問 固定', () => {
     for (const partner of Object.values(PARTNERS)) {
       const team = teamStats(['tentogo', 'hitoden'], false, undefined, partner.type);
-      const plan = buildBoss(seededRng(5), { enemyInfo: [{ id: 'gotchi', type: typeOf('gotchi') }] });
+      const plan = buildBoss(seededRng(5), { difficulty: 'easy', enemyInfo: [{ id: 'gotchi', type: typeOf('gotchi') }] });
       const { hits, state } = play(createBattle('boss', plan, team), (n) => n % 2 === 0);
       expect(hits).toHaveLength(9);
       expect(state.drops).toEqual([]);

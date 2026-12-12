@@ -3,7 +3,7 @@ import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import type { MonType, Rarity } from '../data/monsters';
 import { BASE_UNIT, islandPower, unitOf } from './scale';
-import { DAN, MULTIPLIERS, type MasteryMap, type Question, type QuestionResult } from './types';
+import { DAN, isMultiplication, MULTIPLIERS, type MasteryMap, type Question, type QuestionOp, type QuestionResult } from './types';
 
 /** ぼうけん1回の問題数（かならず 12問 出る）。 */
 export const SESSION_LENGTH = 12;
@@ -73,9 +73,10 @@ export function applyTier(e: EnemyPlan, tier: EnemyTier): EnemyPlan {
 
 /**
  * バトル1回ぶんの よてい。
- * 問題は かならず ぜんぶ 出る（ぼうけん12問・ぬし9問）。てきの HP は 問題数を 変えない。
+ * てったいするまで、この ならびで 出題する（ぼうけん12問・ぬしは9問ずつ）。
  */
 export interface BattlePlan {
+  difficulty?: Difficulty;
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。わたさない時は いつもの バトル */
   wall?: WallRules;
   questions: Question[];
@@ -95,22 +96,22 @@ export interface BattlePlan {
  * かべバトルの ルール（おおモヤ③⑥・ぬし）。
  *
  * ■ おおモヤ③⑥（9問しょうぶ）
- * - 9問目までに モヤを 0 に できたら かち（さいごの 問題で かってに はれない）。問題は いつも 9問 ぜんぶ 出る。
- * - げんきが 0 に なったら はんぶん ふっかつ ＋ てきの モヤが regen（難易度で 8〜15%）もどる（バトルは さいごまで つづく）。
+ * - 9問目までに モヤを 0 に できたら かち（さいごの 問題で かってに はれない）。
+ * - ふっかつの時は げんきを はんぶんに もどし、てきの モヤも すこし もどる。
  *
  * ■ ぬし（endless: たおせるまで つづく）
  * - 問題数の かぎりは ない。さいしょの 1しゅうは ×1〜×9 を 1回ずつ、そのあとは ばらばらに めぐる。
  * - ぬしの モヤを 0 に できたら かち（1しゅうめの とちゅうで 0 に したら「ふらふら」。9問目の フィニッシュで おわる）。
- * - みんなの げんきが 0 に なったら「おしい！」で てったい（ふっかつは しない）。
+ * - ふっかつと てったいの 回数の ルールは ほかの バトルと 同じ。
  *
- * ■ thrill（保護者メニューで ON/OFF）: まちがえると モヤモヤだまが 1つ すすむ・かんがえこむと てきが ちからを ためる。
+ * ■ thrill（保護者メニューで ON/OFF）: かんがえこむと てきが ちからを ためる。やさしいでも 誤答で モヤモヤだまが すすむ。
  */
 export interface WallRules {
   /** げんきが 0 に なった時に もどる モヤ（さいだいの モヤに たいする わりあい）。endless では つかわない */
   regen: number;
   /** スリル（じかん＆まちがい）が はたらくか */
   thrill: boolean;
-  /** ぬしバトル: たおせるまで 問題が つづき、げんきが 0 に なったら てったい */
+  /** ぬしバトル: かつか てったいするまで 問題が つづく。 */
   endless?: boolean;
   /**
    * ぬしバトル: 1しゅう（9問）ごとに ぬしが おこって、モヤモヤだまが これだけ つよく なる（しまの たんいの 数字）。
@@ -305,6 +306,7 @@ export function scaleEnemyForIsland(enemy: EnemyPlan, dan: number): EnemyPlan {
 
 /** 出題 1問ぶん（どの だんの 何ばんか）。 */
 export interface Slot {
+  op?: QuestionOp;
   dan: number;
   b: number;
 }
@@ -351,14 +353,15 @@ export function buildMixOrder(sources: readonly ReviewSource[], rng: Rng): Slot[
 }
 
 /** ミックス出題の「つよさの だん」: 出る 問題の だんの 平均（四捨五入・さいてい 1）。てきの モヤと 小さな数字を これに 合わせる。 */
-export function mixScaleDan(slots: readonly Slot[]): number {
-  if (slots.length === 0) return DAN;
-  return Math.max(1, Math.round(slots.reduce((n, s) => n + s.dan, 0) / slots.length));
+export function mixScaleDan(slots: readonly Slot[], fallbackDan = DAN): number {
+  const multiplication = slots.filter((slot) => isMultiplication(slot.op));
+  if (multiplication.length === 0) return fallbackDan;
+  return Math.max(1, Math.round(multiplication.reduce((n, s) => n + s.dan, 0) / multiplication.length));
 }
 
 /** この よていの「つよさの だん」（ミックス出題は 平均の だん・それ以外は しまの だん）。パーティの 数字も これに 合わせる。 */
 export function planScaleDan(questions: readonly Question[], dan: number, mixed: boolean): number {
-  return mixed ? mixScaleDan(questions.map((q) => ({ dan: q.a, b: q.b }))) : dan;
+  return mixed ? mixScaleDan(questions.map((q) => ({ dan: q.a, b: q.b, op: q.op })), dan) : dan;
 }
 
 /**
@@ -394,11 +397,13 @@ export function buildReviewOrder(mastery: MasteryMap, review: ReviewSource, dan:
 }
 
 /** バトルの 結果を だんごとに わける（おさらいの 問題は まえの しまの おぼえ度に 入る）。 */
-export function resultsByDan(questions: readonly Question[], results: readonly QuestionResult[], fallbackDan: number): Map<number, QuestionResult[]> {
+export function resultsByDan(questions: readonly Question[], results: readonly QuestionResult[], fallbackDan: number, repeat = false): Map<number, QuestionResult[]> {
   const out = new Map<number, QuestionResult[]>();
   results.forEach((r, i) => {
     // 問題が わからない 結果は いまの しまの もの（1つも すてない）
-    const dan = questions[i]?.a ?? fallbackDan;
+    const question = questions[repeat ? i % questions.length : i];
+    if (!isMultiplication(r.op) || !isMultiplication(question?.op)) return;
+    const dan = question?.a ?? fallbackDan;
     const list = out.get(dan);
     if (list) list.push(r);
     else out.set(dan, [r]);
@@ -476,11 +481,22 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
           return { ...e, hp: leaderHp, minions };
         })
       : named;
-  const plan: BattlePlan = { questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY };
+  const plan: BattlePlan = { questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty };
   if (opts.dropMul !== undefined && opts.dropMul !== 1) plan.dropMul = opts.dropMul;
   if (opts.gaugeGain !== undefined && opts.gaugeGain !== 1) plan.gaugeGain = opts.gaugeGain;
   if (opts.gaugeStart !== undefined && opts.gaugeStart > 0) plan.gaugeStart = opts.gaugeStart;
   return plan;
+}
+
+/** てったい後の ぼうけん・ダンジョン 1回だけ、すべての モヤが 10% うすい。 */
+export function withAdventureRevenge(plan: BattlePlan): BattlePlan {
+  if (plan.wall) return plan;
+  const weaken = (enemy: EnemyPlan): EnemyPlan => ({
+    ...enemy,
+    hp: Math.max(1, Math.round(enemy.hp * 0.9)),
+    ...(enemy.minions ? { minions: enemy.minions.map(weaken) } : {}),
+  });
+  return { ...plan, enemies: plan.enemies.map(weaken) };
 }
 
 function withInfo(e: EnemyPlan, info: EnemyInfo | undefined, rng: Rng): EnemyPlan {
@@ -493,5 +509,5 @@ export function buildBoss(rng: Rng, opts: PlanOptions = {}): BattlePlan {
   const questions = shuffle(rng, MULTIPLIERS).map((b) => makeQuestion(b, BOSS_CHOICES, rng, dan));
   const boss = scaleForDan(scaleEnemy(BOSS_STATS, opts.difficulty ?? 'normal'), dan);
   const info = opts.enemyInfo?.[0];
-  return { questions, enemies: [info ? { ...boss, id: info.id, type: info.type } : boss], attackEvery: BOSS_ATTACK_EVERY };
+  return { questions, enemies: [info ? { ...boss, id: info.id, type: info.type } : boss], attackEvery: BOSS_ATTACK_EVERY, difficulty: opts.difficulty ?? 'normal' };
 }

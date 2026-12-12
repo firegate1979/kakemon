@@ -180,7 +180,7 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
     expect(enemyOrbsLit(s, 1)).toBe(0);
     const missed = miss(s);
     expect([enemyOrbsLit(missed.state, 0), enemyOrbsLit(missed.state, 1)]).toEqual([1, 0]);
-    expect(missed.state.partyHp).toBe(s.partyHp);
+    expect(missed.state.partyHp).toBe(s.partyHp - 10);
     expect(miss(missed.state).event).toMatchObject({ orbAdvanced: false });
     s = hit(s).state;
     expect([enemyOrbsLit(s, 0), enemyOrbsLit(s, 1)]).toEqual([1, 1]);
@@ -265,13 +265,13 @@ describe('おおモヤ・ぬし戦の 手ごたえバランス（ふつう vs �
     expect(wallEnemy(5, 6, 'easy').hp).toBeLessThan(wallEnemy(5, 6, 'normal').hp);
   });
 
-  it('ぬし（5のしま）: なかまなしでは勝てず、スキルを使いこなせばしっかり勝てる', () => {
+  it('ぬし（5のしま）: なかまなしでの 勝ちは むずかしく、スキルを使いこなせばしっかり勝てる', () => {
     const wins = (party: string[], evolved: boolean, useSkills: boolean, diff: 'easy' | 'normal' = 'normal') => {
       let w = 0;
       for (let seed = 1; seed <= 60; seed++) if (simulateWall(5, 7, diff, party, 'fire', evolved, useSkills, seed).won) w++;
       return w / 60;
     };
-    expect(wins([], false, false)).toBe(0);
+    expect(wins([], false, false)).toBeLessThan(0.1);
     expect(wins(['ryusei', 'koinobon'], true, false)).toBeGreaterThan(0.6);
     expect(wins(['ryusei', 'koinobon'], true, true)).toBeGreaterThan(0.6);
     expect(wins(['hitoden', 'hanago'], false, true, 'easy')).toBeGreaterThanOrEqual(wins(['hitoden', 'hanago'], false, false, 'normal'));
