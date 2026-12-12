@@ -176,7 +176,7 @@ export function PartyScreen() {
                 <ul className="party-partner-skills" aria-label="おぼえた わざ">
                   {partnerSkills.map((skill) => <li key={skill.id}>{skill.name} <b>{skill.cost}</b></li>)}
                 </ul>
-                {nextSkill && <small className="party-partner-next">あと{nextSkill.clears - clears}しま クリアで<br />{nextSkill.name}を おぼえる！</small>}
+                {nextSkill && <small className="party-partner-next"><span>あと{nextSkill.clears - clears}しま クリアで</span> <span>{nextSkill.name}を</span> <span>おぼえる！</span></small>}
               </div>
             </div>
             {Array.from({ length: PARTY_SIZE }, (_, slot) => {
@@ -463,7 +463,7 @@ export function PartyScreen() {
               <li>
                 <b className="affinity-good">カードの ◎</b>
                 <span>
-                  いまの しま（{here.name}）の あいてに つよい子
+                  <span className="gacha-nb">いまの しま（{here.name}）の</span> <span className="gacha-nb">あいてに つよい子</span>
                 </span>
               </li>
             </ul>

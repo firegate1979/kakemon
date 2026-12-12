@@ -1785,7 +1785,9 @@ ul {
 }
 
 .pop-word {
-  width: 300px;
+  /* 「ドッカーン！」が 300px を こえても 中央のまま 切れないよう、ひろげて 左に ずらす */
+  width: 480px;
+  margin-left: -90px;
   text-align: center;
   font-size: 78px;
   font-weight: 900;
@@ -1831,6 +1833,11 @@ ul {
   right: 0;
   top: 392px;
   padding: 14px 0;
+  /* ながい ぶんしょうは 1行で 切れずに、ことばの きれめで 2行に する */
+  white-space: normal;
+  word-break: keep-all;
+  text-wrap: balance;
+  padding-inline: 36px;
   text-align: center;
   font-size: 44px;
   color: #fff;

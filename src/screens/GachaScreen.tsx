@@ -479,13 +479,13 @@ export function GachaScreen() {
             <p className="gacha-pity-row gacha-pity-super">
               <RarityStars rarity={3} size={24} />
               <span>
-                あと <b>{toSuper}</b>かいで かならず でる！
+                <span className="gacha-nb">あと <b>{toSuper}</b>かいで</span> <span className="gacha-nb">かならず でる！</span>
               </span>
             </p>
             <p className="gacha-pity-row">
               <RarityStars rarity={2} size={22} />
               <span>
-                いじょうは あと <b>{toRare}</b>かいで かならず！
+                <span className="gacha-nb">いじょうは あと <b>{toRare}</b>かいで</span> <span className="gacha-nb">かならず でる！</span>
               </span>
             </p>
             <p className="gacha-rates">

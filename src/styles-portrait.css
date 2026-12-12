@@ -548,6 +548,8 @@
 }
 
 .is-portrait .pop-word {
+  width: 360px;
+  margin-left: -30px;
   font-size: 56px;
 }
 
@@ -566,8 +568,9 @@
 
 .is-portrait .battle-banner {
   top: 248px;
-  padding: 12px 0;
+  padding: 12px 28px;
   font-size: 27px;
+  line-height: 1.3;
 }
 
 .is-portrait .fever-burst {
@@ -976,4 +979,11 @@
   bottom: 28px;
   width: 500px;
   min-height: 78px;
+}
+
+/* 保護者メニュー: バックアップ行の見出しが 1文字だけ 次の行に おちないよう、ボタンを 下に ならべる */
+.is-portrait .parent-row-backup {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }

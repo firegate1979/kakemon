@@ -246,6 +246,7 @@
   font-size: 22px;
   line-height: 1.25;
   word-break: keep-all;
+  white-space: nowrap;
   pointer-events: none;
   transform-origin: 12% 100%;
 }
@@ -995,6 +996,11 @@
 
 .gacha-lineup {
   left: 28px;
+}
+
+.gacha-nb {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .gacha-pity-row {
