@@ -244,18 +244,6 @@ export function ZukanScreen() {
                   <span className="zukan-have">いま {entry.count}ひき</span>
                 </p>
               )}
-              <div className="zukan-toggles">
-                {entry.partner && save.partnerStage === 2 && (
-                  <button className="btn btn-small" onClick={() => setPartnerForm((form) => form === 1 ? 2 : 1)}>
-                    {partnerForm === 1 ? 'しんかごを みる' : 'しんかまえを みる'}
-                  </button>
-                )}
-                {entry.hasShiny && (
-                  <button className={`btn btn-small${showShiny ? ' btn-on' : ''}`} onClick={() => setShiny((v) => !v)}>
-                    {showShiny ? 'いつもの いろ' : 'いろちがいを みる'}
-                  </button>
-                )}
-              </div>
             </>
           ) : (
             <>
@@ -285,10 +273,22 @@ export function ZukanScreen() {
               </p>
             </>
           )}
-          {entry.rarity === 5 && <button className="btn btn-small zukan-altar" onClick={() => {
-            setFusionBase(entry.monId);
-            go('fusion');
-          }}>★5の さいだんへ</button>}
+          {(entry.found || entry.rarity === 5) && <div className="zukan-toggles">
+            {entry.partner && save.partnerStage === 2 && (
+              <button className="btn btn-small" onClick={() => setPartnerForm((form) => form === 1 ? 2 : 1)}>
+                {partnerForm === 1 ? 'しんかごを みる' : 'しんかまえを みる'}
+              </button>
+            )}
+            {entry.hasShiny && (
+              <button className={`btn btn-small${showShiny ? ' btn-on' : ''}`} onClick={() => setShiny((v) => !v)}>
+                {showShiny ? 'いつもの いろ' : 'いろちがいを みる'}
+              </button>
+            )}
+            {entry.rarity === 5 && <button className="btn btn-small zukan-altar" onClick={() => {
+              setFusionBase(entry.monId);
+              go('fusion');
+            }}>★5の さいだんへ</button>}
+          </div>}
         </aside>
 
         <button className="btn btn-big zukan-back" onClick={() => go('home')}>

@@ -572,7 +572,7 @@ export function GachaScreen() {
             <p className="gacha-pity-row">
               <RarityStars rarity={2} size={22} />
               <span>
-                <span className="gacha-nb">いじょうは あと <b>{toRare}</b>かいで</span> <span className="gacha-nb">かならず でる！</span>
+                いじょうは <span className="gacha-nb">あと <b>{toRare}</b>かいで</span> <span className="gacha-nb">かならず でる！</span>
               </span>
             </p>
             <div className="gacha-mileage" aria-label={`ガチャマイレージ ${mileage} / ${MILEAGE_GOAL}`}>
