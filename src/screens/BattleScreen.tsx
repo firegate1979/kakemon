@@ -36,7 +36,7 @@ import {
 } from '../engine/battle';
 import { DUNGEON_MULTI_FLOOR, DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
 import { learnedPartnerSkills, PARTNER_GAUGE_MAX, PARTNER_SKILLS, type PartnerSkillId } from '../engine/partnerSkills';
-import { skillOf } from '../engine/skills';
+import { SKILL_BADGE_LABEL, skillOf } from '../engine/skills';
 import { needsAutoHint } from '../engine/mastery';
 import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
 import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../engine/wall';
@@ -1630,7 +1630,7 @@ export function BattleScreen() {
             >
               {(gaugeFull || skillArmed) && (
                 <span className={`ally-skill-badge${skillArmed ? ' is-armed' : ''}`}>
-                  {skillArmed ? 'かまえ中！' : 'スキルOK！'}
+                  {skillArmed ? 'かまえ中！' : skDef ? SKILL_BADGE_LABEL[skDef.kind] : 'スキルOK！'}
                 </span>
               )}
               <Mon

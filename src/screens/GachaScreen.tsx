@@ -516,16 +516,6 @@ export function GachaScreen() {
         <div
           className={`gacha-buttons${showJoin ? ' gacha-buttons-join' : ''}${hasTicket ? ' gacha-buttons-daily' : ''}${buttonCount === 4 ? ' gacha-buttons-4' : ''}`}
         >
-          {showJoin && (
-            <button className={`btn btn-primary btn-big btn-join${result?.isNew ? ' btn-ready' : ''}`} onClick={onJoin}>
-              いっしょに いく！
-            </button>
-          )}
-          {stage === 'reveal' && joined && (
-            <button className="btn btn-big btn-party-go" onClick={() => go('party')}>
-              なかまを みる
-            </button>
-          )}
           {hasTicket ? (
             <>
               <button
@@ -564,9 +554,19 @@ export function GachaScreen() {
               <small>ぼうけんで あつめよう</small>
             </div>
           )}
+          {showJoin && (
+            <button className={`btn btn-primary btn-big btn-join${result?.isNew ? ' btn-ready' : ''}`} onClick={onJoin}>
+              いっしょに いく！
+            </button>
+          )}
+          {stage === 'reveal' && joined && (
+            <button className="btn btn-big btn-party-go" onClick={() => go('party')}>
+              なかまを みる
+            </button>
+          )}
           {stage === 'reveal' && !showJoin && !joined && (
-            <button className="btn btn-big" onClick={() => go('zukan')}>
-              ずかんを みる
+            <button className="btn btn-big" onClick={() => go('party')}>
+              なかまへ
             </button>
           )}
           <button className="btn btn-big" onClick={() => go('home')}>

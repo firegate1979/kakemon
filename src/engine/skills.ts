@@ -44,6 +44,15 @@ export const SKILL_NAME: Readonly<Record<SkillKind, string>> = {
   kuku: '九九の まもり',
 };
 
+/** バトル画面の仲間スキル満タン時バッジ（ボックスからはみ出さない短い表記）。 */
+export const SKILL_BADGE_LABEL: Readonly<Record<SkillKind, string>> = {
+  atk: '⚔ぜんたい！',
+  hp: '❤かいふく！',
+  def: '🛡バリア！',
+  sp: '✨れんぞく！',
+  kuku: '🌟まもり！',
+};
+
 export const SKILL_MAX_GAUGE: Readonly<Record<SkillTier, number>> = { 1: 5, 2: 4, 3: 3, 4: 3, 5: 3 };
 export const SKILL_AOE_BONUS: Readonly<Record<SkillTier, number>> = { 1: 0, 2: 5, 3: 10, 4: 20, 5: 30 };
 export const SKILL_HEAL: Readonly<Record<SkillTier, number>> = { 1: 30, 2: 45, 3: 60, 4: 80, 5: 110 };

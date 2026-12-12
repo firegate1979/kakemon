@@ -196,7 +196,9 @@ export function HomeScreen() {
           <FriendsIcon size={dockIconSize} />
           <span className="home-dock-text">
             <span className="btn-main">なかま</span>
-            <span className="btn-sub">{ownedWild === 0 ? 'あいに いこう' : partyHint ? 'えらべるよ！' : `${party.length}/${PARTY_SIZE} ひき`}</span>
+            {(ownedWild === 0 || partyHint) && (
+              <span className="btn-sub">{ownedWild === 0 ? 'あいに いこう' : 'えらべるよ！'}</span>
+            )}
           </span>
         </button>
         <button
