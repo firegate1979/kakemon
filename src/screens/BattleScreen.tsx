@@ -1852,7 +1852,7 @@ export function BattleScreen() {
         </div>
         {/* ひっさつの 連続ヒット: 出る数字は ぜんぶ 答え（45！45！45！） */}
         {Array.from({ length: MAX_MULTI }, (_, i) => {
-          const [sx, sy] = MULTI_SPOTS[i];
+          const [sx, sy] = MULTI_SPOTS[i % MULTI_SPOTS.length];
           const left = Math.min(stage.w - multiW, Math.max(0, cx + sx * enemySize - multiW / 2));
           return (
             <div
