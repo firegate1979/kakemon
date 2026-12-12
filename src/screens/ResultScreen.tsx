@@ -1,5 +1,5 @@
 import gsap from 'gsap';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StampCard } from '../components/daily';
 import { ChestIcon } from '../components/icons';
 import { Backdrop, BagIcon, CrownIcon, Gem, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
@@ -7,7 +7,10 @@ import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
 import { DUNGEON_THEME_DEFS } from '../engine/dungeon';
+import { evolvableBases } from '../engine/fusion';
+import { GACHA_COST } from '../engine/gacha';
 import { MULTIPLIERS } from '../engine/types';
+import { NUSHI_TILE, wallEnemyId, wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
@@ -63,9 +66,13 @@ export function ResultScreen() {
     return () => window.clearTimeout(timer);
   }, [freshStamp, stampNo, dropsDone]);
 
+  const wall = summary?.wall ?? null;
+  const wallLost = !!wall && !wall.won;
+  const wallWonHere = !!wall && wall.won;
+
   useEffect(() => {
     if (!dropsDone) return;
-    fx()?.confetti(80);
+    if (!wallLost) fx()?.confetti(80);
     const proxy = { v: 0 };
     const tween = gsap.to(proxy, {
       v: earned,
@@ -79,7 +86,7 @@ export function ResultScreen() {
       tween.kill();
       window.clearInterval(timer);
     };
-  }, [earned, dropsDone]);
+  }, [earned, dropsDone, wallLost]);
 
   useEffect(() => {
     if (!summary || gemStep === 0 || gemStep > 9) return;
@@ -107,6 +114,7 @@ export function ResultScreen() {
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const canGacha = canDrawNext(save);
   const freeGacha = save.dailyTickets > 0;
+  const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
   const isBoss = summary.mode === 'boss';
   const dan = summary.dan;
   const bossId = stageOf(dan).bossId ?? BOSS_ID;
@@ -121,22 +129,115 @@ export function ResultScreen() {
   const stampBonus = summary.daily.medalBonus;
   // いま おした スタンプは、おす前の カードから 見せる
   const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
+  const wallNotice = wallLost || (wallWonHere && !!wall?.firstWin && ((wall.rewardMedals ?? 0) > 0 || !!wall.rewardMon));
   // 7こ そろった おしらせ（ぬしの おしらせと かさなる時は ボタンの 小さい字に まかせる）
-  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland && !dungeon;
+  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland && !dungeon && !wallNotice;
+  let notice: { className: string; content: ReactNode } | null = null;
+  if (wallLost && wall) {
+    notice = {
+      className: 'result-notice result-notice-revenge',
+      content:
+        wall.revengeNext > 0
+          ? wall.revengeMax
+            ? `リベンジ さいだい！ つぎは モヤが ${wall.revengeNext}% うすいよ！`
+            : `つぎは リベンジ！ モヤが ${wall.revengeNext}% うすく なるよ！`
+          : 'メダルも ほうせきも ぜんぶ もちかえり！ そだてて また いどもう！',
+    };
+  } else if (wallWonHere && wall?.firstWin && (wall.rewardMedals > 0 || wall.rewardMon)) {
+    notice =
+      wall.tile === 3
+        ? {
+            className: 'result-notice result-notice-wall',
+            content: (
+              <>
+                はじめて クリア！ <b>{wall.rewardMon ? `${MONS[wall.rewardMon.id].name}（★2）＋ ` : ''}メダル +{wall.rewardMedals}</b>！
+              </>
+            ),
+          }
+        : {
+            className: 'result-notice result-notice-wall',
+            content: summary.bossJustUnlocked ? (
+              <>
+                おおモヤ⑥ クリア（<b>メダル +{wall.rewardMedals}</b>）！ ぬしの {MONS[bossId].name}が めを さました…！
+              </>
+            ) : (
+              <>
+                はじめて クリア！ ごほうび <b>メダル +{wall.rewardMedals}</b>！
+              </>
+            ),
+          };
+  } else if (dungeon) {
+    notice = {
+      className: 'result-notice result-notice-dungeon',
+      content: dungeonFirst ? (
+        <>
+          <ChestIcon size={portrait ? 30 : 36} />
+          たからばこ <b>+{dungeon.chest}</b>
+          {dungeon.themeBonus > 0 && (
+            <>
+              ・メダル2ばい <b>+{dungeon.themeBonus}</b>
+            </>
+          )}
+          ・ちか <b>{dungeon.floors}</b>かい{dungeon.newBest ? '（しんきろく！）' : ''}
+        </>
+      ) : (
+        <>
+          ちか <b>{dungeon.floors}</b>かい まで おりた！{dungeon.newBest ? '（しんきろく！）' : ''} たからばこは また あした
+        </>
+      ),
+    };
+  } else if (summary.bossJustUnlocked) {
+    notice = {
+      className: 'result-notice',
+      content: `ほうせきが ぜんぶ ひかった！ ぬしの ${MONS[bossId].name}が めを さました…！`,
+    };
+  } else if (newIsland) {
+    notice = {
+      className: 'result-notice result-notice-island',
+      content: (
+        <>
+          モヤが はれて <b>{newIsland.name}</b>（{newIsland.place}）が ひらいた！
+        </>
+      ),
+    };
+  } else if (stampFull) {
+    notice = {
+      className: 'result-notice result-notice-stamp',
+      content: 'スタンプが 7こ そろった！ つぎの きょうの ガチャは いろちがい かくてい！',
+    };
+  }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked || newIsland || dungeon ? 68 : 0) - (canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland && !dungeon ? 68 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 618 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
-    <div className={`screen result-screen${dungeon ? ' result-night' : ''}`}>
-      <Backdrop variant={dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
+    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${wallLost ? ' result-retreat' : ''}`}>
+      <Backdrop variant={wallLost ? 'boss' : dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
       <header className="home-head">
-        <span />
+        {wallLost ? (
+          <button className="btn btn-small" onClick={() => go('quest')}>
+            マップへ
+          </button>
+        ) : (
+          <span />
+        )}
         <MedalCounter value={save.medals - earned - (stamped ? 0 : stampBonus) + shownMedals} />
       </header>
 
-      <h1 className="screen-title result-title outlined">{isBoss ? 'ぬしバトル クリア！' : dungeon ? (dungeonFirst && dungeonTheme ? `${dungeonTheme.name} クリア！` : 'れんしゅう クリア！') : 'ぼうけん クリア！'}</h1>
+      <h1 className="screen-title result-title outlined">
+        {wallLost
+          ? `おしい！ あと ${wall.remaining}！`
+          : wallWonHere
+            ? wall.tile === NUSHI_TILE
+              ? 'ぬしバトル クリア！'
+              : `${wallName(wall.tile)}を はらした！`
+            : dungeon
+              ? dungeonFirst && dungeonTheme
+                ? `${dungeonTheme.name} クリア！`
+                : 'れんしゅう クリア！'
+              : 'ぼうけん クリア！'}
+      </h1>
 
       <div className="result-main">
         <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>
@@ -151,7 +252,7 @@ export function ResultScreen() {
           <div className="result-medals">
             <MedalIcon size={64} />
             <span className="result-plus">+{shownMedals}</span>
-            {summary.crown && (
+            {summary.crown && !wallLost && (
               <span className="result-crown">
                 <CrownIcon size={portrait ? 34 : 38} />
                 <span>
@@ -183,12 +284,25 @@ export function ResultScreen() {
               <b>{summary.maxCombo}</b>
             </li>
             <li className="result-stat-cleared">
-              <span>
-                はらした
-                <br />
-                かず
-              </span>
-              <b>{summary.cleared}</b>
+              {wallLost ? (
+                <>
+                  <span>
+                    のこり
+                    <br />
+                    モヤ
+                  </span>
+                  <b>{wall.remaining}</b>
+                </>
+              ) : (
+                <>
+                  <span>
+                    はらした
+                    <br />
+                    かず
+                  </span>
+                  <b>{summary.cleared}</b>
+                </>
+              )}
             </li>
             <li className="result-stat-genki">
               <span>
@@ -210,9 +324,28 @@ export function ResultScreen() {
             </li>
           </ul>
         </div>
-        {isBoss && (
-          <div className="result-mon">
-            <Mon id={bossId} size={portrait ? monSize : 210} bob gems={9} />
+        {(wall || isBoss) && (
+          <div className="result-mon result-wall-mon">
+            <Mon
+              id={wall ? wallEnemyId(dan, wall.tile) : bossId}
+              size={portrait ? monSize : 210}
+              bob={!wallLost}
+              gems={!wall || wall.tile === NUSHI_TILE ? 9 : undefined}
+              shiny={(!wall || wall.tile === NUSHI_TILE) && summary.party.includes(bossId)}
+            />
+            {wallLost && wall && (
+              <div className="result-wall-left">
+                <div className="result-wall-left-bar">
+                  <span style={{ width: `${wall.maxHp > 0 ? Math.min(100, (wall.remaining / wall.maxHp) * 100) : 0}%` }} />
+                </div>
+                <span>
+                  のこり モヤ {wall.remaining} / {wall.maxHp}
+                </span>
+              </div>
+            )}
+            {wallWonHere && wall?.rewardMon && (
+              <span className="result-wall-got">{wall.rewardMon.isNew ? 'NEW! なかまに なった！' : 'なかまに なった！'}</span>
+            )}
           </div>
         )}
       </div>
@@ -245,67 +378,55 @@ export function ResultScreen() {
         </p>
       )}
 
-      {dungeon && (
-        <p className="result-notice result-notice-dungeon">
-          {dungeonFirst ? (
-            <>
-              <ChestIcon size={portrait ? 30 : 36} />
-              たからばこ <b>+{dungeon.chest}</b>
-              {dungeon.themeBonus > 0 && (
-                <>
-                  ・メダル2ばい <b>+{dungeon.themeBonus}</b>
-                </>
-              )}
-              ・ちか <b>{dungeon.floors}</b>かい{dungeon.newBest ? '（しんきろく！）' : ''}
-            </>
-          ) : (
-            <>
-              ちか <b>{dungeon.floors}</b>かい まで おりた！{dungeon.newBest ? '（しんきろく！）' : ''} たからばこは また あした
-            </>
-          )}
-        </p>
-      )}
+      {notice && <p className={notice.className}>{notice.content}</p>}
 
-      {summary.bossJustUnlocked && !dungeon && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの {MONS[bossId].name}が めを さました…！</p>}
-
-      {newIsland && (
-        <p className="result-notice result-notice-island">
-          モヤが はれて <b>{newIsland.name}</b>（{newIsland.place}）が ひらいた！
-        </p>
-      )}
-
-      {stampFull && <p className="result-notice result-notice-stamp">スタンプが 7こ そろった！ つぎの きょうの ガチャは いろちがい かくてい！</p>}
-
-      <div className={`result-buttons${freeGacha ? ' result-buttons-daily' : ''}`}>
-        {freeGacha ? (
-          <button className="btn btn-gacha btn-ready btn-big btn-daily-gacha" onClick={() => go('gacha')}>
-            きょうの ガチャを まわす！
-            {save.shinyBoost && <small>いろちがい かくてい！</small>}
+      {wallLost ? (
+        <div className="result-buttons result-buttons-retreat">
+          <button className={`btn btn-fusion btn-big${canEvolve ? ' btn-ready' : ''}`} onClick={() => go('fusion')}>
+            がったい
+            <small>{canEvolve ? 'しんか できる！' : 'つよく する'}</small>
           </button>
-        ) : (
-          canGacha && (
-            <button className="btn btn-gacha btn-ready btn-big" onClick={() => go('gacha')}>
-              ガチャを まわす！
+          <button className={`btn btn-gacha btn-big${canGacha ? ' btn-ready' : ''}`} onClick={() => go('gacha')}>
+            ガチャ
+            <small>{freeGacha ? 'タダで 1かい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</small>
+          </button>
+          <button className="btn btn-party btn-big" onClick={() => go('party')}>
+            なかま
+            <small>パーティを かえる</small>
+          </button>
+        </div>
+      ) : (
+        <div className={`result-buttons${freeGacha ? ' result-buttons-daily' : ''}`}>
+          {freeGacha ? (
+            <button className="btn btn-gacha btn-ready btn-big btn-daily-gacha" onClick={() => go('gacha')}>
+              きょうの ガチャを まわす！
+              {save.shinyBoost && <small>いろちがい かくてい！</small>}
             </button>
-          )
-        )}
-        {summary.bossJustUnlocked ? (
-          <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
-            ぬしの マスへ！
+          ) : (
+            canGacha && (
+              <button className="btn btn-gacha btn-ready btn-big" onClick={() => go('gacha')}>
+                ガチャを まわす！
+              </button>
+            )
+          )}
+          {summary.bossJustUnlocked ? (
+            <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
+              ぬしの マスへ！
+            </button>
+          ) : newIsland ? (
+            <button className="btn btn-primary btn-big" onClick={() => go('map')}>
+              つぎの しまへ！
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
+              ぼうけんマップへ
+            </button>
+          )}
+          <button className="btn btn-big" onClick={() => go('home')}>
+            ホームへ
           </button>
-        ) : newIsland ? (
-          <button className="btn btn-primary btn-big" onClick={() => go('map')}>
-            つぎの しまへ！
-          </button>
-        ) : (
-          <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
-            ぼうけんマップへ
-          </button>
-        )}
-        <button className="btn btn-big" onClick={() => go('home')}>
-          ホームへ
-        </button>
-      </div>
+        </div>
+      )}
 
       {/* きょうの なかま: バッグに 入った子を まとめて あける */}
       {!dropsDone && (

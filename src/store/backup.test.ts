@@ -71,7 +71,8 @@ describe('セーブの 書き出し／読み込み（バックアップ）', () 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.save.masteryByDan[5][2].level).toBe(2);
-    expect(result.save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false });
+    // ぬしバトルが ひらいていた むかしのセーブは、おおモヤ③・⑥を もう こえている ことに なる
+    expect(result.save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true });
     expect(result.save.collection.hanago.count).toBe(2);
     expect(result.save).toMatchObject({ partner: 'fire', medals: 30, party: ['hanago'] });
   });

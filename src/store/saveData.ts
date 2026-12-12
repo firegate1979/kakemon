@@ -10,10 +10,11 @@ import { freshDungeon, type DungeonState } from '../engine/dungeon';
 import { canBeBase, EVO_NEED, type EvoPoints, type FusionRecord } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
-import { QUEST_STEPS } from '../engine/quest';
+import { QUEST_STEPS, questCleared } from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
 import { SESSION_LENGTH, type Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
+import { WALL_TILES, type WallTile } from '../engine/wall';
 
 /** 保護者用のプレイ記録（1セッション1行）。 */
 export interface PlayRecord {
@@ -26,6 +27,9 @@ export interface PlayRecord {
   seconds: number;
   /** どの しま（だん）か。むかしの記録には ない → 5のしま */
   dan?: number;
+  /** かべバトル: どの かべ（3・6 = おおモヤ / 7 = ぬし）で、かったか。ふつうの ぼうけんには ない */
+  wall?: WallTile;
+  won?: boolean;
 }
 
 /** しま 1つぶんの すすみぐあい。 */
@@ -38,13 +42,19 @@ export interface StageProgress {
   bossDefeated: boolean;
   /** ぼうけんマップで これまでに クリアした マスの かず（0〜5）。コマが もどらない ための 記録。むかしのセーブには ない → 0 */
   questBest?: number;
+  /** かべバトル: おおモヤ③・⑥に かった。むかしのセーブ（かべが できる まえ）は、もう とおりすぎた マスを「かった」ことに する */
+  wall3?: boolean;
+  wall6?: boolean;
+  /** かべで 負けた 回数（リベンジ用。かつと 0 に もどる）。キーは マス（3・6・7 = ぬし） */
+  wallLosses?: Partial<Record<WallTile, number>>;
 }
 
 /**
  * いまの セーブの かたち。2 = しまごと（だんごと）に 保存。
  * 3 = しまが ふえた（1のしまから はじまる。それより まえの セーブは 5のしまで あそんでいた）。
+ * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState {
@@ -70,8 +80,13 @@ export interface SaveData extends DailyState, DungeonState {
   log: PlayRecord[];
   /** いっしょに ぼうけんする なかま（やせいモン か、たおした あとの ぬし・2体まで）。あいぼうは べつ */
   party: Party;
-  /** てきの つよさ（保護者メニュー）。むかしのセーブには ない → ふつう */
+  /** てきの つよさ（保護者メニュー）: やさしい / ふつう / やりごたえ。むかしのセーブには ない → ふつう */
   difficulty: Difficulty;
+  /**
+   * かべの スリル（じかん＆まちがい・保護者メニュー）: かべバトルで、まちがえると モヤモヤだまが 1つ すすみ、
+   * かんがえこむと てきが ちからを ためる。むかしのセーブには ない →「やりごたえ」の時だけ ON
+   */
+  wallThrill: boolean;
   /** ガチャ: ★2以上が 出ていない回数（レア天井） */
   sinceRare: number;
   /** ガチャ: ★3が 出ていない回数（スーパーレア天井） */
@@ -130,6 +145,7 @@ export function freshSave(): SaveData {
     log: [],
     party: [],
     difficulty: 'normal',
+    wallThrill: false,
     sinceRare: 0,
     sinceSuper: 0,
     evoPoints: {},
@@ -154,6 +170,22 @@ export function masteryOf(save: Pick<SaveData, 'masteryByDan' | 'currentDan'>, d
 /** その しまの すすみぐあい（わたさない時は いまの しま）。 */
 export function stageProgress(save: Pick<SaveData, 'stages' | 'currentDan'>, dan: number = save.currentDan): StageProgress {
   return save.stages[dan] ?? freshStage();
+}
+
+/** その しまの かべ（おおモヤ③・⑥）に かったか（コマの すすみに つかう）。 */
+export function questWalls(p: StageProgress): { wall3: boolean; wall6: boolean } {
+  const wall6 = p.wall6 === true || p.bossDefeated;
+  return { wall3: wall6 || p.wall3 === true, wall6 };
+}
+
+/** ぬしに ちょうせん できるか（ほうせき 9こ ＋ おおモヤ⑥に かった）。 */
+export function bossOpen(p: StageProgress): boolean {
+  return p.bossDefeated || (p.bossUnlocked && questWalls(p).wall6);
+}
+
+/** その かべで 負けた 回数（リベンジ）。 */
+export function wallLosses(p: StageProgress, tile: WallTile): number {
+  return p.wallLosses?.[tile] ?? 0;
 }
 
 /** たおした ぬしの id（なかまに できる）。 */
@@ -256,6 +288,8 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
  * - てきの つよさが まだない むかしのセーブ: ふつう。
  * - きょうの ガチャが まだない むかしのセーブ: チケット0・スタンプ0 から はじまる。
  * - きょうの ダンジョンが まだない むかしのセーブ: まだ クリアしていない（きょうから あそべる）。
+ * - 「かべバトル」が できる まえの セーブ（saveVersion 4 より まえ）: コマが もう とおりすぎた おおモヤ（③・⑥）と
+ *   たおした ぬしは「かった」ことに する（コマは もどらない）。コマが いま 立っている おおモヤは これから ちょうせん。
  */
 export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const base = freshSave();
@@ -297,6 +331,27 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     stages[LEGACY_DAN] = { unlocked: fromBefore || bossUnlocked, bossUnlocked, bossDefeated };
   }
   if (fromBefore) stages[LEGACY_DAN] = { ...stages[LEGACY_DAN], unlocked: true };
+  // かべバトル: むかしのセーブは コマの 位置から、いまの セーブは きろくから（ぬしを たおしていれば ぜんぶ かった）
+  const beforeWalls = count(rest.saveVersion) < 4;
+  for (const dan of STAGE_ORDER) {
+    const s = stages[dan];
+    const raw = isObject(rest.stages) ? (rest.stages as Record<number, unknown>)[dan] : undefined;
+    const saved = isObject(raw) ? raw : {};
+    const passed = beforeWalls ? questCleared(masteryByDan[dan], s.bossUnlocked, s.questBest ?? 0) : 0;
+    const wall6 = s.bossDefeated || (beforeWalls ? s.bossUnlocked : saved.wall6 === true);
+    const wall3 = wall6 || (beforeWalls ? passed >= 3 : saved.wall3 === true);
+    // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
+    if (wall3 && !s.bossDefeated) s.wall3 = true;
+    if (wall6 && !s.bossDefeated) s.wall6 = true;
+    if (isObject(saved.wallLosses)) {
+      const losses: Partial<Record<WallTile, number>> = {};
+      for (const tile of WALL_TILES) {
+        const n = Math.min(99, count(saved.wallLosses[tile]));
+        if (n > 0) losses[tile] = n;
+      }
+      if (Object.keys(losses).length > 0) s.wallLosses = losses;
+    }
+  }
   // ぬしを たおした しまの 次の「あそべる」しまは ひらいている（とちゅうで しまが ふえても 先へ すすめる）
   for (const dan of STAGE_ORDER) {
     const next = nextPlayableDan(dan);
@@ -310,6 +365,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const collection = cleanCollection(rest.collection);
   const mine = partyMine({ collection, stages });
   const party = rest.party === undefined ? recommendParty(mine, PARTY_POOL) : normalizeParty(rest.party, mine, PARTY_POOL);
+  const difficulty: Difficulty = rest.difficulty === 'easy' ? 'easy' : rest.difficulty === 'hard' ? 'hard' : 'normal';
   const canStay = (dan: unknown): dan is number => isStageDan(dan) && stages[dan].unlocked && stageOf(dan).playable;
   // しまが ふえる まえの セーブは、いままで あそんでいた 5のしまから つづき
   const currentDan = fromBefore ? LEGACY_DAN : canStay(rest.currentDan) ? rest.currentDan : START_DAN;
@@ -326,7 +382,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     collection,
     party,
     log: Array.isArray(rest.log) ? rest.log : [],
-    difficulty: rest.difficulty === 'easy' ? 'easy' : 'normal',
+    difficulty,
+    wallThrill: typeof rest.wallThrill === 'boolean' ? rest.wallThrill : difficulty === 'hard',
     sinceRare: count(rest.sinceRare),
     sinceSuper: count(rest.sinceSuper),
     evoPoints: cleanEvoPoints(rest.evoPoints),

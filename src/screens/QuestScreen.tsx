@@ -1,19 +1,22 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
 import { HomeIcon, StonesIcon } from '../components/icons';
-import { Backdrop, CrownIcon, Gem, MedalCounter } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId } from '../data/monsters';
+import { Backdrop, CrownIcon, Gem, MedalCounter, TypeBadge } from '../components/ui';
+import { BOSS_ID, MONS, PARTNERS, partnerMonId, typeOf } from '../data/monsters';
 import { nextPlayableDan, stageOf } from '../data/stages';
+import { matchup, MATCHUP_MARK } from '../engine/affinity';
 import { clearedToday, MAX_DAILY_TICKETS } from '../engine/daily';
 import { masteredCount } from '../engine/mastery';
+import { PARTY_SIZE } from '../engine/party';
 import { BOSS_TILE, QUEST_STEPS, questCleared, questPosition, questTiles, tileTier, type QuestTile } from '../engine/quest';
 import { MULTIPLIERS } from '../engine/types';
+import { FORECAST_LABEL, isWallTile, NUSHI_TILE, WALL_REWARD, wallEnemyId, wallName, wallWon, type WallTile } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { BADGE_DROP, piecePoint, questLayout, roadPath, TILE_DEPTH, tileBox, type QuestLayout } from '../layout/questLayout';
 import { Mon } from '../monsters/Mon';
-import { useGame } from '../store/gameStore';
-import { masteryOf, stageProgress } from '../store/saveData';
+import { useGame, wallOutlook } from '../store/gameStore';
+import { bossOpen, masteryOf, questWalls, stageProgress, wallLosses } from '../store/saveData';
 import { useToday } from '../store/useToday';
 
 /** さいごに 見せた コマの 位置（しまごと）。もどって きた時に すすんでいたら、そこから ぴょんと とぶ。保存は しない。 */
@@ -98,22 +101,32 @@ export function QuestScreen() {
   const layout: QuestLayout = questLayout(stage);
   const today = useToday();
   const [note, setNote] = useState<string | null>(null);
+  const [wallModal, setWallModal] = useState<WallTile | null>(null);
 
   const dan = save.currentDan;
   const island = stageOf(dan);
   const progress = stageProgress(save, dan);
   const mastery = masteryOf(save, dan);
   const lit = masteredCount(mastery);
-  const cleared = questCleared(mastery, progress.bossUnlocked, progress.questBest);
-  const tiles = questTiles(cleared, progress.bossDefeated);
+  const walls = questWalls(progress);
+  const openBoss = bossOpen(progress);
+  const cleared = questCleared(mastery, progress.bossUnlocked, progress.questBest, walls);
+  const tiles = questTiles(cleared, progress.bossDefeated, openBoss);
   const at = questPosition(cleared);
   const bossId = island.bossId ?? BOSS_ID;
   const bossTile = tiles[BOSS_TILE];
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
+  const partnerType = PARTNERS[save.partner ?? 'fire'].type;
+  const partyList = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
   const dailyOpen = !clearedToday(save, today) && save.dailyTickets < MAX_DAILY_TICKETS;
   const next = progress.bossDefeated ? nextPlayableDan(dan) : null;
   // つぎの しまへの あんない: ひらいたばかり（まだ ぬしを たおしていない）しまが ある時 だけ
   const nextOpen = next !== null && stageProgress(save, next).unlocked && !stageProgress(save, next).bossDefeated;
+  const outlook = wallModal !== null ? wallOutlook(save, wallModal, dan) : null;
+  const wallEnemyHere = wallModal !== null ? wallEnemyId(dan, wallModal) : null;
+  const wallEnemyMon = wallEnemyHere ? MONS[wallEnemyHere] : null;
+  const isNushiModal = wallModal === NUSHI_TILE;
+  const shadowBossModal = isNushiModal && save.party.includes(bossId);
 
   // コマ: まえに 見た時より すすんでいたら、まえの マスから ぴょんと とんで くる
   const [pieceAt, setPieceAt] = useState(() => {
@@ -142,10 +155,17 @@ export function QuestScreen() {
   const onTile = (tile: QuestTile) => {
     if (tile.kind === 'stones') return go('intro');
     if (tile.kind === 'boss') {
-      if (tile.state === 'ahead') return setNote(`ほうせきを 9こ ひからせると ぬしと たたかえるよ（いま ${lit}こ）`);
-      return startBattle('boss');
+      if (tile.state === 'ahead') {
+        if (!walls.wall6) return setNote('おおモヤ⑥の かべを こえると ぬしと たたかえるよ！');
+        return setNote(`ほうせきを 9こ ひからせると ぬしと たたかえるよ（いま ${lit}こ）`);
+      }
+      return setWallModal(NUSHI_TILE);
     }
-    if (tile.state === 'ahead') return setNote('ひかっている マスから じゅんばんに いこう！');
+    if (tile.state === 'ahead') {
+      if (!walls.wall3 && tile.index > 3) return setNote('おおモヤ③の かべを こえると さきへ すすめるよ！');
+      return setNote('ひかっている マスから じゅんばんに いこう！');
+    }
+    if (isWallTile(tile.index)) return setWallModal(tile.index);
     // マスで かわるのは てきの つよさ だけ（出題・12問は 同じ）
     startBattle('adventure', { kind: 'quest', tile: tile.index });
   };
@@ -191,6 +211,8 @@ export function QuestScreen() {
           const here = tile.index === pieceAt;
           const b = tileBox(layout, tile.index, here);
           const tone = boss ? `boss-${tile.state}` : tile.kind === 'moya' && tile.state !== 'done' ? `moya-${tile.state}` : tile.state;
+          const wallTileHere = isWallTile(tile.index) ? tile.index : null;
+          const tileRevenge = wallTileHere !== null && !wallWon(progress, wallTileHere) && wallLosses(progress, wallTileHere) > 0;
           return (
             <button
               key={tile.index}
@@ -224,6 +246,8 @@ export function QuestScreen() {
                   {tile.kind === 'moya' && tile.state !== 'done' && <MoyaArt size={here ? Math.round(layout.propSize * 0.74) : layout.propSize} />}
                 </span>
               )}
+              {tile.kind === 'moya' && tile.state !== 'done' && <span className="quest-wall-tag">かべ</span>}
+              {tileRevenge && <span className="quest-revenge-tag">リベンジ</span>}
               <span className="quest-badge">
                 {tile.kind === 'stones' ? (
                   'とびいし'
@@ -303,12 +327,109 @@ export function QuestScreen() {
             <>
               <span className="quest-hint-text">
                 <b>ひかる マスを タップ！</b>
-                <span>{dailyOpen ? '12もん クリアで きょうの ガチャ！' : tileTier(at).big ? 'おおモヤの マスは てきが つよいぞ！' : 'おくの マスほど てきが つよいよ'}</span>
+                <span>{at === 3 || at === 6 ? '9もんで モヤを 0 に しよう！' : dailyOpen ? '12もん クリアで きょうの ガチャ！' : 'おくの マスほど てきが つよいよ'}</span>
               </span>
               {dailyOpen && <DailyCapsule fog size={stage.portrait ? 44 : 42} />}
             </>
           )}
         </p>
+      )}
+
+      {/* かべの 予報モーダル（③⑥・ぬし） */}
+      {wallModal !== null && outlook && wallEnemyHere && wallEnemyMon && (
+        <div className="overlay wall-overlay" onClick={() => setWallModal(null)}>
+          <div className="dialog wall-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="wall-dialog-top">
+              <div className="wall-dialog-art">
+                <Mon id={wallEnemyHere} size={stage.portrait ? 104 : 126} gems={isNushiModal ? 9 : undefined} shiny={shadowBossModal} bob />
+              </div>
+              <div className="wall-dialog-meta">
+                <p className="dialog-title wall-dialog-title">
+                  {isNushiModal ? `ぬしの ${wallEnemyMon.name}に ちょうせん！` : `${wallName(wallModal)}の かべ！`}
+                </p>
+                <p className="wall-dialog-enemy">
+                  <span>{shadowBossModal ? `モヤ${wallEnemyMon.name}` : wallEnemyMon.name}</span>
+                  <TypeBadge type={wallEnemyMon.type} />
+                  <span className="wall-hp-pill">モヤ {outlook.enemy.hp}</span>
+                  {outlook.revenge > 0 && <span className="wall-revenge-pill">リベンジ −{outlook.revenge}%！</span>}
+                  {save.wallThrill && <span className="wall-thrill-pill">スリル ON</span>}
+                </p>
+                <p className="wall-dialog-rule">
+                  {isNushiModal ? 'たおせるまで つづく！ げんきが 0 に なる まえに たおそう！' : '9もん までに モヤを 0 に できたら かち！'}
+                </p>
+                {!outlook.won && (WALL_REWARD[wallModal].medals > 0 || WALL_REWARD[wallModal].mon) && (
+                  <p className="wall-dialog-reward">
+                    はじめて かつと：{' '}
+                    <b>
+                      {WALL_REWARD[wallModal].mon ? `${wallEnemyMon.name}（★2）＋ ` : ''}
+                      メダル {WALL_REWARD[wallModal].medals}
+                    </b>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className={`wall-forecast wall-forecast-${outlook.forecast.level}`}>
+              <div className="wall-forecast-head">
+                <span className="wall-forecast-kicker">かべの 予報</span>
+                <b className="wall-forecast-label">{FORECAST_LABEL[outlook.forecast.level]}</b>
+              </div>
+              <p className="wall-forecast-reason">{outlook.reason}</p>
+              <div className="wall-party-strip" aria-label="いまの パーティ">
+                <div className="wall-party-mon">
+                  <Mon id={partnerId} size={stage.portrait ? 48 : 56} />
+                  {matchup(partnerType, outlook.enemy.type) !== 'even' && (
+                    <span className={`wall-party-mark wall-party-mark-${matchup(partnerType, outlook.enemy.type)}`}>
+                      {MATCHUP_MARK[matchup(partnerType, outlook.enemy.type)]}
+                    </span>
+                  )}
+                </div>
+                {Array.from({ length: PARTY_SIZE }, (_, slot) => {
+                  const id = partyList[slot];
+                  if (!id) {
+                    return (
+                      <div key={slot} className="wall-party-mon wall-party-empty" aria-label="あき">
+                        <span>＋</span>
+                      </div>
+                    );
+                  }
+                  const m = matchup(typeOf(id), outlook.enemy.type);
+                  return (
+                    <div key={id} className="wall-party-mon">
+                      <Mon id={id} size={stage.portrait ? 48 : 56} shiny={!!save.collection[id]?.shiny} />
+                      {m !== 'even' && <span className={`wall-party-mark wall-party-mark-${m}`}>{MATCHUP_MARK[m]}</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="wall-dialog-buttons">
+              <button
+                className={`btn btn-primary btn-big${outlook.forecast.level !== 'hard' ? ' btn-ready' : ''}`}
+                onClick={() => {
+                  const target = wallModal;
+                  setWallModal(null);
+                  startBattle('boss', { kind: 'wall', tile: target });
+                }}
+              >
+                ちょうせん！
+              </button>
+              <button
+                className="btn btn-party btn-big"
+                onClick={() => {
+                  setWallModal(null);
+                  go('party');
+                }}
+              >
+                なかま・がったい
+              </button>
+              <button className="btn btn-small wall-dialog-back" onClick={() => setWallModal(null)}>
+                もどる
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

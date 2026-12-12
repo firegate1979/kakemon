@@ -6,6 +6,7 @@
  *   とびいし → ① → ② → ③モヤ → ④ → ⑤ → ⑥モヤ → ぬし
  *
  * - コマ（あいぼう）は「おぼえ度」で すすむ。出題・おぼえ度の 判定には いっさい さわらない（見せかただけ）。
+ *   ③・⑥の おおモヤと ぬしは「かべバトル」（wall.ts）: 9問で モヤを 0 に できたら こえられる。
  *   おぼえ度の 合計（9問 × 0〜2 ＝ 0〜18）が 3 ふえるごとに 1マス。18（ほうせき 9こ）で ぬしの 前。
  * - どの マスを タップしても、はじまるのは いつもの ぼうけん（12問）。マスで 問題は かわらない。
  *   かわるのは てきの つよさ だけ: おくの マスほど モヤ（HP）と モヤモヤだまが つよく、はらした時の メダルも 多い（TILE_TIERS）。
@@ -84,17 +85,30 @@ export function masteryPoints(mastery: MasteryMap): number {
   return MULTIPLIERS.reduce((n, b) => n + Math.min(MAX_MASTERY, mastery[b]?.level ?? 0), 0);
 }
 
+/** かべ（おおモヤ③・⑥）に かったか。わたすと コマは かべを こえるまで その マスで とまる。 */
+export interface QuestWalls {
+  wall3: boolean;
+  wall6: boolean;
+}
+
 /**
  * クリアした ぼうけんマスの かず（0〜6）。
  * ぬしバトルが ひらいていれば 6。best は これまでに すすんだ いちばん 先（もどらない ように）。
+ *
+ * walls を わたすと「かべ」が はたらく:
+ * - おおモヤ③に かつまで コマは ③で とまる（かつと ④へ）。おおモヤ⑥に かつまで ⑥で とまる（かつと ぬしの 前へ）。
+ * - かった かべより 手前には もどらない。
  */
-export function questCleared(mastery: MasteryMap, bossUnlocked: boolean, best = 0): number {
-  if (bossUnlocked) return QUEST_STEPS;
+export function questCleared(mastery: MasteryMap, bossUnlocked: boolean, best = 0, walls?: QuestWalls): number {
   const points = masteryPoints(mastery);
   // 6マスめ（ぬしの 前）は ほうせきが 9こ そろった時 だけ
   const fromPoints = points >= MAX_POINTS ? QUEST_STEPS : Math.min(QUEST_STEPS - 1, Math.floor(points / POINTS_PER_STEP));
   const kept = Math.max(0, Math.min(QUEST_STEPS - 1, Math.floor(best)));
-  return Math.max(fromPoints, kept);
+  const base = bossUnlocked ? QUEST_STEPS : Math.max(fromPoints, kept);
+  if (!walls) return base;
+  if (!walls.wall3 && !walls.wall6) return Math.min(base, 2);
+  if (!walls.wall6) return Math.min(Math.max(base, 3), QUEST_STEPS - 1);
+  return QUEST_STEPS;
 }
 
 /** コマが 立つ マス（いま ちょうせんする マス）。ぜんぶ クリアしたら ぬし。 */
@@ -102,13 +116,16 @@ export function questPosition(cleared: number): number {
   return Math.min(BOSS_TILE, Math.max(0, cleared) + 1);
 }
 
-/** マップの マス 8こ（とびいし・ぼうけん 6・ぬし）と、それぞれの ようす。 */
-export function questTiles(cleared: number, bossDefeated: boolean): QuestTile[] {
+/**
+ * マップの マス 8こ（とびいし・ぼうけん 6・ぬし）と、それぞれの ようす。
+ * bossOpen = false（ほうせきが まだ 9こ そろっていない）の時、ぬしは コマが 前に いても まだ モヤの 中。
+ */
+export function questTiles(cleared: number, bossDefeated: boolean, bossOpen = true): QuestTile[] {
   const at = questPosition(cleared);
   const tiles: QuestTile[] = [{ index: 0, kind: 'stones', state: 'done' }];
   for (let i = 1; i <= QUEST_STEPS; i++) {
     tiles.push({ index: i, kind: tileKind(i), state: i <= cleared ? 'done' : i === at ? 'now' : 'ahead' });
   }
-  tiles.push({ index: BOSS_TILE, kind: 'boss', state: bossDefeated ? 'done' : at === BOSS_TILE ? 'now' : 'ahead' });
+  tiles.push({ index: BOSS_TILE, kind: 'boss', state: bossDefeated ? 'done' : at === BOSS_TILE && bossOpen ? 'now' : 'ahead' });
   return tiles;
 }

@@ -4,9 +4,10 @@ import { PLAYABLE_DANS, stageOf } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
 import { MULTIPLIERS } from '../engine/types';
+import { wallName } from '../engine/wall';
 import { BACKUP_ERROR_TEXT, backupFileName, exportBackup, parseBackup } from '../store/backup';
 import { useGame } from '../store/gameStore';
-import { masteryOf, stageProgress, type SaveData } from '../store/saveData';
+import { bossOpen, masteryOf, stageProgress, type SaveData } from '../store/saveData';
 
 function formatDate(ms: number): string {
   const d = new Date(ms);
@@ -19,6 +20,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const save = useGame((s) => s.save);
   const setReducedFx = useGame((s) => s.setReducedFx);
   const setDifficulty = useGame((s) => s.setDifficulty);
+  const setWallThrill = useGame((s) => s.setWallThrill);
   const resetAll = useGame((s) => s.resetAll);
   const undoLastFusion = useGame((s) => s.undoLastFusion);
   const importSave = useGame((s) => s.importSave);
@@ -143,7 +145,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
               <li>
                 <span>あいぼう / ぬし</span>
                 <b>
-                  {partnerName} / {progress.bossDefeated ? '撃破ずみ' : progress.bossUnlocked ? '解放ずみ' : '未解放'}
+                  {partnerName} / {progress.bossDefeated ? '撃破ずみ' : bossOpen(progress) ? '解放ずみ' : '未解放'}
                 </b>
               </li>
             </ul>
@@ -166,7 +168,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                   {recent.map((r) => (
                     <tr key={r.at}>
                       <td>{formatDate(r.at)}</td>
-                      <td>{r.mode === 'boss' ? 'ぬし' : 'ぼうけん'}</td>
+                      <td>{r.wall ? `${wallName(r.wall)}${r.won === false ? '（撤退）' : ''}` : r.mode === 'boss' ? 'ぬし' : 'ぼうけん'}</td>
                       <td>
                         {r.firstTry} / {r.total}
                       </td>
@@ -218,10 +220,10 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <span className="toggle-text">{save.reducedFx ? 'ON' : 'OFF'}</span>
               </button>
             </div>
-            <div className="parent-row">
+            <div className="parent-row parent-row-stack">
               <div>
                 <b>てきの つよさ</b>
-                <p>「やさしい」＝敵HP約7割・攻撃半分</p>
+                <p>やさしい＝敵弱め・リベンジ大 ／ やりごたえ＝敵強め・かべスリルON</p>
               </div>
               <span className="segmented" role="group" aria-label="てきの つよさ">
                 <button className={`segmented-btn${save.difficulty === 'easy' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('easy')} aria-pressed={save.difficulty === 'easy'}>
@@ -230,7 +232,20 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <button className={`segmented-btn${save.difficulty === 'normal' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('normal')} aria-pressed={save.difficulty === 'normal'}>
                   ふつう
                 </button>
+                <button className={`segmented-btn${save.difficulty === 'hard' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('hard')} aria-pressed={save.difficulty === 'hard'}>
+                  やりごたえ
+                </button>
               </span>
+            </div>
+            <div className="parent-row">
+              <div>
+                <b>かべの スリル</b>
+                <p>かべバトル中、10秒ごとに敵が力をため、まちがえるとモヤモヤ玉が1つ進みます（「やりごたえ」で自動ON）。</p>
+              </div>
+              <button className={`toggle${save.wallThrill ? ' toggle-on' : ''}`} onClick={() => setWallThrill(!save.wallThrill)} aria-pressed={save.wallThrill}>
+                <span className="toggle-knob" />
+                <span className="toggle-text">{save.wallThrill ? 'ON' : 'OFF'}</span>
+              </button>
             </div>
             <div className="parent-row parent-row-islands">
               <div>

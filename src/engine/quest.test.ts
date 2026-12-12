@@ -110,3 +110,40 @@ describe('ぼうけんマップ: マスの ようす', () => {
     expect(m).toEqual(copy);
   });
 });
+
+describe('ぼうけんマップ: かべ（おおモヤ③・⑥は かつまで こえられない）', () => {
+  const none = { wall3: false, wall6: false };
+  const w3 = { wall3: true, wall6: false };
+  const w6 = { wall3: true, wall6: true };
+
+  it('おおモヤ③に かつまで コマは ③で とまる（おぼえ度が どれだけ あっても）', () => {
+    expect(Array.from({ length: MAX_POINTS + 1 }, (_, p) => questCleared(withPoints(p), false, 0, none))).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]);
+    expect(questCleared(withPoints(18), true, 0, none)).toBe(2);
+    expect(questPosition(questCleared(withPoints(18), true, 0, none))).toBe(3);
+  });
+
+  it('③に かつと ④へ。おおモヤ⑥に かつまで ⑥で とまる', () => {
+    // かった かべより 手前には もどらない（おぼえ度が 少なくても ④に 立つ）
+    expect(questCleared(initialMastery(), false, 0, w3)).toBe(3);
+    expect(questCleared(withPoints(12), false, 0, w3)).toBe(4);
+    expect(questCleared(withPoints(15), false, 0, w3)).toBe(5);
+    expect(questCleared(withPoints(18), true, 0, w3)).toBe(5);
+    expect(questPosition(questCleared(withPoints(18), true, 0, w3))).toBe(6);
+    // すすんだ マスは おぼえている
+    expect(questCleared(withPoints(6), false, 5, w3)).toBe(5);
+  });
+
+  it('⑥に かつと ぬしの 前へ。ぬしが ひらくのは ほうせきが 9こ そろってから', () => {
+    expect(questCleared(withPoints(12), false, 0, w6)).toBe(6);
+    expect(questPosition(questCleared(withPoints(12), false, 0, w6))).toBe(BOSS_TILE);
+    // ぬしバトルが まだ ひらいていない（bossOpen = false）: ぬしは まだ モヤの 中
+    expect(questTiles(6, false, false).at(-1)).toMatchObject({ kind: 'boss', state: 'ahead' });
+    expect(questTiles(6, false, true).at(-1)).toMatchObject({ kind: 'boss', state: 'now' });
+    expect(questTiles(6, true, true).at(-1)).toMatchObject({ kind: 'boss', state: 'done' });
+  });
+
+  it('かべを わたさない時（いままでの よびかた）は いままでどおり', () => {
+    expect(questCleared(withPoints(10), false)).toBe(3);
+    expect(questCleared(withPoints(18), false)).toBe(6);
+  });
+});

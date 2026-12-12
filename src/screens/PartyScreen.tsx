@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge } from '../components/ui';
 import { IslandTabs } from '../components/IslandTabs';
-import { isBossId, isLegendId, LEGEND_IDS, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
+import { PartyFusionTabs } from '../components/PartyFusionTabs';
+import { evolvesTo, isBossId, isLegendId, LEGEND_IDS, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { unitOf } from '../engine/scale';
 import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
+import { bestMaterials, canBeBase, EVO_NEED, evolvableBases, pointsOf } from '../engine/fusion';
 import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
+import { wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
-import { recommendFor, useGame } from '../store/gameStore';
+import { nextWallOf, recommendFor, useGame } from '../store/gameStore';
 import { partyMine, stageProgress } from '../store/saveData';
 
 /**
@@ -50,7 +53,9 @@ export function PartyScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const pendingJoin = useGame((s) => s.pendingJoin);
+  const pendingSwapBase = useGame((s) => s.pendingSwapBase);
   const setPendingJoin = useGame((s) => s.setPendingJoin);
+  const setFusionBase = useGame((s) => s.setFusionBase);
   const joinParty = useGame((s) => s.joinParty);
   const swapParty = useGame((s) => s.swapParty);
   const leaveParty = useGame((s) => s.leaveParty);
@@ -67,8 +72,9 @@ export function PartyScreen() {
   const [chartOpen, setChartOpen] = useState(false);
   const owned = PARTY_POOL.filter((id) => (mine[id]?.count ?? 0) > 0);
   const [selected, setSelected] = useState<string | null>(pendingJoin ?? party[0] ?? owned[0] ?? null);
-  // こうたい相手を えらんでいる子（ガチャの「いっしょに いく！」から来た時は 最初から）
+  // こうたい相手を えらんでいる子（ガチャの「いっしょに いく！」や がったいの「なかまに いれる」から来た時は 最初から）
   const [swapping, setSwapping] = useState<string | null>(pendingJoin);
+  const [swapBase, setSwapBase] = useState<string | null>(pendingSwapBase);
 
   useEffect(() => () => setPendingJoin(null), [setPendingJoin]);
 
@@ -98,10 +104,21 @@ export function PartyScreen() {
   const isRecommended = recommended.length === party.length && recommended.every((id) => party.includes(id));
   const sel = selected ? MONS[selected] : null;
   const selIn = selected ? isInParty(party, selected) : false;
+  const evolvable = new Set(evolvableBases(save.collection, save.evoPoints));
+  const swapBaseSlot = swapping && swapBase ? party.indexOf(swapBase) : -1;
+  const selCanBase = !!selected && canBeBase(selected);
+  const selEvoPt = selCanBase && selected ? pointsOf(save.evoPoints, selected) : 0;
+  const selCanEvo = !!selected && evolvable.has(selected);
+  const selHasMat = selCanBase && selected ? bestMaterials(save.collection, save.evoPoints, selected).length > 0 : false;
+  const selEvoTarget = selCanBase && selected ? evolvesTo(selected) : null;
+  const selTargetSeen = !!selEvoTarget && ((save.collection[selEvoTarget]?.count ?? 0) > 0 || save.collection[selEvoTarget]?.seen === true);
+  const showEvoBtn = selCanEvo || selHasMat;
+  const nextWall = nextWallOf(save);
 
   const pick = (id: string) => {
     setSelected(id);
     setSwapping(null);
+    setSwapBase(null);
     const home = homeDanOf(id);
     setLegendTab(isLegendId(id));
     if (home !== null && dans.includes(home)) setIslandTab(home);
@@ -114,6 +131,7 @@ export function PartyScreen() {
       fx()?.stars(portrait ? 270 : 330, portrait ? 190 : 210, 12, 0.8);
     } else {
       setSwapping(selected);
+      setSwapBase(null);
     }
   };
 
@@ -123,6 +141,7 @@ export function PartyScreen() {
       swapParty(slot, swapping);
       setSelected(swapping);
       setSwapping(null);
+      setSwapBase(null);
       fx()?.stars(portrait ? 270 : 330, portrait ? 190 : 210, 12, 0.8);
       return;
     }
@@ -132,6 +151,7 @@ export function PartyScreen() {
   const onAuto = () => {
     autoParty();
     setSwapping(null);
+    setSwapBase(null);
     setSelected(recommended[0] ?? selected);
   };
 
@@ -139,7 +159,7 @@ export function PartyScreen() {
     <div className={`screen party-screen${swapping ? ' is-swapping' : ''}${hasTabs ? ' party-has-tabs' : ''}${showLegend ? ' party-legend-tab' : ''}`}>
       <Backdrop variant="day" />
       <header className="home-head">
-        <h1 className="home-title outlined">なかま</h1>
+        <PartyFusionTabs active="party" />
         {/* 3すくみ: あいての ぞくせいごとの あいしょう（タップで 図を ひらく） */}
         <button className="affinity-pill" onClick={() => setChartOpen(true)} aria-label="あいしょうの 図を みる">
           <span className="affinity-pill-label">あいて</span>
@@ -164,13 +184,20 @@ export function PartyScreen() {
         </div>
         {Array.from({ length: PARTY_SIZE }, (_, slot) => {
           const id = party[slot];
+          const isSwapFocus = swapping && swapBaseSlot === slot;
+          const isSwapAlt = swapping && swapBaseSlot >= 0 && swapBaseSlot !== slot;
           return (
             <button
               key={slot}
-              className={`party-slot${id ? '' : ' party-slot-empty'}${id && selected === id ? ' party-slot-on' : ''}`}
+              className={`party-slot${id ? '' : ' party-slot-empty'}${id && selected === id ? ' party-slot-on' : ''}${isSwapFocus ? ' party-slot-swap-focus' : ''}${isSwapAlt ? ' party-slot-swap-alt' : ''}`}
               onClick={() => onSlot(slot)}
             >
               <span className="party-slot-label">なかま {slot + 1}</span>
+              {id && !swapping && evolvable.has(id) && (
+                <span className="party-slot-evolve" aria-label="しんか できる">
+                  ▲
+                </span>
+              )}
               {id ? (
                 <>
                   <Mon id={id} size={portrait ? 90 : 112} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
@@ -190,7 +217,11 @@ export function PartyScreen() {
               ) : (
                 <span className="party-slot-plus">＋</span>
               )}
-              {swapping && <span className="party-slot-swap">{id ? 'こうたい' : 'ここに'}</span>}
+              {swapping && (
+                <span className={`party-slot-swap${isSwapFocus ? ' party-slot-swap-main' : ''}`}>
+                  {isSwapFocus ? 'ここを タップ！' : id ? 'こうたい' : 'ここに'}
+                </span>
+              )}
             </button>
           );
         })}
@@ -198,7 +229,9 @@ export function PartyScreen() {
 
       <div className="party-power" aria-label="パーティの ちから">
         {swapping ? (
-          <b className="party-ask">だれと こうたい する？</b>
+          <b className="party-ask">
+            {swapBaseSlot >= 0 && party[swapBaseSlot] ? `${MONS[party[swapBaseSlot]].name} と こうたい しよう！` : 'だれと こうたい する？'}
+          </b>
         ) : (
           <>
             <span className="party-power-title">
@@ -257,16 +290,21 @@ export function PartyScreen() {
               {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={showLegend ? (portrait ? 13 : 16) : portrait ? 11 : 14} />}
               {have ? <PowerBadge roles={rolesOf(id)} size={portrait ? 16 : 19} /> : <span className="power-badge power-badge-unknown">？</span>}
               {inTeam && <span className="party-card-in">なかま</span>}
+              {have && evolvable.has(id) && (
+                <span className={`party-card-evolve${inTeam ? ' party-card-evolve-below' : ''}`} aria-label="しんか できる">
+                  ▲
+                </span>
+              )}
             </button>
           );
         })}
       </section>
 
-      <aside className="party-detail">
+      <aside className={`party-detail${selCanBase ? ' party-detail-has-evo' : ''}`}>
         {sel && selected ? (
           <>
             <div className="party-detail-art">
-              <Mon key={selected} id={selected} size={portrait ? 118 : 150} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
+              <Mon key={selected} id={selected} size={portrait ? (selCanBase ? 108 : 118) : selCanBase ? 126 : 150} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
             </div>
             <div className="party-detail-info">
               <p className="party-detail-rank">
@@ -298,15 +336,39 @@ export function PartyScreen() {
                 キズナ <Hearts count={save.collection[selected]?.kizuna ?? 0} size={portrait ? 18 : 20} />
               </p>
             </div>
-            {selIn ? (
-              <button className="btn party-action" onClick={() => leaveParty(selected)}>
-                おやすみ する
-              </button>
-            ) : (
-              <button className={`btn btn-primary party-action${swapping ? ' btn-on' : ' btn-ready'}`} onClick={onJoin}>
-                {swapping ? 'うえの なかまを タップ！' : 'いっしょに いく！'}
-              </button>
+            {selCanBase && selEvoTarget && (
+              <div className={`party-detail-evo${selCanEvo ? ' party-detail-evo-ready' : ''}`}>
+                <div className="party-detail-evo-head">
+                  <span>{selCanEvo ? `▲ しんか できる！ (${selEvoPt}pt)` : `しんか ${selEvoPt}/${EVO_NEED} pt`}</span>
+                  <span>→ {selTargetSeen ? MONS[selEvoTarget].name : '？？？'}</span>
+                </div>
+                <div className="party-detail-evo-bar" aria-label={`しんかポイント ${selEvoPt} / ${EVO_NEED}`}>
+                  <span className="party-detail-evo-fill" style={{ width: `${Math.min(100, (selEvoPt / EVO_NEED) * 100)}%` }} />
+                </div>
+              </div>
             )}
+            <div className="party-detail-actions">
+              {selIn ? (
+                <button className="btn party-action" onClick={() => leaveParty(selected)}>
+                  おやすみ する
+                </button>
+              ) : (
+                <button className={`btn btn-primary party-action${swapping ? ' btn-on' : ' btn-ready'}`} onClick={onJoin}>
+                  {swapping ? 'うえの なかまを タップ！' : 'いっしょに いく！'}
+                </button>
+              )}
+              {showEvoBtn && (
+                <button
+                  className={`btn party-evo-btn${selCanEvo ? ' party-evo-btn-ready' : ''}`}
+                  onClick={() => {
+                    setFusionBase(selected);
+                    go('fusion');
+                  }}
+                >
+                  {selCanEvo ? 'しんか させる ▶' : 'がったい ▶'}
+                </button>
+              )}
+            </div>
           </>
         ) : (
           <p className="party-empty">
@@ -321,7 +383,7 @@ export function PartyScreen() {
         {owned.length > 0 ? (
           <button className={`btn btn-big party-auto${isRecommended ? ' btn-locked' : ''}`} onClick={onAuto} disabled={isRecommended}>
             おすすめ
-            <small>{isRecommended ? 'いまが おすすめ！' : 'つよい子を えらぶ'}</small>
+            <small>{isRecommended ? 'いまが おすすめ！' : nextWall !== null ? `${wallName(nextWall)}に 合わせる` : 'つよい子を えらぶ'}</small>
           </button>
         ) : (
           <button className="btn btn-gacha btn-big" onClick={() => go('gacha')}>

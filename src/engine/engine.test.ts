@@ -327,7 +327,7 @@ describe('バトル', () => {
     const q = currentQuestion(s);
     const wrong = q.choices.find((c) => c !== q.answer)!;
     const { state, event } = answer(s, wrong);
-    expect(event).toEqual({ type: 'miss', chosen: wrong, correctAnswer: q.answer });
+    expect(event).toEqual({ type: 'miss', chosen: wrong, correctAnswer: q.answer, orbAdvanced: false, orbs: 0 });
     expect(state.enemies[0].hp).toBe(s.enemies[0].hp);
     expect(state.medalsEarned).toBe(0);
     expect(state.partyHp).toBe(s.partyHp);

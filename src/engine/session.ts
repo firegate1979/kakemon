@@ -9,8 +9,9 @@ export const SESSION_LENGTH = 12;
 export const ADVENTURE_CHOICES = 3;
 export const BOSS_CHOICES = 4;
 
-/** てきの つよさ（保護者メニュー）。 */
-export type Difficulty = 'easy' | 'normal';
+/** てきの つよさ（保護者メニュー）: やさしい / ふつう / やりごたえ。 */
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 
 /** てき1体ぶん。モヤ（HP）を はらしたら 次の てきが 出る。 */
 export interface EnemyPlan {
@@ -68,6 +69,8 @@ export function applyTier(e: EnemyPlan, tier: EnemyTier): EnemyPlan {
  * 問題は かならず ぜんぶ 出る（ぼうけん12問・ぬし9問）。てきの HP は 問題数を 変えない。
  */
 export interface BattlePlan {
+  /** かべバトル（おおモヤ③⑥・ぬし）の ルール。わたさない時は いつもの バトル */
+  wall?: WallRules;
   questions: Question[];
   /** 出てくる順。たりなくならないよう 問題数ぶん ある（1問で 1体 はらしても 足りる） */
   enemies: EnemyPlan[];
@@ -79,6 +82,34 @@ export interface BattlePlan {
   gaugeGain?: number;
   /** はじめから たまっている ひっさつゲージ（わたさない時は 0） */
   gaugeStart?: number;
+}
+
+/**
+ * かべバトルの ルール（おおモヤ③⑥・ぬし）。
+ *
+ * ■ おおモヤ③⑥（9問しょうぶ）
+ * - 9問目までに モヤを 0 に できたら かち（さいごの 問題で かってに はれない）。問題は いつも 9問 ぜんぶ 出る。
+ * - げんきが 0 に なったら はんぶん ふっかつ ＋ てきの モヤが regen（15%）もどる（バトルは さいごまで つづく）。
+ *
+ * ■ ぬし（endless: たおせるまで つづく）
+ * - 問題数の かぎりは ない。さいしょの 1しゅうは ×1〜×9 を 1回ずつ、そのあとは ばらばらに めぐる。
+ * - ぬしの モヤを 0 に できたら かち（1しゅうめの とちゅうで 0 に したら「ふらふら」。9問目の フィニッシュで おわる）。
+ * - みんなの げんきが 0 に なったら「おしい！」で てったい（ふっかつは しない）。
+ *
+ * ■ thrill（保護者メニューで ON/OFF）: まちがえると モヤモヤだまが 1つ すすむ・かんがえこむと てきが ちからを ためる。
+ */
+export interface WallRules {
+  /** げんきが 0 に なった時に もどる モヤ（さいだいの モヤに たいする わりあい）。endless では つかわない */
+  regen: number;
+  /** スリル（じかん＆まちがい）が はたらくか */
+  thrill: boolean;
+  /** ぬしバトル: たおせるまで 問題が つづき、げんきが 0 に なったら てったい */
+  endless?: boolean;
+  /**
+   * ぬしバトル: 1しゅう（9問）ごとに ぬしが おこって、モヤモヤだまが これだけ つよく なる（しまの たんいの 数字）。
+   * ながびくほど きびしく なるので、まもる だけでは かてない（はやく・せいかくに こたえると ゆうり）。
+   */
+  rage?: number;
 }
 
 /** やせいの つよさ: ★1 やせい / ★2 レア / ★3 でんせつ。 */
@@ -100,10 +131,14 @@ export const BOSS_ATTACK_EVERY = 2;
  */
 export const FIRST_ADVENTURE_HP: readonly number[] = [30, 100, 85];
 
-/** 「やさしい」: モヤは 7わり（5きざみ）・モヤモヤだまは はんぶん。 */
+/**
+ * ふつうの マス・ダンジョンの てきの つよさ（5きざみ）。
+ * 「やさしい」: モヤは 7わり・モヤモヤだまは はんぶん。「やりごたえ」: モヤ 1.15ばい・モヤモヤだま 1.25ばい。
+ */
 export function scaleEnemy(e: EnemyPlan, difficulty: Difficulty): EnemyPlan {
-  if (difficulty !== 'easy') return { ...e };
-  return { ...e, hp: Math.max(5, Math.round((e.hp * 0.7) / 5) * 5), attack: Math.max(5, Math.round(e.attack / 2 / 5) * 5) };
+  if (difficulty === 'easy') return { ...e, hp: round5(e.hp * 0.7), attack: round5(e.attack / 2) };
+  if (difficulty === 'hard') return { ...e, hp: round5(e.hp * 1.15), attack: round5(e.attack * 1.25) };
+  return { ...e };
 }
 
 export function isFirstEver(mastery: MasteryMap): boolean {

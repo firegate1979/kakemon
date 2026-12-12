@@ -1,0 +1,968 @@
+/* かけモン — かべバトル（おおモヤ③⑥・ぬし）・スリル・なかま↔がったい導線。
+   よこむき（1024×768）が きほん。たてむきの上書きは .is-portrait。音は 一切 使わない。 */
+
+/* ───────── なかま ↔ がったい 1タップ往復タブ ───────── */
+
+.pf-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(36, 20, 69, 0.25);
+  box-shadow: 0 4px 0 var(--ink);
+  gap: 4px;
+}
+
+.pf-tab {
+  position: relative;
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-shadow: 0 2px 0 rgba(36, 20, 69, 0.55);
+  transition: transform 0.1s, background 0.15s;
+}
+
+.pf-tab-on {
+  background: linear-gradient(#fff3a3, #ffd23f);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75);
+}
+
+.pf-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: #ffd23f;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1;
+  text-shadow: none;
+  box-shadow: 0 2px 0 var(--ink);
+  animation: badge-bounce 1s ease-in-out infinite;
+}
+
+.pf-tab-on .pf-tab-badge {
+  background: #ff5d8f;
+  color: #fff;
+}
+
+.is-portrait .pf-switch {
+  padding: 3px;
+  border-width: 3px;
+}
+
+.is-portrait .pf-tab {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 18px;
+}
+
+.is-portrait .pf-tab-badge {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+  font-size: 10px;
+}
+
+.is-portrait .party-home {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 12px;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.is-portrait .party-screen .home-head {
+  gap: 6px;
+}
+
+.is-portrait .party-screen .affinity-pill-label {
+  display: none;
+}
+
+.is-portrait .party-screen .affinity-pill {
+  padding: 0 7px;
+  gap: 4px;
+}
+
+.is-portrait .fusion-tabs {
+  flex-wrap: nowrap;
+  min-width: 0;
+  margin-left: 6px;
+  gap: 3px;
+}
+
+.is-portrait .fusion-tabs .island-tab {
+  height: 28px;
+  padding: 0 7px;
+}
+
+/* ───────── なかま画面: 金▲・進化ゲージ・［しんか させる ▶］・こうたい強調 ───────── */
+
+.party-card-evolve {
+  position: absolute;
+  right: -6px;
+  top: -9px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: linear-gradient(#fff6b8, #ffd23f);
+  color: #b45309;
+  font-size: 12px;
+  line-height: 19px;
+  text-align: center;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.party-card-evolve-below {
+  top: 17px;
+}
+
+.party-slot-evolve {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 26px;
+  height: 26px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: linear-gradient(#fff6b8, #ffd23f);
+  color: #b45309;
+  font-size: 13px;
+  line-height: 21px;
+  text-align: center;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.is-portrait .party-card-evolve {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.is-portrait .party-card-evolve-below {
+  top: 14px;
+}
+
+.is-portrait .party-slot-evolve {
+  right: 6px;
+  top: 6px;
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.is-swapping button.party-slot.party-slot-swap-alt {
+  animation: none;
+  opacity: 0.72;
+}
+
+.is-swapping button.party-slot.party-slot-swap-focus {
+  border-color: #b45309;
+  background: linear-gradient(#fffbe0, #ffe27a);
+  box-shadow: 0 7px 0 var(--ink), 0 0 0 6px #ffd23f, 0 0 24px 8px rgba(255, 210, 63, 0.85);
+}
+
+.party-slot-swap-main {
+  background: linear-gradient(#ffd23f, #ff8a3c);
+  color: var(--ink);
+}
+
+.is-swapping .party-slot-swap {
+  bottom: -20px;
+  padding: 1px 14px;
+  font-size: 16px;
+}
+
+/* 詳細パネル: 進化ゲージ ＋ ボタン */
+.party-detail-has-evo {
+  gap: 5px;
+  padding: 12px 16px 14px;
+}
+
+.party-detail-has-evo .party-detail-art {
+  width: 230px;
+  height: 128px;
+}
+
+.party-detail-has-evo .party-detail-info {
+  gap: 3px;
+}
+
+.party-detail-has-evo .party-detail-name {
+  font-size: 29px;
+}
+
+.party-detail-has-evo .skill-list li {
+  padding: 2px 10px 2px 5px;
+  font-size: 15.5px;
+}
+
+.party-detail-evo {
+  width: 100%;
+  padding: 5px 10px 6px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #f5f0ff;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.party-detail-evo-ready {
+  background: linear-gradient(#fffbe0, #ffefad);
+}
+
+.party-detail-evo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.party-detail-evo-ready .party-detail-evo-head span:first-child {
+  color: #c2410c;
+}
+
+.party-detail-evo-bar {
+  position: relative;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #e1daf0;
+  overflow: hidden;
+}
+
+.party-detail-evo-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--grape);
+}
+
+.party-detail-evo-ready .party-detail-evo-bar {
+  background: repeating-linear-gradient(-45deg, #ffd23f 0 8px, #fff3b0 8px 16px);
+}
+
+.party-detail-actions {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.party-detail-actions .party-action {
+  margin-top: 0;
+  min-height: 54px;
+  padding: 6px 10px;
+  font-size: 21px;
+}
+
+.party-evo-btn {
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 14px;
+  border-radius: 22px;
+  background: linear-gradient(#f1e4ff, #c7a6ff);
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.party-evo-btn-ready {
+  background: linear-gradient(#fff3a3, #ffd23f 55%, #ffa63c);
+  animation: ready-pulse 1.1s ease-in-out infinite;
+}
+
+.is-portrait .party-detail-has-evo {
+  grid-template-columns: 112px 1fr;
+  grid-template-rows: 1fr auto auto;
+  padding: 8px 12px 10px;
+  column-gap: 12px;
+  row-gap: 5px;
+}
+
+.is-portrait .party-detail-has-evo .party-detail-art {
+  width: 112px;
+  height: 112px;
+  border-radius: 20px;
+}
+
+.is-portrait .party-detail-has-evo .party-detail-name {
+  font-size: 24px;
+}
+
+.is-portrait .party-detail-has-evo .skill-list li {
+  font-size: 14px;
+}
+
+.is-portrait .party-detail-evo {
+  grid-column: 1 / 3;
+  grid-row: 2;
+  padding: 4px 10px 5px;
+}
+
+.is-portrait .party-detail-actions {
+  grid-column: 1 / 3;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.is-portrait .party-detail-has-evo .party-detail-actions {
+  grid-row: 3;
+}
+
+.is-portrait .party-detail-actions .party-action,
+.is-portrait .party-detail-actions .party-evo-btn {
+  flex: 1;
+  width: auto;
+  min-height: 50px;
+  padding: 4px 8px;
+  font-size: 20px;
+}
+
+/* ───────── がったい完了後の［なかまに いれる］ ───────── */
+
+.fusion-anim-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  animation: pop-in 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.fusion-anim-actions .btn-big {
+  min-width: 240px;
+  height: 78px;
+  padding: 8px 24px;
+  font-size: 28px;
+}
+
+.fusion-anim-close {
+  min-width: 170px !important;
+}
+
+.is-portrait .fusion-anim-actions {
+  width: 470px;
+  gap: 10px;
+}
+
+.is-portrait .fusion-anim-actions .btn-big {
+  flex: 1;
+  min-width: 0;
+  height: 70px;
+  padding: 6px 10px;
+  font-size: 23px;
+}
+
+/* ───────── ぼうけんマップ: かべ表示・リベンジ・かべの予報モーダル ───────── */
+
+.quest-wall-tag,
+.quest-revenge-tag {
+  position: absolute;
+  z-index: 4;
+  padding: 0 8px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 0 rgba(36, 20, 69, 0.3);
+}
+
+.quest-wall-tag {
+  left: -4px;
+  bottom: 24px;
+  background: #7a5cd6;
+  color: #fff;
+}
+
+.quest-revenge-tag {
+  right: -6px;
+  bottom: 24px;
+  background: #ffd23f;
+  color: #b45309;
+}
+
+.quest-tile-boss .quest-revenge-tag {
+  right: 8px;
+  bottom: 28px;
+}
+
+.is-portrait .quest-wall-tag,
+.is-portrait .quest-revenge-tag {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.wall-overlay {
+  z-index: 64;
+}
+
+.wall-dialog {
+  width: 660px;
+  max-width: calc(100% - 36px);
+  min-width: 0;
+  padding: 22px 28px 26px;
+  background: linear-gradient(#fffdf5, #f4efff);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wall-dialog-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.wall-dialog-art {
+  flex: none;
+  width: 148px;
+  height: 148px;
+  border: 4px solid var(--ink);
+  border-radius: 26px;
+  background: radial-gradient(circle, #fff 25%, #e1d7ff 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wall-dialog-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wall-dialog-title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+.wall-dialog-enemy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+}
+
+.wall-hp-pill,
+.wall-revenge-pill,
+.wall-thrill-pill {
+  padding: 1px 10px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.wall-hp-pill {
+  background: #ede6ff;
+}
+
+.wall-revenge-pill {
+  background: #fff3a3;
+  color: #b45309;
+}
+
+.wall-thrill-pill {
+  background: #ffd0e4;
+  color: #9c1a49;
+}
+
+.wall-dialog-rule {
+  font-size: 17px;
+  line-height: 1.35;
+  color: #4b3d70;
+  word-break: keep-all;
+}
+
+.wall-dialog-reward {
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: #fff3b0;
+  font-size: 16px;
+}
+
+.wall-dialog-reward b {
+  color: #c2410c;
+}
+
+.wall-forecast {
+  padding: 12px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wall-forecast-good {
+  background: linear-gradient(#f2ffe9, #d9f8c4);
+}
+
+.wall-forecast-even {
+  background: linear-gradient(#fffbe6, #ffeaa3);
+}
+
+.wall-forecast-hard {
+  background: linear-gradient(#f5f0ff, #e7ddff);
+}
+
+.wall-forecast-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wall-forecast-kicker {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+}
+
+.wall-forecast-label {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.wall-forecast-good .wall-forecast-label {
+  color: #1f7a34;
+}
+
+.wall-forecast-even .wall-forecast-label {
+  color: #b45309;
+}
+
+.wall-forecast-hard .wall-forecast-label {
+  color: #6b3fc4;
+}
+
+.wall-forecast-reason {
+  font-size: 19px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.wall-party-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.wall-party-mon {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wall-party-empty {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.45);
+  color: #8b84a3;
+  font-size: 26px;
+}
+
+.wall-party-mark {
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.wall-party-mark-good {
+  background: #ffe066;
+  color: #c2410c;
+}
+
+.wall-party-mark-bad {
+  background: #dfe6f5;
+  color: #5b6b8c;
+}
+
+.wall-dialog-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wall-dialog-buttons .btn-big {
+  flex: 1;
+  min-height: 68px;
+  padding: 8px 16px;
+  font-size: 26px;
+  white-space: nowrap;
+}
+
+.wall-dialog-back {
+  flex: none;
+  min-height: 68px;
+}
+
+.is-portrait .wall-dialog {
+  width: 500px;
+  padding: 18px 18px 22px;
+  gap: 12px;
+}
+
+.is-portrait .wall-dialog-top {
+  flex-direction: column;
+  text-align: center;
+  gap: 10px;
+}
+
+.is-portrait .wall-dialog-art {
+  width: 120px;
+  height: 120px;
+}
+
+.is-portrait .wall-dialog-enemy {
+  justify-content: center;
+}
+
+.is-portrait .wall-dialog-title {
+  font-size: 26px;
+}
+
+.is-portrait .wall-forecast-label {
+  font-size: 26px;
+}
+
+.is-portrait .wall-forecast-reason {
+  font-size: 17px;
+  word-break: keep-all;
+}
+
+.is-portrait .wall-dialog-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.is-portrait .wall-dialog-buttons .btn-primary {
+  grid-column: 1 / 3;
+}
+
+.is-portrait .wall-dialog-buttons .btn-big {
+  min-height: 62px;
+  font-size: 23px;
+}
+
+.is-portrait .wall-dialog-back {
+  min-height: 62px;
+  font-size: 21px;
+}
+
+/* ───────── バトル: ぬし巡回周数・スリル・いかり・モヤ回復 ───────── */
+
+.pips-lap {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffe066;
+  font-size: 16px;
+  line-height: 1.4;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.pips-lap-rage {
+  background: #c92a2a;
+  color: #fff;
+}
+
+.is-portrait .pips-lap {
+  padding: 1px 8px;
+  font-size: 13px;
+  margin-right: 2px;
+}
+
+.enemy-status-tags {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.charge-badge,
+.rage-badge {
+  padding: 2px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgba(36, 20, 69, 0.35);
+}
+
+.charge-badge {
+  background: linear-gradient(#f2e4ff, #d3b2ff);
+  color: var(--ink);
+  animation: pop-in 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.charge-badge-2 {
+  background: linear-gradient(#ff9cc4, #c2255c);
+  color: #fff;
+  text-shadow: 0 1.5px 0 rgba(36, 20, 69, 0.6);
+}
+
+.rage-badge {
+  background: linear-gradient(#ff8a65, #e8452c);
+  color: #fff;
+  text-shadow: 0 1.5px 0 rgba(36, 20, 69, 0.6);
+}
+
+.is-portrait .charge-badge,
+.is-portrait .rage-badge {
+  padding: 1px 7px;
+  border-width: 2px;
+  font-size: 12px;
+}
+
+.battle-enemy-charge-1 .haze span {
+  background: radial-gradient(circle, rgba(96, 36, 168, 0.92), rgba(96, 36, 168, 0) 70%);
+}
+
+.battle-enemy-charge-2 .haze span {
+  background: radial-gradient(circle, rgba(168, 28, 96, 0.95), rgba(88, 22, 130, 0) 72%);
+  animation-duration: 1.4s;
+}
+
+.battle-enemy.is-raging .mon {
+  filter: drop-shadow(0 0 10px rgba(255, 93, 93, 0.72));
+}
+
+.moya-ball-charged {
+  width: 64px;
+  height: 64px;
+  margin: -5px 0 0 -5px;
+  background: radial-gradient(circle at 34% 30%, #ffe6f2 0 14%, #ff6b9d 38%, #5b1d8c 82%);
+  box-shadow: 0 0 0 7px rgba(255, 107, 157, 0.48);
+}
+
+.orb-jump-note {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin-top: 4px;
+  padding: 1px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #ff5d8f;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+  text-shadow: 0 1.5px 0 rgba(36, 20, 69, 0.5);
+  animation: orb-jump-pop 1.2s ease-out both;
+}
+
+@keyframes orb-jump-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.pop-regen {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  white-space: nowrap;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  color: #e2b8ff;
+  text-shadow: var(--outline-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────── リザルト: かべのごほうび・撤退リザルト ───────── */
+
+.result-retreat .result-gems .home-gem-text {
+  color: #fff;
+  opacity: 0.9;
+}
+
+.result-wall-mon {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.result-wall-left {
+  margin-top: 4px;
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.result-wall-left-bar {
+  width: 136px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #e4def2;
+  overflow: hidden;
+}
+
+.result-wall-left-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#c9a7ff, #8e6bdc);
+}
+
+.result-wall-got {
+  margin-top: 2px;
+  padding: 2px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #ffd23f;
+  color: var(--ink);
+  font-size: 16px;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.result-notice-revenge {
+  color: #ffe066;
+  font-size: 24px;
+  animation-delay: 0.45s;
+}
+
+.is-portrait .result-notice-revenge {
+  font-size: 20px;
+  margin-top: 6px;
+}
+
+.result-notice-wall b {
+  color: #ffe066;
+}
+
+.result-buttons-retreat .btn-big {
+  min-width: 210px;
+}
+
+.is-portrait .result-buttons-retreat {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.is-portrait .result-buttons-retreat .btn-big {
+  min-width: 0;
+  min-height: 76px;
+  padding: 6px 4px;
+  font-size: 24px;
+}
+
+.is-portrait .result-buttons-retreat .btn-big small {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ───────── 保護者メニュー: 3段階つよさ・スリル ───────── */
+
+.parent-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.parent-row-stack .segmented {
+  align-self: flex-start;
+}
+
+.is-portrait .parent-row-stack .segmented {
+  width: 100%;
+}
+
+.is-portrait .parent-row-stack .segmented-btn {
+  flex: 1;
+}
+
+/* ───────── えんしゅつ ひかえめ ───────── */
+
+.reduced-fx .pf-tab-badge,
+.reduced-fx .party-evo-btn-ready,
+.reduced-fx .battle-enemy-charge-2 .haze span {
+  animation: none;
+}

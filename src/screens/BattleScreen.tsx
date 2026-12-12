@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BlockDiagram } from '../components/BlockDiagram';
-import { Backdrop, BagIcon, HeartIcon, MedalCounter, RoleIcon, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
+import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
 import { prevDan, stageOf } from '../data/stages';
 import { MATCHUP_MARK, teamMatchup, type Matchup } from '../engine/affinity';
@@ -9,9 +9,15 @@ import {
   answer,
   armSpecial,
   canArm,
+  canCharge,
+  CHARGE_SECONDS,
+  CHARGE_STEP,
+  chargeUp,
   createBattle,
   currentQuestion,
+  FIRST_LAP,
   markHint,
+  rageLevel,
   SPECIAL_GAUGE_MAX,
   totalQuestions,
   type AttackEvent,
@@ -22,21 +28,22 @@ import {
 import { DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
 import { needsAutoHint } from '../engine/mastery';
 import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
+import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../engine/wall';
 import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
-import { buildAdventure, buildBoss, isFirstEver, planScaleDan, type BattlePlan, type PlanOptions } from '../engine/session';
+import { buildAdventure, isFirstEver, planScaleDan, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout, orbsWidth } from '../layout/battleLayout';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
-import { useGame } from '../store/gameStore';
-import { unitOf } from '../engine/scale';
+import { useGame, wallOutlook } from '../store/gameStore';
+import { scaled, unitOf } from '../engine/scale';
 import { masteryOf, openDans, stageProgress } from '../store/saveData';
 
-/** tip: ぬし戦前の ひとこと / enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる */
-type Phase = 'tip' | 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
+/** enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる・てったい */
+type Phase = 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
 
 /** 演出の長さ（秒）。正解の演出は 1.2 秒ちょうどで終わる。 */
 const HIT_SECONDS = 1.2;
@@ -51,6 +58,10 @@ const ATTACK_SECONDS = 0.9;
 const BAG_FLY_AT = 0.84;
 const BAG_FLY_SECONDS = 0.4;
 const REVIVE_SECONDS = 1.2;
+/** かべバトルで 負けた時の「おしい！ あと ○○！」（てったい）。 */
+const RETREAT_SECONDS = 1.9;
+/** ぬしの いかり（1しゅうごと）の ひとこと。 */
+const RAGE_SECONDS = 1.1;
 /** 答えたタップで演出を飛ばしてしまわないための猶予（ミリ秒）。 */
 const SKIP_GRACE_MS = 160;
 /** ★3 スーパーレアの こうげきに まざる にじ色。 */
@@ -104,6 +115,9 @@ export function BattleScreen() {
   const bossId = island.bossId ?? BOSS_ID;
   // バトルの ばしょ: ぼうけんマップの マス（おくほど てきが つよい）か、きょうの ダンジョン
   const [venue] = useState(() => useGame.getState().battleVenue);
+  // かべバトル（おおモヤ③⑥・ぬし）: 9問（ぬしは たおせるまで）で モヤを 0 に できたら かち。負けても ぜんぶ もちかえる
+  const wallTile: WallTile | null = isBoss ? (venue.kind === 'wall' ? venue.tile : NUSHI_TILE) : null;
+  const isNushi = wallTile === NUSHI_TILE;
   const dungeon = !isBoss && venue.kind === 'dungeon' ? venue : null;
   const dungeonDef = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
   // テーマの ごほうび（なかまに なりやすい・レアが 出やすい）は その日の さいしょの 1回だけ。れんしゅうでは つかない
@@ -125,7 +139,7 @@ export function BattleScreen() {
     // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
     const pool = mixed ? mixSources.flatMap((s) => stageOf(s.dan).wildIds) : island.wildIds;
     const rareUp = dungeon ? themeBonus && !!dungeonDef?.rareUp : tier.big;
-    const ids = isBoss ? [bossId] : adventureLineup(Math.random, pool, !mixed && isFirstEver(mastery), 12, rarityOf, rareUp ? RARE_ENEMY_WEIGHT : ENEMY_WEIGHT);
+    const ids = wallTile !== null ? [wallEnemyId(dan, wallTile)] : adventureLineup(Math.random, pool, !mixed && isFirstEver(mastery), 12, rarityOf, rareUp ? RARE_ENEMY_WEIGHT : ENEMY_WEIGHT);
     const opts: PlanOptions = {
       difficulty: save.difficulty,
       dan,
@@ -136,21 +150,29 @@ export function BattleScreen() {
       ...(mixed ? { mix: mixSources } : {}),
       ...(dungeonDef ? { dropMul: themeBonus ? dungeonDef.dropMul : 1, gaugeGain: dungeonDef.gaugeGain, gaugeStart: dungeonDef.gaugeStart } : {}),
     };
-    const plan = isBoss ? buildBoss(Math.random, opts) : buildAdventure(mastery, Math.random, opts);
+    // かべは リベンジ（負けた 回数ぶん モヤが うすい）と「かべの スリル」を のせる。出題は かわらない
+    const plan =
+      wallTile !== null
+        ? buildWall(Math.random, { dan, tile: wallTile, difficulty: save.difficulty, losses: wallOutlook(save, wallTile, dan).losses, thrill: save.wallThrill })
+        : buildAdventure(mastery, Math.random, opts);
     const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)));
     return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(plan), stats) };
   });
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ぬしを なかまに して ぬしに いどむ時は、モヤが つくった かげ（いろちがい）が あいて
-  const shadowBoss = isBoss && allies.includes(bossId);
+  const shadowBoss = isNushi && allies.includes(bossId);
+  const endless = initial.wall?.endless === true;
+  const thrill = initial.wall?.thrill === true;
+  const unit = team.unit ?? 5;
 
   const battleRef = useRef<BattleState>(initial);
-  const phaseRef = useRef<Phase>(isBoss ? 'tip' : 'enter');
+  const phaseRef = useRef<Phase>('enter');
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const animStartRef = useRef(0);
   const shownAtRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const finishedRef = useRef(false);
+  const rageRef = useRef(0);
   const timers = useRef<number[]>([]);
   const hpProxy = useRef({ v: initial.enemies[0].hp });
   const teamProxy = useRef({ v: initial.partyHp });
@@ -172,6 +194,7 @@ export function BattleScreen() {
   const shieldRef = useRef<HTMLDivElement>(null);
   const kakinRef = useRef<HTMLDivElement>(null);
   const lossRef = useRef<HTMLDivElement>(null);
+  const regenRef = useRef<HTMLDivElement>(null);
   const partnerPursuitRef = useRef<HTMLDivElement>(null);
   const batsugunRef = useRef<HTMLDivElement>(null);
   const bagRef = useRef<HTMLDivElement>(null);
@@ -179,7 +202,7 @@ export function BattleScreen() {
   const dimRef = useRef<HTMLDivElement>(null);
   const calloutKey = useRef(0);
 
-  const [phase, setPhaseState] = useState<Phase>(isBoss ? 'tip' : 'enter');
+  const [phase, setPhaseState] = useState<Phase>('enter');
   const [enemyIdx, setEnemyIdx] = useState(0);
   const [hp, setHp] = useState(initial.enemies[0].hp);
   /** ゲージの むらさきの帯（こうげきの しゅんかんに へり、白・なかま色の帯が あとから ちぢむ） */
@@ -215,6 +238,14 @@ export function BattleScreen() {
   const [answered, setAnswered] = useState<QuestionResult[]>([]);
   const [paused, setPaused] = useState(false);
   const [callout, setCallout] = useState<Callout | null>(null);
+  /** かべの スリル: てきが ためた ちから（0〜2）と、まちがいで だまが すすんだ 合図 */
+  const [charge, setCharge] = useState(0);
+  const [orbJump, setOrbJump] = useState(0);
+  /** おおモヤの かべで もどった モヤ（ふっかつの時に 見せる） */
+  const [regen, setRegen] = useState(0);
+  /** ぬしの いかり（0 = 1しゅうめ） */
+  const [rage, setRage] = useState(0);
+  const [retreating, setRetreating] = useState(false);
 
   const setPhase = (p: Phase) => {
     phaseRef.current = p;
@@ -225,16 +256,19 @@ export function BattleScreen() {
   const enemyMon = MONS[enemyId];
   const enemyName = shadowBoss ? `モヤ${enemyMon.name}` : enemyMon.name;
   // ばしょの ふだ: ダンジョンは「ちか ○かい」、おおモヤの マスは「おおモヤ」
-  const venueTag = isBoss ? null : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : tier.big ? 'おおモヤ' : null;
+  const venueTag = wallTile !== null ? (isNushi ? null : wallName(wallTile)) : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : tier.big ? 'おおモヤ' : null;
   // 向き（よこ・たて）ごとの配置。よこむきは これまでの固定値そのまま
-  const L = battleLayout(stage, isBoss, q.choices.length);
+  const L = battleLayout(stage, isNushi, q.choices.length);
   const { enemySize, enemyBox } = L;
   const enemyCenter: [number, number] = [enemyBox.left + enemySize / 2, enemyBox.top + enemySize / 2];
   const partnerCenter: [number, number] = [L.partnerBox.left + L.partnerSize / 2, L.partnerBox.top + L.partnerSize / 2];
   const maxHp = initial.enemies[enemyIdx].maxHp;
-  const total = totalQuestions(initial);
+  // ぬし（たおせるまで つづく）は 1しゅう 9問ずつ かぞえる
+  const total = endless ? FIRST_LAP : totalQuestions(initial);
+  const lap = endless ? Math.floor(answered.length / FIRST_LAP) : 0;
+  const lapAnswered = endless ? answered.slice(lap * FIRST_LAP) : answered;
   const attackEvery = initial.attackEvery;
-  const lastQuestion = answered.length === total - 1;
+  const lastQuestion = endless ? dizzy && answered.length === FIRST_LAP - 1 : answered.length === total - 1;
 
   // いまの てきに たいする あいしょう（◎ とくい / △ にがて）
   const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], typeOf(enemyId));
@@ -275,7 +309,7 @@ export function BattleScreen() {
     if (!retryQuestion) {
       // であい: おぼえ度0の問題は、ブロック図を最初から見せる
       // （おさらいの 問題は その だんの おぼえ度で 見る）
-      const auto = !isBoss && needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b]);
+      const auto = !isNushi && needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b]);
       if (auto) s = markHint(s);
       battleRef.current = s;
       setHintOpen(auto);
@@ -302,14 +336,14 @@ export function BattleScreen() {
     const kind = rarity >= 3 ? 'まぼろしの' : rarity === 2 ? 'レアな' : 'やせいの';
     // ダンジョン: はじめに テーマ、そのあとは「ちか ○かい」。おおモヤの マス: おおモヤに つつまれて 出てくる
     const where = dungeon ? (state.enemyIndex === 0 ? `${dungeonDef?.name ?? 'ダンジョン'}！ ` : `ちか ${dungeonFloor(state.enemyIndex)}かい！ `) : '';
-    setBanner(isBoss ? `${island.name}の ぬし ${name}！` : tier.big && !dungeon ? `おおモヤの ${name}が あらわれた！` : `${where}${kind} ${name}が あらわれた！`);
+    setBanner(isNushi ? `${island.name}の ぬし ${name}！` : wallTile !== null ? `${wallName(wallTile)}の かべ！ ${name}！` : tier.big && !dungeon ? `おおモヤの ${name}が あらわれた！` : `${where}${kind} ${name}が あらわれた！`);
     const E = enemyRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
     tl.set(E, { x: L.enterX, y: 0, opacity: 0, rotation: 0, scale: 1, scaleX: 1, scaleY: 1 }, 0)
       .to(E, { x: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.4)' }, 0.05)
       .fromTo(Bn, { opacity: 0, y: 18, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.1)
-      .to(Bn, { opacity: 0, duration: 0.15 }, isBoss ? 1.3 : 0.95);
+      .to(Bn, { opacity: 0, duration: 0.15 }, isBoss ? 1.4 : 0.95);
     run(tl);
   };
 
@@ -579,6 +613,11 @@ export function BattleScreen() {
       playDefeat(event, state);
       return;
     }
+    if (event.lost) {
+      // おおモヤの かべ: 9問で モヤが のこった →「おしい！ あと ○○！」
+      playRetreat(state);
+      return;
+    }
     if (event.dizzied) {
       playDizzy(event, state);
       return;
@@ -594,8 +633,34 @@ export function BattleScreen() {
   const resume = (event: HitEvent, state: BattleState) => {
     setOrbs(event.orbs);
     setOrbFire(false);
+    setCharge(state.charge ?? 0);
     if (event.feverStarted) setFeverKey((k) => k + 1);
+    // ぬし: 1しゅう（9問）ごとに おこって こうげきが つよく なる
+    const nextRage = rageLevel(state);
+    if (nextRage > rageRef.current && !state.dizzy) {
+      rageRef.current = nextRage;
+      playRage(nextRage, state);
+      return;
+    }
     startQuestion(state);
+  };
+
+  /* ───── ぬしの いかり: 1しゅう おわるごとに こうげきが つよく なる（1.1秒・タップでスキップ） ───── */
+  const playRage = (level: number, state: BattleState) => {
+    setPhase('anim');
+    setRage(level);
+    setBanner(`${enemyName}が おこった！ こうげきUP！`);
+    const E = enemyRef.current;
+    const Bn = bannerRef.current;
+    const [ex, ey] = enemyCenter;
+    const tl = gsap.timeline({ onComplete: () => startQuestion(state) });
+    tl.call(() => fx()?.ring(ex, ey, '#ff5d5d', 200), [], 0.05)
+      .fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.02)
+      .to(E, { scaleX: 1.12, scaleY: 1.12, duration: 0.16, ease: 'power2.out', yoyo: true, repeat: 3 }, 0.05)
+      .to(Bn, { opacity: 0, duration: 0.15 }, RAGE_SECONDS - 0.16)
+      .to({}, { duration: 0.01 }, RAGE_SECONDS - 0.01);
+    if (!reduced) tl.to(shakeRef.current, { keyframes: { x: [0, -8, 7, -5, 3, 0], easeEach: 'none' }, duration: 0.3, ease: 'none' }, 0.1);
+    run(tl);
   };
 
   /* ───── てきの こうげき「モヤモヤだま」（0.9秒・タップでスキップ）。まちがいとは 関係なく、よこくどおりに とんでくる ───── */
@@ -604,6 +669,7 @@ export function BattleScreen() {
     setOrbs(attackEvery);
     setOrbFire(true);
     setLoss(attack.damage);
+    setCharge(attack.charge);
     const P = partnerRef.current;
     const E = enemyRef.current;
     const B = ballRef.current;
@@ -628,7 +694,10 @@ export function BattleScreen() {
       onComplete: () => {
         setTeamHp(attack.hpAfter);
         teamProxy.current.v = attack.hpAfter;
-        if (attack.down) playRevive(attack, event, state);
+        setCharge(0);
+        // ぬしの かべ: みんなの げんきが 0 →「おしい！」で てったい（ふっかつしない）
+        if (attack.retreat) playRetreat(state);
+        else if (attack.down) playRevive(attack, event, state);
         else resume(event, state);
       },
     });
@@ -680,16 +749,28 @@ export function BattleScreen() {
   /* ───── げんきが 0: 負けない。「みんなの げんきを わけた！」で はんぶん ふっかつ（1.2秒・タップでスキップ） ───── */
   const playRevive = (attack: AttackEvent, event: HitEvent, state: BattleState) => {
     setBanner('みんなの げんきを わけた！');
+    setRegen(attack.regen);
     const P = partnerRef.current;
     const Bn = bannerRef.current;
+    const Rg = regenRef.current;
     const [px, py] = partnerCenter;
     const tl = gsap.timeline({
       onComplete: () => {
         setTeamHp(attack.hpRevived);
         teamProxy.current.v = attack.hpRevived;
+        setHp(attack.enemyHpAfter);
+        setHpFill(attack.enemyHpAfter);
+        hpProxy.current.v = attack.enemyHpAfter;
         resume(event, state);
       },
     });
+    // おおモヤの かべ: そのあいだに てきの モヤが すこし もどる
+    if (attack.regen > 0) {
+      tl.call(() => setHpFill(attack.enemyHpAfter), [], 0.5)
+        .to(hpProxy.current, { v: attack.enemyHpAfter, duration: 0.4, ease: 'power1.out', onUpdate: () => setHp(Math.round(hpProxy.current.v)) }, 0.5)
+        .fromTo(Rg, { opacity: 0, y: 8, scale: 0.7 }, { opacity: 1, y: 0, scale: 1, duration: 0.16, ease: 'back.out(2)' }, 0.5)
+        .to(Rg, { opacity: 0, duration: 0.14 }, REVIVE_SECONDS - 0.16);
+    }
     // へたり → なかまが かけよる → げんきが もどって ぴょん
     tl.to(P, { scaleY: 0.82, scaleX: 1.08, rotation: -6, duration: 0.16, ease: 'power2.out' }, 0)
       .fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.12);
@@ -723,6 +804,7 @@ export function BattleScreen() {
     setDizzy(true);
     setOrbs(0);
     setOrbFire(false);
+    setCharge(0);
     setBanner(`${enemyName}は ふらふらだ！`);
     const Bn = bannerRef.current;
     const [ex, ey] = enemyCenter;
@@ -740,9 +822,12 @@ export function BattleScreen() {
     setHintOpen(false);
     setHappy(true);
     setDizzy(false);
+    setCharge(0);
     setBanner(
       isBoss
-        ? `${enemyName}の モヤが はれた！`
+        ? isNushi
+          ? `${enemyName}の モヤが はれた！`
+          : `${wallTile !== null ? wallName(wallTile) : 'おおモヤ'}を はらした！`
         : event.drop
           ? `${enemyName}が なかまに なった！`
           : event.attackPrevented
@@ -808,6 +893,34 @@ export function BattleScreen() {
     playEnter(state);
   };
 
+  /* ───── かべバトルで 負けた:「おしい！ あと ○○！」で てったい（メダル・おぼえ度・チケット・スタンプは ぜんぶ もちかえる） ───── */
+  const playRetreat = (state: BattleState) => {
+    setPhase('leave');
+    setHintOpen(false);
+    setRetreating(true);
+    setOrbs(0);
+    setOrbFire(false);
+    setCharge(0);
+    const left = state.enemies[state.enemyIndex].hp;
+    setBanner(`おしい！ あと ${left}！`);
+    const P = partnerRef.current;
+    const Bn = bannerRef.current;
+    const tl = gsap.timeline({ onComplete: () => finish(state) });
+    tl.fromTo(Bn, { opacity: 0, scale: 0.6, y: 0 }, { opacity: 1, scale: 1, duration: 0.22, ease: 'back.out(2)' }, 0.05)
+      // しょんぼり しない: ぴょんと はねて「つぎは かつぞ」→ いったん ひきあげる
+      .to(P, { y: -22, duration: 0.14, ease: 'power2.out', yoyo: true, repeat: 1 }, 0.3)
+      .to(P, { x: -L.partnerSize * 1.6, opacity: 0, duration: 0.4, ease: 'power2.in' }, RETREAT_SECONDS - 0.62);
+    allyEls().forEach((el, i) => {
+      tl.to(el, { y: -L.allySize * 0.3, duration: 0.14, ease: 'power2.out', yoyo: true, repeat: 1 }, 0.36 + i * 0.06).to(
+        el,
+        { x: -L.partnerSize * 1.6, opacity: 0, duration: 0.4, ease: 'power2.in' },
+        RETREAT_SECONDS - 0.56 + i * 0.05,
+      );
+    });
+    tl.to(Bn, { opacity: 0, duration: 0.15 }, RETREAT_SECONDS - 0.16).to({}, { duration: 0.01 }, RETREAT_SECONDS - 0.01);
+    run(tl);
+  };
+
   const finish = (state: BattleState) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
@@ -815,12 +928,19 @@ export function BattleScreen() {
   };
 
   /* ───── まちがい: 責めない。「ひらり」→「おしい！」→ ブロック図 → もういちど（げんきも ひっさつゲージも へらない） ───── */
-  const playMiss = (_event: MissEvent, state: BattleState) => {
+  const playMiss = (event: MissEvent, state: BattleState) => {
     const P = partnerRef.current;
     const E = enemyRef.current;
     const Dg = dodgeRef.current;
     const Ms = missRef.current;
     setCombo(0);
+    // かべの スリル: まちがえると モヤモヤだまが 1つ すすむ（げんきは へらない）
+    if (event.orbAdvanced) {
+      later(() => {
+        setOrbs(event.orbs);
+        setOrbJump((n) => n + 1);
+      }, 380);
+    }
     const tl = gsap.timeline({
       onComplete: () => {
         setPicked(null);
@@ -902,9 +1022,11 @@ export function BattleScreen() {
     shownAtRef.current = performance.now();
   };
 
+  const enemyCenterRef = useRef(enemyCenter);
+  enemyCenterRef.current = enemyCenter;
+
   useEffect(() => {
-    // ぬしバトルは ひとことヒントを 読んでから はじまる
-    if (!isBoss) playEnter(initial);
+    playEnter(initial);
     const pending = timers.current;
     return () => {
       tlRef.current?.kill();
@@ -915,9 +1037,26 @@ export function BattleScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // かべの スリル: かんがえこむと 10びょうごとに てきが ちからを ためる（さいだい 2だんかい・カウントダウンの 数字は 出さない）
+  useEffect(() => {
+    if (!thrill || phase !== 'ask' || paused) return;
+    const id = window.setInterval(() => {
+      const cur = battleRef.current;
+      if (!canCharge(cur)) return;
+      const next = chargeUp(cur);
+      if (next !== cur) {
+        battleRef.current = next;
+        setCharge(next.charge ?? 0);
+        const [ex, ey] = enemyCenterRef.current;
+        fx()?.ring(ex, ey, '#b98bff', 140);
+      }
+    }, CHARGE_SECONDS * 1000);
+    return () => window.clearInterval(id);
+  }, [thrill, phase, paused, qKey]);
+
   const showQuestion = phase === 'ask' || phase === 'anim' || phase === 'teach';
-  const gems = isBoss ? Array.from({ length: 9 }, (_, i) => answered.some((r) => r.b === i + 1)) : undefined;
-  const hazeOpacity = happy ? 0 : dizzy ? 0.12 : 0.25 + 0.65 * (hpFill / maxHp);
+  const gems = isNushi ? Array.from({ length: 9 }, (_, i) => answered.some((r) => r.b === i + 1)) : undefined;
+  const hazeOpacity = happy ? 0 : dizzy ? 0.12 : Math.min(1, 0.25 + 0.65 * (hpFill / maxHp) + charge * 0.14);
 
   // たてむきの寸法は CSS変数で わたす（styles-portrait.css が使う）
   const pv = L.portrait;
@@ -941,15 +1080,13 @@ export function BattleScreen() {
   const specialLabel = lastQuestion ? 'フィニッシュ' : armed ? 'かまえ！' : 'ひっさつ';
   const orbW = orbsWidth(attackEvery, L.orbSize, L.orbGap);
   // 次の正解の あとに こうげきが くる
-  const orbWarn = !dizzy && !orbFire && orbs === attackEvery - 1 && !lastQuestion;
+  const orbWarn = !dizzy && !orbFire && orbs >= attackEvery - 1 && !lastQuestion;
   const allyColors = allies.map((id) => TYPE_COLOR[MONS[id].type]);
   const ghostAllyBg = allyColors.length > 1 ? `linear-gradient(90deg, ${allyColors[0]}, ${allyColors[1]})` : (allyColors[0] ?? '#ffd23f');
-  const guardian = team.defense > 0 ? roleOwners(allies, 'def')[0] : undefined;
-  const hasGuard = team.defense > 0 || team.maxHp > (save.partnerStage === 2 ? 120 : 100);
 
   return (
     <div
-      className={`screen battle-screen${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}`}
+      className={`screen battle-screen${fever ? ' is-fever' : ''}${isBoss ? ' is-boss' : ''}${retreating ? ' is-retreating' : ''}`}
       style={rootVars}
       onPointerDown={onSkip}
     >
@@ -963,9 +1100,10 @@ export function BattleScreen() {
             <span />
           </button>
           <div className="pips">
+            {endless && <span className={`pips-lap${rage > 0 ? ' pips-lap-rage' : ''}`}>{lap + 1}しゅうめ</span>}
             {Array.from({ length: total }, (_, i) => {
-              const r = answered[i];
-              const cls = r ? (r.firstTryCorrect ? ' pip-star' : ' pip-ok') : i === answered.length ? ' pip-now' : '';
+              const r = lapAnswered[i];
+              const cls = r ? (r.firstTryCorrect ? ' pip-star' : ' pip-ok') : i === lapAnswered.length ? ' pip-now' : '';
               // てきの こうげきの 間かく（3問ごと・ぬしは 2問ごと）で くぎる
               const gap = i > 0 && i % attackEvery === 0 ? ' pip-gap' : '';
               return <span key={i} className={`pip${cls}${gap}`} />;
@@ -1018,12 +1156,30 @@ export function BattleScreen() {
               <span key={`${i}-${i < orbs}`} className={`orb${i < orbs ? ' orb-on' : ''}`} style={{ width: L.orbSize, height: L.orbSize }} />
             ))}
           </span>
+          {orbJump > 0 && (
+            <span key={orbJump} className="orb-jump-note">
+              たまが すすんだ！
+            </span>
+          )}
           <span className="hp-bar">
             <span className="hp-fill" style={{ width: `${(hpFill / maxHp) * 100}%` }} />
             <span className="hp-ghost hp-ghost-ally" ref={ghostAllyRef} style={{ background: ghostAllyBg }} />
             <span className="hp-ghost hp-ghost-answer" ref={ghostAnswerRef} />
             <span className="hp-text">{dizzy ? 'ふらふら' : `モヤ ${hp}`}</span>
           </span>
+        </div>
+        {(rage > 0 || charge > 0) && !dizzy && !happy && !retreating && (
+          <div className="enemy-status-tags" style={{ left: L.enemyRow.left, top: L.enemyRow.top + L.enemyRow.height + 4, width: L.enemyRow.width }}>
+            {rage > 0 && <span className="rage-badge">おこってる！{rage > 1 ? ` ×${rage}` : ''}</span>}
+            {charge > 0 && (
+              <span key={charge} className={`charge-badge charge-badge-${charge}`}>
+                {charge >= 2 ? 'ちから まんたん…！' : 'ちからを ためてる…！'} +{charge * scaled(CHARGE_STEP, unit)}
+              </span>
+            )}
+          </div>
+        )}
+        <div className="pop-regen" ref={regenRef} style={{ left: L.enemyRow.left + L.enemyRow.width - 130, top: L.enemyRow.top + L.enemyRow.height + 2 }}>
+          モヤ +{regen}
         </div>
 
         <div className={`question-panel${showQuestion ? '' : ' question-hidden'}`}>
@@ -1085,7 +1241,11 @@ export function BattleScreen() {
           </div>
         )}
 
-        <div className={`battle-enemy${dizzy ? ' is-dizzy' : ''}`} ref={enemyRef} style={{ ...enemyBox, width: enemySize, height: enemySize }}>
+        <div
+          className={`battle-enemy${dizzy ? ' is-dizzy' : ''}${charge > 0 && !dizzy && !happy && !retreating ? ` battle-enemy-charge-${charge}` : ''}${rage > 0 && !dizzy && !happy ? ' is-raging' : ''}`}
+          ref={enemyRef}
+          style={{ ...enemyBox, width: enemySize, height: enemySize }}
+        >
           <div className="haze" style={{ opacity: hazeOpacity }} aria-hidden="true">
             <span />
             <span />
@@ -1198,7 +1358,7 @@ export function BattleScreen() {
         </div>
 
         {/* てきの こうげき: モヤモヤだま・盾・「カキン！」 */}
-        <div className="moya-ball" ref={ballRef} style={{ left: partnerCenter[0] - 27, top: partnerCenter[1] - 27 }} aria-hidden="true" />
+        <div className={`moya-ball${charge > 0 ? ' moya-ball-charged' : ''}`} ref={ballRef} style={{ left: partnerCenter[0] - 27, top: partnerCenter[1] - 27 }} aria-hidden="true" />
         <div className="guard-shield" ref={shieldRef} style={{ left: partnerCenter[0] + L.partnerSize * 0.52 - 32, top: partnerCenter[1] + L.partnerSize * 0.08 - 34 }} aria-hidden="true">
           <ShieldIcon size={68} />
         </div>
@@ -1276,40 +1436,6 @@ export function BattleScreen() {
           )}
         </div>
       </div>
-
-      {phase === 'tip' && (
-        <div className="overlay boss-tip-overlay">
-          <div className="dialog boss-tip">
-            <Mon id={bossId} size={pv ? 120 : 140} gems={9} shiny={shadowBoss} bob />
-            <p className="dialog-title">ぬしの {enemyName}に ちょうせん！</p>
-            <p className="boss-tip-line">
-              {enemyName}は <b>2もんごと</b>に モヤモヤだまを うってくる！
-            </p>
-            <p className="boss-tip-line boss-tip-advice">
-              {hasGuard ? (
-                <>
-                  {guardian ? <RoleIcon kind="def" size={26} /> : <RoleIcon kind="hp" size={26} />}
-                  なかまが まもってくれる。ひっさつで いっきに いこう！
-                </>
-              ) : (
-                <>
-                  <RoleIcon kind="def" size={26} />
-                  <RoleIcon kind="hp" size={26} />
-                  の なかまが いると あんしんだよ
-                </>
-              )}
-            </p>
-            <div className="dialog-buttons">
-              <button className="btn btn-primary btn-big" onClick={() => playEnter(initial)}>
-                ちょうせん！
-              </button>
-              <button className="btn" onClick={() => go('home')}>
-                ホームへ もどる
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {paused && (
         <div className="overlay">

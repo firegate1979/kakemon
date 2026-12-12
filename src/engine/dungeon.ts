@@ -133,8 +133,35 @@ export function dungeonPhase(state: Pick<DungeonState, 'dungeonDay'>, today: str
   return dungeonCleared(state, today) ? 'cleared' : 'open';
 }
 
-/** ダンジョンの てきの つよさ: ちか 1かい（マス 1 と 同じ）から、はらすたびに 1だんかい つよく なる（ちか 6かい より 下は 同じ）。 */
-export const DUNGEON_TIERS: readonly EnemyTier[] = TILE_TIERS.map((t) => ({ ...t, big: false }));
+/**
+ * ふかい かい（ちか 7〜12かい）の つよさ。ちか 6かい（モヤ ×3・こうげき ×2）から さらに つよく なる。
+ * そだてた パーティの うでだめし（負けは ない: げんきが 0 でも はんぶん ふっかつ）。はらした時の メダルも 多い。
+ */
+export const DEEP_TIERS: readonly EnemyTier[] = [
+  { level: 7, hpMul: 3.5, attackMul: 2.25, defeatBonus: 3, big: false },
+  { level: 8, hpMul: 4, attackMul: 2.5, defeatBonus: 3, big: false },
+  { level: 9, hpMul: 4.5, attackMul: 2.5, defeatBonus: 4, big: false },
+  { level: 10, hpMul: 5, attackMul: 2.75, defeatBonus: 4, big: false },
+  { level: 11, hpMul: 5.5, attackMul: 2.75, defeatBonus: 5, big: false },
+  { level: 12, hpMul: 6, attackMul: 3, defeatBonus: 5, big: false },
+];
+
+/** ふかい かいが はじまる ところ（ちか 7かい）。 */
+export const DEEP_FLOOR = TILE_TIERS.length + 1;
+
+/**
+ * ダンジョンの てきの つよさ: ちか 1かい（マス 1 と 同じ）から、はらすたびに 1だんかい つよく なる。
+ * ちか 6かい までは ぼうけんマップの マスと 同じ。ちか 7かい からは さらに つよく なる（ちか 12かい より 下は 同じ）。
+ */
+export const DUNGEON_TIERS: readonly EnemyTier[] = [...TILE_TIERS.map((t) => ({ ...t, big: false })), ...DEEP_TIERS];
+
+/** いちばん ふかい きろくを こうしん した時の ボーナス（メダル）。はじめての 1回は きろくなしからなので つかない。 */
+export const DUNGEON_RECORD_BONUS = 10;
+
+/** しんきろくの ボーナス: まえの きろく（1かい いじょう）より ふかく おりた時だけ。 */
+export function dungeonRecordBonus(prevBest: number, floors: number): number {
+  return prevBest > 0 && Math.floor(floors) > prevBest ? DUNGEON_RECORD_BONUS : 0;
+}
 
 /** いま いる かい（ちか ○かい）: はらした かず ＋ 1。 */
 export function dungeonFloor(cleared: number): number {

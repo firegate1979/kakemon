@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
 import { stageOf } from '../data/stages';
-import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
+import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, DUNGEON_RECORD_BONUS, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
 import { MULTIPLIERS } from '../engine/types';
-import { DEFAULT_VENUE, gachaPool, useGame } from './gameStore';
+import { wallEnemy, type WallTile } from '../engine/wall';
+import { DEFAULT_VENUE, gachaPool, NUSHI_VENUE, useGame, wallOutlook } from './gameStore';
 import { freshSave, openDans, stageProgress, type SaveData } from './saveData';
 
 /** 5のしまで あそんでいる セーブ（とびいしは おえている）。 */
@@ -370,10 +371,17 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     expect(useGame.getState().undoLastFusion()).toBe(false);
   });
 
-  it('おすすめ へんせいは あいぼうの ぞくせいも 見る（3しょく そろえる）', () => {
+  it('おすすめ へんせい: かべが のこっている しまでは かべに ◎ とくいな子を えらぶ。ぜんぶ こえたら つよい順（あいぼうの ぞくせいも 見る）', () => {
+    // 5のしまの おおモヤ③は みず（コイノボン）→ ◎ とくいな くさ（ハナゴ）が 入る
     useGame.setState({ save: { ...save(), collection: has({ tebukuron: 1, chikutan: 1, tentogo: 1, hitoden: 1, hanago: 1 }) } });
     useGame.getState().autoParty();
-    expect(save().party.slice().sort()).toEqual(['hanago', 'hitoden']);
+    expect(save().party).toHaveLength(2);
+    expect(save().party).toContain('hanago');
+    expect(save().party).not.toContain('tentogo');
+    // ぬしを たおした しま: かべは もう ない → いままでどおり（ぬしの子も 入る）
+    useGame.setState({ save: { ...bossOpen(save(), true), party: [] } });
+    useGame.getState().autoParty();
+    expect(save().party.slice().sort()).toEqual(['gotchi', 'hanago']);
   });
 
   it('バックアップの 読みこみ: いまの セーブと 入れかえて タイトルへ（こわれた ところは 直して 読む）', () => {
@@ -516,7 +524,8 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
   it('しまごとの ぬしバトル: 9この ほうせきが ぜんぶ ひかった しまだけ ひらく', () => {
     useGame.getState().unlockIsland(5);
     const lv1 = Object.fromEntries(MULTIPLIERS.map((b) => [b, { level: 1 as const, levelSession: 1, seen: 1, correct: 1, wrong: 0 }]));
-    useGame.setState({ save: { ...save(), sessionCount: 1, masteryByDan: { ...save().masteryByDan, 1: lv1 } } });
+    // おおモヤ③・⑥の かべは もう こえている
+    useGame.setState({ save: { ...save(), sessionCount: 1, masteryByDan: { ...save().masteryByDan, 1: lv1 }, stages: { ...save().stages, 1: { ...stageProgress(save(), 1), wall3: true, wall6: true } } } });
     useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
     expect(useGame.getState().summary!.bossJustUnlocked).toBe(true);
     expect(stageProgress(save(), 1).bossUnlocked).toBe(true);
@@ -549,10 +558,12 @@ describe('ぼうけんマップ（すごろく）の コマ（ストア）', () 
     expect(useGame.getState()).toMatchObject({ screen: 'battle', battleMode: 'adventure', battleKey: 1 });
   });
 
-  it('はじめての ぼうけん（9問 いっぱつ）で 3マス すすむ。すすんだ マスは セーブに のこる', () => {
+  it('はじめての ぼうけん（9問 いっぱつ）で おおモヤ③の 前まで すすむ（かべは かつまで こえない）。すすんだ マスは セーブに のこる', () => {
     expect(stageProgress(save(), 1).questBest).toBeUndefined();
     useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
-    expect(stageProgress(save(), 1)).toMatchObject({ bossUnlocked: false, questBest: 3 });
+    // おぼえ度だけ なら 3マス ぶん。でも ③は「かべバトル」に かつまで こえられない
+    expect(stageProgress(save(), 1)).toMatchObject({ bossUnlocked: false, questBest: 2 });
+    expect(stageProgress(save(), 1).wall3).toBeUndefined();
   });
 
   it('まちがえて ほうせきが うすく なっても、コマは もどらない', () => {
@@ -563,7 +574,7 @@ describe('ぼうけんマップ（すごろく）の コマ（ストア）', () 
         ...s0,
         sessionCount: 3,
         masteryByDan: { ...s0.masteryByDan, 1: mastery1([2, 2, 2, 1, 1, 1, 1, 1, 1]) },
-        stages: { ...s0.stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 4 } },
+        stages: { ...s0.stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 4, wall3: true } },
       },
     });
     const results = [1, 2, 3].map((b) => ({ b, firstTryCorrect: false, usedHint: true }));
@@ -572,12 +583,38 @@ describe('ぼうけんマップ（すごろく）の コマ（ストア）', () 
     expect(stageProgress(save(), 1).questBest).toBe(4);
   });
 
-  it('ほうせきが 9こ そろうと ぬしの 前（6マス）。ぬしバトルが ひらく きまりは かわらない', () => {
+  it('ほうせきが 9こ そろい、おおモヤ⑥の かべも こえていると ぬしの 前（6マス）。ぬしバトルが ひらく', () => {
     const s0 = save();
-    useGame.setState({ save: { ...s0, sessionCount: 1, masteryByDan: { ...s0.masteryByDan, 1: mastery1([1, 1, 1, 1, 1, 1, 1, 1, 1]) } } });
+    useGame.setState({
+      save: {
+        ...s0,
+        sessionCount: 1,
+        masteryByDan: { ...s0.masteryByDan, 1: mastery1([1, 1, 1, 1, 1, 1, 1, 1, 1]) },
+        stages: { ...s0.stages, 1: { unlocked: true, bossUnlocked: false, bossDefeated: false, wall3: true, wall6: true } },
+      },
+    });
     useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
     expect(useGame.getState().summary!.bossJustUnlocked).toBe(true);
     expect(stageProgress(save(), 1)).toMatchObject({ bossUnlocked: true, bossDefeated: false, questBest: 6 });
+  });
+
+  it('ほうせきが 9こ そろっても、おおモヤの かべが のこっていれば ぬしバトルは まだ（コマは かべの 前）', () => {
+    const s0 = save();
+    useGame.setState({ save: { ...s0, sessionCount: 1, masteryByDan: { ...s0.masteryByDan, 1: mastery1([1, 1, 1, 1, 1, 1, 1, 1, 1]) } } });
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
+    // ほうせきの しるし（bossUnlocked）は のこる。でも ぬしは ⑥の かべの むこう
+    expect(useGame.getState().summary!.bossJustUnlocked).toBe(false);
+    expect(stageProgress(save(), 1)).toMatchObject({ bossUnlocked: true, bossDefeated: false, questBest: 2 });
+    // ③に かつ → ⑥の 前まで いっきに すすむ
+    useGame.getState().startBattle('boss', { kind: 'wall', tile: 3 });
+    useGame.getState().completeBattle(clearedBattle(10, 'boss', { won: true }), 60);
+    expect(stageProgress(save(), 1)).toMatchObject({ wall3: true, questBest: 5 });
+    expect(useGame.getState().summary!.bossJustUnlocked).toBe(false);
+    // ⑥に かつ → ぬしバトルが ひらく
+    useGame.getState().startBattle('boss', { kind: 'wall', tile: 6 });
+    useGame.getState().completeBattle(clearedBattle(10, 'boss', { won: true }), 60);
+    expect(stageProgress(save(), 1)).toMatchObject({ wall3: true, wall6: true, questBest: 6, bossDefeated: false });
+    expect(useGame.getState().summary!.bossJustUnlocked).toBe(true);
   });
 
   it('コマの 記録は その しまだけ（ほかの しまは かわらない）', () => {
@@ -625,7 +662,7 @@ describe('きょうの ダンジョン（ストア）', () => {
   it('ぬしバトルは ダンジョンに ならない（ぬしは いつも マップの おく）', () => {
     useGame.setState({ save: bossOpen(save()) });
     useGame.getState().startBattle('boss', { kind: 'dungeon', theme: 'treasure', day: '2026-12-13', practice: false });
-    expect(useGame.getState().battleVenue).toEqual(DEFAULT_VENUE);
+    expect(useGame.getState().battleVenue).toEqual(NUSHI_VENUE);
     useGame.getState().completeBattle(clearedBattle(12, 'boss'), 60);
     expect(summary().dungeon).toBeNull();
     expect(save().dungeonDay).toBe('');
@@ -635,7 +672,7 @@ describe('きょうの ダンジョン（ストア）', () => {
     expect(dungeonThemeOf('2026-12-13')).toBe('treasure');
     enter('treasure', '2026-12-13');
     clear(14, { cleared: 5 });
-    expect(summary().dungeon).toEqual({ theme: 'treasure', first: true, practice: false, floors: 5, newBest: true, themeBonus: 14, chest: DUNGEON_CHEST });
+    expect(summary().dungeon).toEqual({ theme: 'treasure', first: true, practice: false, floors: 5, newBest: true, recordBonus: 0, themeBonus: 14, chest: DUNGEON_CHEST });
     expect(summary().medals).toBe(14 + 14 + DUNGEON_CHEST);
     expect(save()).toMatchObject({ medals: 28 + DUNGEON_CHEST, totalMedals: 28 + DUNGEON_CHEST, dungeonDay: '2026-12-13', dungeonBest: 5, sessionCount: 1 });
     // きょうの ガチャの チケット ＋ スタンプ（その日の さいしょの クリア）
@@ -668,14 +705,15 @@ describe('きょうの ダンジョン（ストア）', () => {
     // れんしゅう
     enter('treasure', '2026-12-13', true);
     clear(10, { cleared: 6 });
-    expect(summary().dungeon).toEqual({ theme: 'treasure', first: false, practice: true, floors: 6, newBest: true, themeBonus: 0, chest: 0 });
-    expect(summary().medals).toBe(10);
-    expect(save().medals).toBe(after1 + 10);
+    // たからばこは ない。でも いちばん ふかい きろくを こうしん したら しんきろくの ボーナス
+    expect(summary().dungeon).toEqual({ theme: 'treasure', first: false, practice: true, floors: 6, newBest: true, recordBonus: DUNGEON_RECORD_BONUS, themeBonus: 0, chest: 0 });
+    expect(summary().medals).toBe(10 + DUNGEON_RECORD_BONUS);
+    expect(save().medals).toBe(after1 + 10 + DUNGEON_RECORD_BONUS);
     // れんしゅうの しるしが なくても、同じ日は 1回だけ
     enter('treasure', '2026-12-13');
     clear(10, { cleared: 2 });
-    expect(summary().dungeon).toMatchObject({ first: false, practice: true, newBest: false, themeBonus: 0, chest: 0 });
-    expect(save()).toMatchObject({ medals: after1 + 20, dungeonDay: '2026-12-13', dungeonBest: 6, dailyTickets: 1, stamps: 1 });
+    expect(summary().dungeon).toMatchObject({ first: false, practice: true, newBest: false, recordBonus: 0, themeBonus: 0, chest: 0 });
+    expect(save()).toMatchObject({ medals: after1 + 20 + DUNGEON_RECORD_BONUS, dungeonDay: '2026-12-13', dungeonBest: 6, dailyTickets: 1, stamps: 1 });
   });
 
   it('つぎの日は また さいしょの 1回。いちばん ふかい きろくは へらない', () => {
@@ -731,5 +769,212 @@ describe('きょうの ダンジョン（ストア）', () => {
     expect(JSON.stringify(save().masteryByDan[1] ?? null)).not.toBe(before1);
     expect(summary().dungeon).toMatchObject({ theme: 'review', first: true });
     expect(summary().total).toBe(12);
+  });
+});
+
+describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リベンジ（ストア）', () => {
+  const save = () => useGame.getState().save;
+  const summary = () => useGame.getState().summary!;
+  const stage5 = () => stageProgress(save(), 5);
+  const at = (y: number, m: number, d: number) => vi.setSystemTime(new Date(y, m - 1, d, 10, 0, 0));
+  const nine = MULTIPLIERS.map((b) => ({ b, firstTryCorrect: true, usedHint: false }));
+  const questions = MULTIPLIERS.map((b) => ({ a: 5, b, answer: 5 * b, choices: [5 * b] }));
+  /** かべバトルを おえる（won = モヤを 0 に できた / left = のこった モヤ）。 */
+  const wallBattle = (tile: WallTile, won: boolean, medals = 10, left = 120) => {
+    useGame.getState().startBattle('boss', { kind: 'wall', tile });
+    const foe = wallEnemy(5, tile);
+    useGame.getState().completeBattle(
+      clearedBattle(medals, 'boss', { won, questions, results: nine, enemies: [{ maxHp: foe.hp, hp: won ? 0 : left, attack: foe.attack, id: foe.id }], cleared: won ? 1 : 0, partyHp: won ? 60 : 0 }),
+      90,
+    );
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    at(2026, 12, 12);
+    useGame.setState({
+      save: { ...fresh5(), partner: 'fire', introDone: true },
+      screen: 'quest',
+      battleMode: 'adventure',
+      battleVenue: DEFAULT_VENUE,
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+      pendingSwapBase: null,
+      fusionBase: null,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('かべの マスから はじめると バトルの ばしょが かべに なる。ふつうの ぼうけんでは かべに ならない', () => {
+    useGame.getState().startBattle('boss', { kind: 'wall', tile: 3 });
+    expect(useGame.getState()).toMatchObject({ screen: 'battle', battleMode: 'boss', battleVenue: { kind: 'wall', tile: 3 } });
+    useGame.getState().startBattle('boss');
+    expect(useGame.getState().battleVenue).toEqual(NUSHI_VENUE);
+    useGame.getState().startBattle('adventure', { kind: 'wall', tile: 6 });
+    expect(useGame.getState()).toMatchObject({ battleMode: 'adventure', battleVenue: DEFAULT_VENUE });
+  });
+
+  it('おおモヤ③に はじめて かつ: つつまれていた ★2 の子 ＋ メダル 20。コマが ④へ すすめる', () => {
+    wallBattle(3, true, 10);
+    expect(stage5()).toMatchObject({ wall3: true, bossDefeated: false, bossUnlocked: false });
+    expect(stage5().wall6).toBeUndefined();
+    expect(summary().wall).toEqual({ tile: 3, won: true, remaining: 0, maxHp: 470, firstWin: true, rewardMedals: 20, rewardMon: { id: 'koinobon', isNew: true, count: 1 }, revengeNext: 0, revengeMax: false });
+    expect(summary()).toMatchObject({ medals: 30, mode: 'boss', total: 9, bossFirstDefeat: false, drops: [] });
+    expect(save().medals).toBe(30);
+    expect(save().collection.koinobon).toMatchObject({ count: 1, seen: true });
+    expect(useGame.getState().screen).toBe('result');
+    expect(save().partnerStage).toBe(1);
+    expect(save().log.at(-1)).toMatchObject({ mode: 'boss', wall: 3, won: true, medals: 30, total: 9, dan: 5 });
+    // きょうの チケット・スタンプも もらえる
+    expect(save()).toMatchObject({ dailyTickets: 1, stamps: 1 });
+  });
+
+  it('おおモヤ⑥に はじめて かつ: メダル 40（子は ふえない）', () => {
+    useGame.setState({ save: { ...save(), stages: { ...save().stages, 5: { ...stage5(), wall3: true } } } });
+    wallBattle(6, true, 10);
+    expect(stage5()).toMatchObject({ wall3: true, wall6: true });
+    expect(summary().wall).toMatchObject({ tile: 6, won: true, firstWin: true, rewardMedals: 40, rewardMon: null });
+    expect(save().medals).toBe(50);
+    expect(save().collection.ryusei?.count ?? 0).toBe(0);
+    // であった しるしは つく
+    expect(save().collection.ryusei).toMatchObject({ seen: true });
+  });
+
+  it('もう かった かべを もういちど: ごほうびは 1回だけ（バトルの メダルは もらえる）。負けても リベンジは たまらない', () => {
+    wallBattle(3, true, 10);
+    wallBattle(3, true, 8);
+    expect(summary().wall).toMatchObject({ won: true, firstWin: false, rewardMedals: 0, rewardMon: null });
+    expect(save().medals).toBe(38);
+    expect(save().collection.koinobon.count).toBe(1);
+    wallBattle(3, false, 5);
+    expect(summary().wall).toMatchObject({ won: false, revengeNext: 0, revengeMax: false });
+    expect(stage5().wallLosses).toBeUndefined();
+    expect(stage5().wall3).toBe(true);
+  });
+
+  it('負けても ぜんぶ もちかえる: メダル・おぼえ度・チケット・スタンプ。「あと ○○」と リベンジが のこる', () => {
+    const before = save().masteryByDan[5];
+    wallBattle(3, false, 11, 120);
+    expect(summary().wall).toEqual({ tile: 3, won: false, remaining: 120, maxHp: 470, firstWin: false, rewardMedals: 0, rewardMon: null, revengeNext: 8, revengeMax: false });
+    expect(summary()).toMatchObject({ medals: 11, total: 9, firstTry: 9, bossFirstDefeat: false, bossJustUnlocked: false });
+    expect(save()).toMatchObject({ medals: 11, totalMedals: 11, dailyTickets: 1, stamps: 1, sessionCount: 1 });
+    expect(summary().daily).toMatchObject({ granted: true, ticketAdded: true, stampNo: 1 });
+    // おぼえ度は いつもどおり（9問 いっぱつ → ぜんぶ 1）
+    expect(save().masteryByDan[5]).not.toEqual(before);
+    expect(MULTIPLIERS.every((b) => save().masteryByDan[5][b].level === 1)).toBe(true);
+    // かべは まだ（コマは ③の まま）。であった しるしは つく
+    expect(stage5()).toMatchObject({ wallLosses: { 3: 1 }, questBest: 2 });
+    expect(stage5().wall3).toBeUndefined();
+    expect(save().collection.koinobon).toMatchObject({ count: 0, seen: true });
+    expect(save().log.at(-1)).toMatchObject({ wall: 3, won: false, medals: 11 });
+    expect(useGame.getState().screen).toBe('result');
+  });
+
+  it('リベンジ: 負けるたびに −8%（さいだい −24%）。かつと もどる', () => {
+    wallBattle(3, false);
+    expect(summary().wall).toMatchObject({ revengeNext: 8, revengeMax: false });
+    expect(wallOutlook(save(), 3).enemy.hp).toBe(wallEnemy(5, 3, 'normal', 1).hp);
+    wallBattle(3, false);
+    expect(summary().wall).toMatchObject({ revengeNext: 16, revengeMax: false });
+    wallBattle(3, false);
+    expect(summary().wall).toMatchObject({ revengeNext: 24, revengeMax: false });
+    wallBattle(3, false);
+    expect(summary().wall).toMatchObject({ revengeNext: 24, revengeMax: true });
+    expect(stage5().wallLosses).toEqual({ 3: 4 });
+    expect(wallOutlook(save(), 3)).toMatchObject({ losses: 4, revenge: 24, won: false });
+    expect(wallOutlook(save(), 3).enemy.hp).toBe(wallEnemy(5, 3, 'normal', 3).hp);
+    wallBattle(3, true);
+    expect(stage5().wallLosses).toBeUndefined();
+    expect(stage5().wall3).toBe(true);
+    expect(wallOutlook(save(), 3)).toMatchObject({ losses: 0, revenge: 0, won: true });
+  });
+
+  it('ぬしから てったい（げんきが 0）: たおした ことに ならない。メダルは もちかえり、リベンジが たまる', () => {
+    useGame.setState({ save: { ...save(), stages: { ...save().stages, 5: { unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true } } } });
+    wallBattle(7, false, 15, 200);
+    expect(stage5()).toMatchObject({ bossDefeated: false, wall3: true, wall6: true, wallLosses: { 7: 1 } });
+    expect(summary()).toMatchObject({ bossFirstDefeat: false, partnerEvolved: false, unlockedDan: null, medals: 15 });
+    expect(summary().wall).toMatchObject({ tile: 7, won: false, remaining: 200, maxHp: 650, revengeNext: 8 });
+    expect(useGame.getState().screen).toBe('result');
+    expect(save().partnerStage).toBe(1);
+    expect(openDans(save())).toEqual([1, 5]);
+    expect(useGame.getState().joinParty('gotchi')).toBe(false);
+    // リベンジで かつ → いつもの「ぬしを たおした」（なかま入り・しんか・次の しま）
+    wallBattle(7, true, 20);
+    expect(summary()).toMatchObject({ bossFirstDefeat: true, partnerEvolved: true, unlockedDan: 2 });
+    expect(summary().wall).toMatchObject({ tile: 7, won: true, firstWin: true, rewardMedals: 0 });
+    expect(stage5()).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 6 });
+    expect(useGame.getState().screen).toBe('evolve');
+    expect(useGame.getState().joinParty('gotchi')).toBe(true);
+  });
+
+  it('ふつうの ぼうけん・ダンジョンでは かべの しるしは かわらない（負けも ない）', () => {
+    useGame.getState().startBattle('adventure', { kind: 'quest', tile: 2 });
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions, results: nine }), 60);
+    expect(summary().wall).toBeNull();
+    expect(stage5().wall3).toBeUndefined();
+    expect(stage5().wallLosses).toBeUndefined();
+    expect(save().log.at(-1)!.wall).toBeUndefined();
+  });
+
+  it('かべの 予報: いまの パーティで みこむ。なかまを そろえると よく なる', () => {
+    const solo = wallOutlook(save(), 3);
+    expect(solo).toMatchObject({ tile: 3, won: false, losses: 0, revenge: 0 });
+    expect(solo.enemy).toMatchObject({ id: 'koinobon', hp: 470 });
+    expect(solo.forecast.level).toBe('hard');
+    expect(solo.reason.length).toBeGreaterThan(0);
+    const has = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, { count, kizuna: 0, shiny: false, seen: true }]));
+    useGame.setState({ save: { ...save(), collection: has({ hanago: 1, hitoden: 1, tentogo: 1 }) } });
+    // なかまが いるのに つれていない → まず なかまを さそう
+    expect(wallOutlook(save(), 3).reason).toBe('なかまを 2ひき つれて いこう！');
+    useGame.getState().autoParty();
+    const two = wallOutlook(save(), 3);
+    expect(two.forecast.ratio).toBeGreaterThan(solo.forecast.ratio);
+    expect(two.forecast.goodAlly).toBe(true);
+    // やさしい に すると 予報も よく なる
+    useGame.getState().setDifficulty('easy');
+    expect(wallOutlook(save(), 3).forecast.ratio).toBeGreaterThan(two.forecast.ratio);
+  });
+
+  it('保護者メニュー: てきの つよさ 3だんかい と かべの スリル（やりごたえ に すると ON。べつに きりかえも できる）', () => {
+    expect(save()).toMatchObject({ difficulty: 'normal', wallThrill: false });
+    useGame.getState().setDifficulty('hard');
+    expect(save()).toMatchObject({ difficulty: 'hard', wallThrill: true });
+    useGame.getState().setWallThrill(false);
+    expect(save()).toMatchObject({ difficulty: 'hard', wallThrill: false });
+    useGame.getState().setDifficulty('easy');
+    expect(save()).toMatchObject({ difficulty: 'easy', wallThrill: false });
+    useGame.getState().setWallThrill(true);
+    expect(save()).toMatchObject({ difficulty: 'easy', wallThrill: true });
+    useGame.getState().setDifficulty('normal');
+    expect(save()).toMatchObject({ difficulty: 'normal', wallThrill: false });
+  });
+
+  it('がったい画面へ「この子を しんか させる」で とぶ（ベースを おぼえて うつる）', () => {
+    expect(useGame.getState().fusionBase).toBeNull();
+    useGame.getState().setFusionBase('hitoden');
+    expect(useGame.getState().fusionBase).toBe('hitoden');
+    useGame.getState().setFusionBase(null);
+    expect(useGame.getState().fusionBase).toBeNull();
+  });
+
+  it('しんか後の「なかまに いれる」で pendingJoin と pendingSwapBase を おぼえ、こうたい・おすすめ・リセットで けす', () => {
+    const has = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, { count, kizuna: 0, shiny: false, seen: true }]));
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, koinobon: 1, hanago: 1 }), party: ['hitoden', 'hanago'] } });
+    useGame.getState().setPendingJoin('koinobon', 'hitoden');
+    expect(useGame.getState()).toMatchObject({ pendingJoin: 'koinobon', pendingSwapBase: 'hitoden' });
+    useGame.getState().setPendingJoin(null);
+    expect(useGame.getState()).toMatchObject({ pendingJoin: null, pendingSwapBase: null });
+    useGame.getState().setPendingJoin('koinobon', 'hitoden');
+    useGame.getState().swapParty(0, 'koinobon');
+    expect(useGame.getState()).toMatchObject({ pendingJoin: null, pendingSwapBase: null });
+    expect(useGame.getState().save.party).toEqual(['koinobon', 'hanago']);
+    useGame.getState().setPendingJoin('koinobon', 'hitoden');
+    useGame.getState().autoParty();
+    expect(useGame.getState()).toMatchObject({ pendingJoin: null, pendingSwapBase: null });
   });
 });

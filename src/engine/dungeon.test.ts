@@ -8,7 +8,11 @@ import {
   DUNGEON_CHEST_BIG,
   DUNGEON_THEME_DEFS,
   DUNGEON_THEMES,
+  DEEP_FLOOR,
+  DEEP_TIERS,
+  DUNGEON_RECORD_BONUS,
   DUNGEON_TIERS,
+  dungeonRecordBonus,
   dungeonCleared,
   dungeonFloor,
   dungeonPhase,
@@ -147,14 +151,32 @@ describe('きょうの ダンジョン: 1日 1回の ごほうび', () => {
     }
   });
 
-  it('ちか 1かいから。モヤを はらすたびに 1かい おりて つよく なる（ちか 6かい より 下は 同じ つよさ）', () => {
+  it('ちか 1かいから。モヤを はらすたびに 1かい おりて つよく なる（ちか 6かい までは マップの マスと 同じ・7かい からは さらに つよい）', () => {
     expect(dungeonFloor(0)).toBe(1);
     expect(dungeonFloor(3)).toBe(4);
     expect(dungeonFloor(-2)).toBe(1);
-    expect(DUNGEON_TIERS).toHaveLength(TILE_TIERS.length);
+    expect(DUNGEON_TIERS).toHaveLength(TILE_TIERS.length + DEEP_TIERS.length);
+    TILE_TIERS.forEach((t, i) => expect(DUNGEON_TIERS[i]).toEqual({ ...t, big: false }));
+    expect(DEEP_FLOOR).toBe(7);
     DUNGEON_TIERS.forEach((t, i) => {
-      expect(t).toEqual({ ...TILE_TIERS[i], big: false });
       expect(t.level).toBe(i + 1);
+      expect(t.big).toBe(false);
+      // ふかい かいほど モヤも こうげきも メダルも へらない（だんだん つよく なる）
+      if (i > 0) {
+        expect(t.hpMul).toBeGreaterThan(DUNGEON_TIERS[i - 1].hpMul);
+        expect(t.attackMul).toBeGreaterThanOrEqual(DUNGEON_TIERS[i - 1].attackMul);
+        expect(t.defeatBonus).toBeGreaterThanOrEqual(DUNGEON_TIERS[i - 1].defeatBonus);
+      }
     });
+    expect(DUNGEON_TIERS[11]).toMatchObject({ level: 12, hpMul: 6, attackMul: 3 });
+  });
+
+  it('しんきろくの ボーナス: まえの きろくより ふかく おりた時だけ（はじめての 1回は つかない）', () => {
+    expect(dungeonRecordBonus(0, 5)).toBe(0);
+    expect(dungeonRecordBonus(5, 5)).toBe(0);
+    expect(dungeonRecordBonus(5, 4)).toBe(0);
+    expect(dungeonRecordBonus(5, 6)).toBe(DUNGEON_RECORD_BONUS);
+    expect(dungeonRecordBonus(6, 9)).toBe(DUNGEON_RECORD_BONUS);
+    expect(DUNGEON_RECORD_BONUS).toBe(10);
   });
 });

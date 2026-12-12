@@ -2,9 +2,11 @@ import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
 import { IslandTabs } from '../components/IslandTabs';
+import { PartyFusionTabs } from '../components/PartyFusionTabs';
 import { evolvesTo, MONS, rarityOf, WILD_IDS } from '../data/monsters';
 import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { isSeen } from '../engine/drops';
+import { hasRoom, isInParty } from '../engine/party';
 import {
   bestMaterials,
   canBeBase,
@@ -48,14 +50,20 @@ export function FusionScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const fuseMons = useGame((s) => s.fuseMons);
+  const fusionBase = useGame((s) => s.fusionBase);
+  const setFusionBase = useGame((s) => s.setFusionBase);
   const { portrait } = useStage();
   const reduced = save.reducedFx;
   const { collection, evoPoints } = save;
   const ids = WILD_IDS as readonly string[];
 
-  // さいしょ: いますぐ しんか できる子が いれば、その子と おすすめの そざいを ならべておく
-  const [baseId, setBaseId] = useState<string | null>(() => evolvableBases(collection, evoPoints)[0] ?? null);
+  // さいしょ: なかま画面から えらばれた子、なければ いますぐ しんか できる子と おすすめの そざいを ならべておく
+  const [baseId, setBaseId] = useState<string | null>(() => {
+    if (fusionBase && canBeBase(fusionBase) && (collection[fusionBase]?.count ?? 0) > 0) return fusionBase;
+    return evolvableBases(collection, evoPoints)[0] ?? null;
+  });
   const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId) : []));
+  useEffect(() => () => setFusionBase(null), [setFusionBase]);
   // しまの タブ: ひらいた しま（と、もう 子が いる しま）。ベースの子の しまから はじまる
   const dans = PLAYABLE_DANS.filter((d) => stageProgress(save, d).unlocked || stageOf(d).wildIds.some((id) => (collection[id]?.count ?? 0) > 0));
   const [islandTab, setIslandTab] = useState<number>(() => {
@@ -182,7 +190,7 @@ export function FusionScreen() {
     <div className="screen fusion-screen">
       <Backdrop variant="night" />
       <header className="home-head">
-        <h1 className="home-title outlined">がったい</h1>
+        <PartyFusionTabs active="fusion" />
         {/* しまの タブ（「！」は しんか できる子が いる しま） */}
         <IslandTabs dans={dans} value={islandTab} onChange={setIslandTab} badge={(d) => evolvable.some((id) => homeDanOf(id) === d)} className="fusion-tabs" />
         <button className="btn btn-small party-home" onClick={() => go('home')}>
@@ -349,6 +357,20 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
   const legend = evolved && rarityOf(record.targetId) === 4;
   const baseShiny = useGame((s) => !!s.save.collection[record.baseId]?.shiny);
   const targetShiny = useGame((s) => !!s.save.collection[record.targetId]?.shiny);
+  const party = useGame((s) => s.save.party);
+  const joinParty = useGame((s) => s.joinParty);
+  const setPendingJoin = useGame((s) => s.setPendingJoin);
+  const go = useGame((s) => s.go);
+  const canJoinEvolved = evolved && !isInParty(party, record.targetId);
+  const onPutInParty = () => {
+    if (hasRoom(party) && !isInParty(party, record.baseId)) {
+      joinParty(record.targetId);
+      go('party');
+    } else {
+      setPendingJoin(record.targetId, record.baseId);
+      go('party');
+    }
+  };
   const [done, setDone] = useState(false);
   const [shownPt, setShownPt] = useState(preview.before);
   const [revealed, setRevealed] = useState(false);
@@ -486,9 +508,20 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
         )}
       </p>
       {done && (
-        <button className="btn btn-primary btn-big fusion-anim-ok" onClick={onClose}>
-          やったね！
-        </button>
+        canJoinEvolved ? (
+          <div className="fusion-anim-actions">
+            <button className="btn btn-primary btn-ready btn-big fusion-anim-ok" onClick={onPutInParty}>
+              なかまに いれる
+            </button>
+            <button className="btn btn-big fusion-anim-close" onClick={onClose}>
+              つづける
+            </button>
+          </div>
+        ) : (
+          <button className="btn btn-primary btn-big fusion-anim-ok" onClick={onClose}>
+            やったね！
+          </button>
+        )
       )}
     </div>
   );

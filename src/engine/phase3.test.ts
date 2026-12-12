@@ -289,14 +289,14 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
 });
 
 describe('きょうの ダンジョン: バトルの よてい', () => {
-  it('ちか 1かいから 1かいずつ つよく なる（7ひきめ より 先は ちか 6かいの つよさ）。出題は いつもの 12問', () => {
+  it('ちか 1かいから 1かいずつ つよく なる（ちか 7かい からの ふかい かいも さらに つよい）。出題は いつもの 12問', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const plain = buildAdventure(masteryAt(1), seededRng(seed));
       const p = buildAdventure(masteryAt(1), seededRng(seed), { tier: DUNGEON_TIERS });
       expect(p.questions).toEqual(plain.questions);
-      expect(p.enemies.map((e) => e.level)).toEqual([1, 2, 3, 4, 5, 6, 6, 6, 6, 6, 6, 6]);
+      expect(p.enemies.map((e) => e.level)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
       expect(p.enemies.every((e) => !e.big)).toBe(true);
-      p.enemies.forEach((e, i) => expect(e.hp).toBe(applyTier(plain.enemies[i], DUNGEON_TIERS[Math.min(i, 5)]).hp));
+      p.enemies.forEach((e, i) => expect(e.hp).toBe(applyTier(plain.enemies[i], DUNGEON_TIERS[i]).hp));
     }
   });
 

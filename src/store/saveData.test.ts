@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_ORDER } from '../data/stages';
 import { initialMastery } from '../engine/mastery';
 import type { MasteryMap } from '../engine/types';
-import { defeatedBossIds, freshSave, hasSaveData, introSeen, masteryOf, mergeSave, openDans, partyMine, SAVE_VERSION, stageProgress, type SavedData, type SaveData } from './saveData';
+import { questCleared } from '../engine/quest';
+import { bossOpen, defeatedBossIds, freshSave, hasSaveData, introSeen, masteryOf, mergeSave, openDans, partyMine, questWalls, SAVE_VERSION, stageProgress, wallLosses, type SavedData, type SaveData } from './saveData';
 
 const entry = (kizuna = 0) => ({ count: 1, kizuna, shiny: false });
 /** 読みこんだ あとの 1ぴきぶん（もっている子には「であった」しるしが つく）。 */
@@ -107,7 +108,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
   it('まっさらな データ: 10この しまが 順番どおり あり、1のしまだけ ひらいている', () => {
     const save = freshSave();
     expect(save.saveVersion).toBe(SAVE_VERSION);
-    expect(save.saveVersion).toBe(3);
+    expect(save.saveVersion).toBe(4);
     expect(save.currentDan).toBe(1);
     expect(save.introDans).toEqual([]);
     expect(Object.keys(save.stages).map(Number).sort((a, b) => a - b)).toEqual([...STAGE_ORDER].sort((a, b) => a - b));
@@ -151,7 +152,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(openDans(v1)).toEqual([1, 5]);
     expect(v1.currentDan).toBe(5);
     expect(v1.introDans).toEqual([5]);
-    expect(v1.saveVersion).toBe(3);
+    expect(v1.saveVersion).toBe(4);
     // v2: しまごとの かたち（5のしまだけ ひらいていた）
     const v2base = freshSave();
     const v2 = mergeSave({
@@ -167,7 +168,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(openDans(v2)).toEqual([1, 5]);
     expect(v2.currentDan).toBe(5);
     expect(v2.introDans).toEqual([5]);
-    expect(v2.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false });
+    expect(v2.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true });
     expect(v2.masteryByDan[5][4].level).toBe(2);
     // とびいしが まだだった子は、5のしまの とびいしから
     const noIntro = mergeSave({ ...v1Fresh(), partner: 'grass', introDone: false });
@@ -238,7 +239,8 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     const save = mergeSave({ ...v1Fresh(), partner: 'fire', introDone: true, sessionCount: 2 });
     expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
     const unlocked = mergeSave({ ...v1Fresh(), partner: 'fire', bossUnlocked: true });
-    expect(unlocked.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false });
+    // ぬしバトルが ひらいていた セーブは、おおモヤ③・⑥を もう こえている ことに なる（コマは もどらない）
+    expect(unlocked.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true });
   });
 
   it('いまの セーブ: しまごとの おぼえ度・すすみぐあい・がったいポイントは そのまま', () => {
@@ -408,12 +410,24 @@ describe('セーブデータの後方互換', () => {
     expect(mergeSave({ ...v1Fresh(), collection, bossDefeated: true }).collection).toEqual({ hitoden: loaded(), hanago: loaded() });
   });
 
-  it('てきの つよさ: むかしのセーブ・こわれた 値は「ふつう」', () => {
+  it('てきの つよさ（3だんかい）: むかしのセーブ・こわれた 値は「ふつう」', () => {
     expect(freshSave().difficulty).toBe('normal');
     const { difficulty: _d, ...old } = freshSave();
     expect(mergeSave(old).difficulty).toBe('normal');
     expect(mergeSave({ ...freshSave(), difficulty: 'easy' }).difficulty).toBe('easy');
-    expect(mergeSave({ ...freshSave(), difficulty: 'hard' as SaveData['difficulty'] }).difficulty).toBe('normal');
+    expect(mergeSave({ ...freshSave(), difficulty: 'hard' }).difficulty).toBe('hard');
+    expect(mergeSave({ ...freshSave(), difficulty: 'oni' as SaveData['difficulty'] }).difficulty).toBe('normal');
+  });
+
+  it('かべの スリル: はじめは OFF。きろくが ない むかしのセーブは「やりごたえ」の時だけ ON', () => {
+    expect(freshSave().wallThrill).toBe(false);
+    const { wallThrill: _t, ...old } = freshSave();
+    expect(mergeSave(old).wallThrill).toBe(false);
+    expect(mergeSave({ ...old, difficulty: 'hard' }).wallThrill).toBe(true);
+    // べつに きりかえた ものは そのまま（ふつう で ON・やりごたえ で OFF も できる）
+    expect(mergeSave({ ...freshSave(), wallThrill: true }).wallThrill).toBe(true);
+    expect(mergeSave({ ...freshSave(), difficulty: 'hard', wallThrill: false }).wallThrill).toBe(false);
+    expect(mergeSave({ ...freshSave(), wallThrill: 'yes' as unknown as boolean }).wallThrill).toBe(false);
   });
 
   it('天井カウンターは 0以上の整数に そろえる', () => {
@@ -455,6 +469,7 @@ describe('セーブデータの後方互換', () => {
         'stages',
         'stamps',
         'totalMedals',
+        'wallThrill',
       ].sort(),
     );
   });
@@ -516,5 +531,82 @@ describe('ぼうけんマップの すすみ（questBest）の 読みこみ', ()
     // しるしが true でない時は つけない
     const odd = mergeSave({ ...now, lastFusion: { ...now.lastFusion, shinyGained: 'yes' } } as unknown as SavedData);
     expect(odd.lastFusion?.shinyGained).toBeUndefined();
+  });
+});
+
+describe('かべバトルの セーブ（v4）: むかしのセーブは とおりすぎた かべを「かった」ことに する', () => {
+  const lv = (levels: number[]): MasteryMap => {
+    const m = initialMastery();
+    levels.forEach((level, i) => {
+      m[i + 1] = { ...m[i + 1], level: level as 0 | 1 | 2, levelSession: level ? 1 : 0, seen: level ? 1 : 0, correct: level ? 1 : 0 };
+    });
+    return m;
+  };
+  /** かべが できる前（v3）の セーブ。 */
+  const v3 = (stage: Record<string, unknown>, mastery: MasteryMap = initialMastery()) => {
+    const s = freshSave();
+    return { ...s, saveVersion: 3, partner: 'fire', introDone: true, currentDan: 5, stages: { ...s.stages, 5: stage }, masteryByDan: { ...s.masteryByDan, 5: mastery } } as unknown as SavedData;
+  };
+
+  it('ぬしを たおした しま: ぜんぶ かっている（しるしは ふやさない）', () => {
+    const s = mergeSave(v3({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 }));
+    expect(s.saveVersion).toBe(4);
+    expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 });
+    expect(questWalls(s.stages[5])).toEqual({ wall3: true, wall6: true });
+    expect(bossOpen(s.stages[5])).toBe(true);
+  });
+
+  it('ぬしバトルが ひらいていた しま: ③も ⑥も かった ことに なる（ぬしに そのまま ちょうせん できる）', () => {
+    const s = mergeSave(v3({ unlocked: true, bossUnlocked: true, bossDefeated: false }, lv([2, 2, 2, 2, 2, 2, 2, 2, 2])));
+    expect(s.stages[5]).toMatchObject({ wall3: true, wall6: true, bossDefeated: false });
+    expect(bossOpen(s.stages[5])).toBe(true);
+  });
+
+  it('コマが ④・⑤まで すすんでいた しま: ③だけ かった ことに なる（コマは もどらない）', () => {
+    // おぼえ度 12 ＝ 4マス クリア
+    const byPoints = mergeSave(v3({ unlocked: true, bossUnlocked: false, bossDefeated: false }, lv([2, 2, 2, 2, 2, 2, 0, 0, 0])));
+    expect(byPoints.stages[5]).toMatchObject({ wall3: true });
+    expect(byPoints.stages[5].wall6).toBeUndefined();
+    expect(questCleared(masteryOf(byPoints, 5), false, byPoints.stages[5].questBest, questWalls(byPoints.stages[5]))).toBe(4);
+    // ほうせきが うすく なっていても、すすんだ きろく（questBest）が あれば もどらない
+    const byBest = mergeSave(v3({ unlocked: true, bossUnlocked: false, bossDefeated: false, questBest: 4 }, lv([1, 1, 1, 0, 0, 0, 0, 0, 0])));
+    expect(byBest.stages[5]).toMatchObject({ wall3: true, questBest: 4 });
+    expect(questCleared(masteryOf(byBest, 5), false, 4, questWalls(byBest.stages[5]))).toBe(4);
+    expect(bossOpen(byBest.stages[5])).toBe(false);
+  });
+
+  it('まだ ③の 前の しま: かべは これから（コマは ③で とまる）', () => {
+    const s = mergeSave(v3({ unlocked: true, bossUnlocked: false, bossDefeated: false }, lv([2, 2, 2, 0, 0, 0, 0, 0, 0])));
+    expect(s.stages[5].wall3).toBeUndefined();
+    expect(s.stages[5].wall6).toBeUndefined();
+    expect(questWalls(s.stages[5])).toEqual({ wall3: false, wall6: false });
+    expect(questCleared(masteryOf(s, 5), false, 0, questWalls(s.stages[5]))).toBe(2);
+  });
+
+  it('v4 の セーブは しるしを そのまま 読む（おぼえ度から かってに かった ことに しない）', () => {
+    const now = freshSave();
+    now.masteryByDan[5] = lv([2, 2, 2, 2, 2, 2, 2, 2, 2]);
+    now.stages[5] = { unlocked: true, bossUnlocked: true, bossDefeated: false, questBest: 2 };
+    const kept = mergeSave(now);
+    expect(kept.stages[5].wall3).toBeUndefined();
+    expect(bossOpen(kept.stages[5])).toBe(false);
+    now.stages[5] = { unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wallLosses: { 6: 2 } };
+    expect(mergeSave(now).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wallLosses: { 6: 2 } });
+    expect(wallLosses(mergeSave(now).stages[5], 6)).toBe(2);
+    expect(wallLosses(mergeSave(now).stages[5], 3)).toBe(0);
+  });
+
+  it('こわれた リベンジの きろくは 直して 読む', () => {
+    const now = freshSave();
+    now.stages[5] = { unlocked: true, bossUnlocked: false, bossDefeated: false, wallLosses: { 3: -2, 6: 1.9, 7: 500, 9: 4 } as never };
+    expect(mergeSave(now).stages[5].wallLosses).toEqual({ 6: 1, 7: 99 });
+    now.stages[5] = { unlocked: true, bossUnlocked: false, bossDefeated: false, wall3: 'yes' as never, wallLosses: 'x' as never };
+    expect(mergeSave(now).stages[5]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+  });
+
+  it('プレイ記録の かべの しるし（wall・won）は そのまま のこる', () => {
+    const now = freshSave();
+    now.log = [{ at: 1, mode: 'boss', total: 9, firstTry: 8, medals: 12, maxCombo: 5, seconds: 80, dan: 5, wall: 3, won: false }];
+    expect(mergeSave(now).log[0]).toMatchObject({ wall: 3, won: false, mode: 'boss' });
   });
 });

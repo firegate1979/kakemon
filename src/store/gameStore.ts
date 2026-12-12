@@ -1,19 +1,38 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { PARTNERS, wildRarityOf, type PartnerKey } from '../data/monsters';
+import { MONS, PARTNERS, wildRarityOf, type PartnerKey } from '../data/monsters';
 import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
-import { completeDungeon, dungeonReward, type DungeonTheme } from '../engine/dungeon';
+import { completeDungeon, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
-import { fuse, undoFusion, type FusionRecord } from '../engine/fusion';
+import { evolvableBases, fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
 import { questCleared } from '../engine/quest';
-import { joinParty, leaveParty, normalizeParty, PARTY_POOL, recommendParty, swapIn, type Party } from '../engine/party';
-import { resultsByDan, type Difficulty } from '../engine/session';
+import { joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommendParty, swapIn, teamStats, type Party } from '../engine/party';
+import { unitOf } from '../engine/scale';
+import {
+  expectedAccuracy,
+  forecastReason,
+  forecastWall,
+  isWallTile,
+  nextWallTile,
+  NUSHI_TILE,
+  recommendForWall,
+  revengeCut,
+  WALL_REGEN,
+  WALL_REWARD,
+  wallEnemy,
+  wallEnemyId,
+  wallRage,
+  wallWon,
+  type WallForecast,
+  type WallTile,
+} from '../engine/wall';
+import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
-import { freshSave, introSeen, masteryOf, mergeSave, openDans, partyMine, stageProgress, type PlayRecord, type SaveData, type SavedData } from './saveData';
+import { bossOpen, freshSave, introSeen, masteryOf, mergeSave, openDans, partyMine, questWalls, stageProgress, wallLosses, type PlayRecord, type SaveData, type SavedData, type StageProgress } from './saveData';
 
 export { freshSave, type PlayRecord, type SaveData };
 
@@ -24,9 +43,34 @@ export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | '
  * - quest: ぼうけんマップの マス（1〜6。おくの マスほど てきが つよい）。ぬしバトルでは つかわない。
  * - dungeon: きょうの ダンジョン。day は 入った日（その日の テーマ）。practice は クリアした あとの れんしゅう（ごほうびなし）。
  */
-export type BattleVenue = { kind: 'quest'; tile: number } | { kind: 'dungeon'; theme: DungeonTheme; day: string; practice: boolean };
+export type BattleVenue =
+  | { kind: 'quest'; tile: number }
+  | { kind: 'dungeon'; theme: DungeonTheme; day: string; practice: boolean }
+  /** かべバトル（おおモヤ③⑥・ぬし）。9問で モヤを 0 に できたら かち */
+  | { kind: 'wall'; tile: WallTile };
 
 export const DEFAULT_VENUE: BattleVenue = { kind: 'quest', tile: 1 };
+/** ぬしバトル（かべの さいご）。 */
+export const NUSHI_VENUE: BattleVenue = { kind: 'wall', tile: NUSHI_TILE };
+
+/** リザルトに 見せる かべバトルの まとめ。 */
+export interface WallSummary {
+  tile: WallTile;
+  /** モヤを 0 に できた */
+  won: boolean;
+  /** のこった モヤ と さいだいの モヤ（「おしい！ あと ○○！」） */
+  remaining: number;
+  maxHp: number;
+  /** はじめて かった（ごほうびを もらった） */
+  firstWin: boolean;
+  /** はじめて かった ごほうびの メダル（medals に ふくまれる）と、なかまに なった子 */
+  rewardMedals: number;
+  rewardMon: DropResult | null;
+  /** 負けた時: つぎの ちょうせんで うすく なる モヤ（%。0 = もう かった かべの れんしゅう） */
+  revengeNext: number;
+  /** 負けた時: もう リベンジが さいだいまで きいている */
+  revengeMax: boolean;
+}
 
 /** リザルトに 見せる ダンジョンの まとめ。 */
 export interface DungeonSummary {
@@ -39,6 +83,8 @@ export interface DungeonSummary {
   floors: number;
   /** いちばん ふかい きろくを こうしん した */
   newBest: boolean;
+  /** しんきろくの ボーナス（medals に ふくまれる。きろくなしからの 1回目は 0） */
+  recordBonus: number;
   /** テーマの ボーナス（おたからデーの 2ばいぶん）と たからばこ。medals に ふくまれる */
   themeBonus: number;
   chest: number;
@@ -84,6 +130,8 @@ export interface SessionSummary {
   review: { dan: number; total: number; firstTry: number } | null;
   /** きょうの ダンジョンの まとめ（ぼうけん・ぬしバトルは null） */
   dungeon: DungeonSummary | null;
+  /** かべバトルの まとめ（ふつうの ぼうけん・ダンジョンは null） */
+  wall: WallSummary | null;
 }
 
 /** ガチャに 出る子: ひらいている しまの やせいモン（しまの 順番どおり）。 */
@@ -109,6 +157,10 @@ interface GameStore {
   summary: SessionSummary | null;
   /** ガチャの「いっしょに いく！」で、こうたい相手を えらんでいる子（保存しない） */
   pendingJoin: string | null;
+  /** しんか後の「なかまに いれる」で、もといた ベースの スロットを 光らせるためにおぼえる（保存しない） */
+  pendingSwapBase: string | null;
+  /** なかま画面の「しんか させる」で がったい画面に もっていく ベースの子（保存しない） */
+  fusionBase: string | null;
   save: SaveData;
 
   go: (screen: Screen) => void;
@@ -130,9 +182,14 @@ interface GameStore {
   swapParty: (slot: number, id: string) => void;
   leaveParty: (id: string) => void;
   autoParty: () => void;
-  setPendingJoin: (id: string | null) => void;
+  setPendingJoin: (id: string | null, swapBase?: string | null) => void;
+  /** なかま画面 → がったい画面: この子を ベースに して ひらく（null で けす） */
+  setFusionBase: (id: string | null) => void;
   setReducedFx: (on: boolean) => void;
+  /** てきの つよさ。かべの スリルは「やりごたえ」で ON・ほかは OFF に そろえる（あとから べつに きりかえられる） */
   setDifficulty: (difficulty: Difficulty) => void;
+  /** かべの スリル（じかん＆まちがい）の ON / OFF */
+  setWallThrill: (on: boolean) => void;
   /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
   fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
   /** 保護者メニュー: さいごの がったいを もどす（1回分）。もどせたら true */
@@ -142,11 +199,71 @@ interface GameStore {
   resetAll: () => void;
 }
 
-/** おすすめ編成（あいぼうの ぞくせいも 見て、3すくみが かぶらない子を えらびやすくする）。 */
-export function recommendFor(save: SaveData): Party {
-  return recommendParty(partyMine(save), PARTY_POOL, undefined, undefined, {
-    partnerType: save.partner ? PARTNERS[save.partner].type : undefined,
+/** いまの しまで つぎに こえる かべ（ぜんぶ こえていたら null）。 */
+export function nextWallOf(save: SaveData, dan: number = save.currentDan): WallTile | null {
+  return nextWallTile(stageProgress(save, dan));
+}
+
+/** かべの 予報（ちょうせん前に 見せる）。 */
+export interface WallOutlook {
+  tile: WallTile;
+  enemy: EnemyPlan;
+  forecast: WallForecast;
+  /** りゆう（1ぎょう） */
+  reason: string;
+  /** これまでに 負けた 回数 と、リベンジで うすく なっている わりあい（%） */
+  losses: number;
+  revenge: number;
+  /** もう かった かべ（もういちど あそぶだけ） */
+  won: boolean;
+}
+
+/** いまの パーティで その かべに いどんだ時の 予報。 */
+export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.currentDan): WallOutlook {
+  const stage = stageProgress(save, dan);
+  const won = wallWon(stage, tile);
+  const losses = won ? 0 : wallLosses(stage, tile);
+  const enemy = wallEnemy(dan, tile, save.difficulty, losses);
+  const mine = partyMine(save);
+  const party = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
+  const team = teamStats(party, save.partnerStage === 2, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan));
+  const forecast = forecastWall(
+    team,
+    enemy,
+    dan,
+    expectedAccuracy(masteryOf(save, dan)),
+    WALL_REGEN,
+    tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
+  );
+  const revenge = Math.round(revengeCut(losses, save.difficulty) * 100);
+  const reason = forecastReason(forecast, enemy.type, {
+    emptySlot: party.length < PARTY_SIZE && PARTY_POOL.some((id) => (mine[id]?.count ?? 0) > 0 && !party.includes(id)),
+    canEvolve: evolvableBases(save.collection, save.evoPoints).length > 0,
+    revenge,
   });
+  return { tile, enemy, forecast, reason, losses, revenge, won };
+}
+
+/**
+ * おすすめ編成。いまの しまに まだ こえていない かべが あれば、その かべに 合わせて えらぶ
+ * （◎ とくいな子の ついげき 2ばい・ガード と、ダウンしにくさ を 見る）。
+ * かべを ぜんぶ こえた しまでは、つよい順（あいぼうの ぞくせいも 見て、3すくみが かぶらない子を えらびやすくする）。
+ */
+export function recommendFor(save: SaveData): Party {
+  const partnerType = save.partner ? PARTNERS[save.partner].type : undefined;
+  const tile = save.partner ? nextWallOf(save) : null;
+  if (tile !== null) {
+    const dan = save.currentDan;
+    return recommendForWall(partyMine(save), PARTY_POOL, {
+      dan,
+      enemy: wallEnemy(dan, tile, save.difficulty, wallLosses(stageProgress(save, dan), tile)),
+      evolved: save.partnerStage === 2,
+      partnerType,
+      accuracy: expectedAccuracy(masteryOf(save, dan)),
+      endless: tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
+    });
+  }
+  return recommendParty(partyMine(save), PARTY_POOL, undefined, undefined, { partnerType });
 }
 
 export const useGame = create<GameStore>()(
@@ -158,6 +275,8 @@ export const useGame = create<GameStore>()(
       battleKey: 0,
       summary: null,
       pendingJoin: null,
+      pendingSwapBase: null,
+      fusionBase: null,
       save: freshSave(),
 
       go: (screen) => set({ screen }),
@@ -169,7 +288,7 @@ export const useGame = create<GameStore>()(
         else set({ screen: 'home' });
       },
 
-      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null }),
+      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null }),
 
       choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro' })),
 
@@ -197,8 +316,8 @@ export const useGame = create<GameStore>()(
       startBattle: (mode, venue) =>
         set((s) => ({
           battleMode: mode,
-          // ダンジョンは ぼうけん（12問）だけ。ぬしバトルは いつも ぼうけんマップの おく
-          battleVenue: mode === 'adventure' && venue ? venue : DEFAULT_VENUE,
+          // ダンジョン・ふつうの マスは ぼうけん（12問）。かべバトル（9問）は おおモヤ③⑥ か ぬし（わたさない時は ぬし）
+          battleVenue: mode === 'boss' ? (venue?.kind === 'wall' ? venue : NUSHI_VENUE) : venue && venue.kind !== 'wall' ? venue : DEFAULT_VENUE,
           battleKey: s.battleKey + 1,
           screen: 'battle',
         })),
@@ -223,7 +342,12 @@ export const useGame = create<GameStore>()(
         }
         const firstTry = battle.results.filter((r) => r.firstTryCorrect).length;
         const unlockedNow = allMastered(after);
-        const isBoss = battle.mode === 'boss';
+        // かべバトル（おおモヤ③⑥・ぬし）: 9問で モヤを 0 に できたら かち。負けても ごほうびは ぜんぶ もちかえる
+        const wallTile: WallTile | null = battle.mode === 'boss' ? (battleVenue.kind === 'wall' && isWallTile(battleVenue.tile) ? battleVenue.tile : NUSHI_TILE) : null;
+        const won = battle.won !== false;
+        // ぬしを たおした（ぬしの かべに かった）
+        const isBoss = wallTile === NUSHI_TILE && won;
+        const noDrops = battle.mode === 'boss';
         const bossFirstDefeat = isBoss && !stage.bossDefeated;
         // あいぼうの しんかは はじめて ぬしを たおした時（1回だけ）
         const partnerEvolved = bossFirstDefeat && save.partnerStage === 1;
@@ -233,19 +357,67 @@ export const useGame = create<GameStore>()(
         // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
         const { state: daily, grant } = grantDaily(save, dayKey(new Date()));
         // きょうの ダンジョン: その日の さいしょの クリアで テーマの ボーナス ＋ たからばこ（れんしゅうは なし）
-        const inDungeon = !isBoss && battleVenue.kind === 'dungeon' ? battleVenue : null;
+        const inDungeon = wallTile === null && battleVenue.kind === 'dungeon' ? battleVenue : null;
         const dungeonDone = inDungeon ? completeDungeon(save, inDungeon.day, battle.cleared, inDungeon.practice) : null;
         const reward = inDungeon && dungeonDone ? dungeonReward(inDungeon.theme, battle.medalsEarned, dungeonDone.first) : null;
+        // いちばん ふかい きろくを こうしん: しんきろくの ボーナス（れんしゅうでも もらえる）
+        const recordBonus = inDungeon && dungeonDone?.newBest ? dungeonRecordBonus(save.dungeonBest, battle.cleared) : 0;
         const dungeon: DungeonSummary | null =
           inDungeon && dungeonDone && reward
-            ? { theme: inDungeon.theme, first: dungeonDone.first, practice: !dungeonDone.first, floors: battle.cleared, newBest: dungeonDone.newBest, themeBonus: reward.themeBonus, chest: reward.chest }
+            ? { theme: inDungeon.theme, first: dungeonDone.first, practice: !dungeonDone.first, floors: battle.cleared, newBest: dungeonDone.newBest, recordBonus, themeBonus: reward.themeBonus, chest: reward.chest }
             : null;
-        // バトルの メダル ＋ ダンジョンの ごほうび（リザルトで いっしょに 数える）
-        const earned = battle.medalsEarned + (reward?.total ?? 0);
+        // かべ: はじめて かった ごほうび（③ つつまれていた ★2 の子 ＋ メダル 20 / ⑥ メダル 40）。負けたら リベンジが たまる
+        const wallWasWon = wallTile !== null && wallWon(stage, wallTile);
+        const wallFirstWin = wallTile !== null && won && !wallWasWon;
+        const wallReward = wallFirstWin && wallTile !== null ? WALL_REWARD[wallTile] : null;
+        const lossesBefore = wallTile !== null ? wallLosses(stage, wallTile) : 0;
+        const lossesAfter = wallTile === null || wallWasWon ? lossesBefore : won ? 0 : lossesBefore + 1;
+        // バトルの メダル ＋ ダンジョン・かべの ごほうび（リザルトで いっしょに 数える）
+        const earned = battle.medalsEarned + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0);
         const gained = earned + grant.medalBonus;
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
-        const met = battle.enemies.slice(0, battle.enemyIndex + 1).flatMap((e) => (e.id && !isBoss ? [e.id] : []));
-        const { collection, results: drops } = applyDrops(markSeen(save.collection, met), isBoss ? [] : battle.drops);
+        const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
+        const met = wallEnemyHere ? [wallEnemyHere] : battle.enemies.slice(0, battle.enemyIndex + 1).flatMap((e) => (e.id && !noDrops ? [e.id] : []));
+        const rewardMons = wallReward?.mon && wallEnemyHere ? [wallEnemyHere] : [];
+        const { collection, results: drops } = applyDrops(markSeen(save.collection, met), noDrops ? rewardMons : battle.drops);
+        const foe = battle.enemies[battle.enemyIndex];
+        const wall: WallSummary | null =
+          wallTile === null
+            ? null
+            : {
+                tile: wallTile,
+                won,
+                remaining: won ? 0 : (foe?.hp ?? 0),
+                maxHp: foe?.maxHp ?? 0,
+                firstWin: wallFirstWin,
+                rewardMedals: wallReward?.medals ?? 0,
+                rewardMon: rewardMons.length > 0 ? (drops[0] ?? null) : null,
+                revengeNext: won || wallWasWon ? 0 : Math.round(revengeCut(lossesAfter, save.difficulty) * 100),
+                revengeMax: !won && !wallWasWon && revengeCut(lossesAfter, save.difficulty) === revengeCut(lossesBefore, save.difficulty),
+              };
+        // ぼうけんマップの コマ: すすんだ マスは おぼえておく（ほうせきが うすく なっても もどらない）。かべは かつまで こえられない
+        const bossUnlocked = stage.bossUnlocked || unlockedNow;
+        const before3 = questWalls(stage);
+        const walls = {
+          wall3: before3.wall3 || (wallTile === 3 && won) || isBoss,
+          wall6: before3.wall6 || (wallTile === 6 && won) || isBoss,
+        };
+        const questBest = questCleared(after, bossUnlocked, stage.questBest, walls);
+        const lossMap = { ...(stage.wallLosses ?? {}) };
+        if (wallTile !== null) {
+          if (lossesAfter > 0) lossMap[wallTile] = lossesAfter;
+          else delete lossMap[wallTile];
+        }
+        const nextStage: StageProgress = {
+          unlocked: true,
+          bossUnlocked,
+          bossDefeated: stage.bossDefeated || isBoss,
+          ...(questBest > 0 ? { questBest } : {}),
+          // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
+          ...(walls.wall3 && !(stage.bossDefeated || isBoss) ? { wall3: true } : {}),
+          ...(walls.wall6 && !(stage.bossDefeated || isBoss) ? { wall6: true } : {}),
+          ...(Object.keys(lossMap).length > 0 ? { wallLosses: lossMap } : {}),
+        };
         const record: PlayRecord = {
           at: Date.now(),
           mode: battle.mode,
@@ -255,6 +427,7 @@ export const useGame = create<GameStore>()(
           maxCombo: battle.maxCombo,
           seconds: Math.round(seconds),
           dan,
+          ...(wallTile !== null ? { wall: wallTile, won } : {}),
         };
         const summary: SessionSummary = {
           mode: battle.mode,
@@ -264,7 +437,7 @@ export const useGame = create<GameStore>()(
           maxCombo: battle.maxCombo,
           before,
           after,
-          bossJustUnlocked: !stage.bossUnlocked && unlockedNow,
+          bossJustUnlocked: !bossOpen(stage) && bossOpen(nextStage),
           bossFirstDefeat,
           party: save.party,
           cleared: battle.cleared,
@@ -276,19 +449,15 @@ export const useGame = create<GameStore>()(
           daily: grant,
           stamps: daily.stamps,
           dan,
-          drops,
+          // かべの ごほうびの子は かべの おしらせで 見せる（「きょうの なかま」の バッグには 入れない）
+          drops: wall ? [] : drops,
           unlockedDan,
           partnerEvolved,
           review,
           dungeon,
+          wall,
         };
-        // ぼうけんマップの コマ: すすんだ マスは おぼえておく（ほうせきが うすく なっても もどらない）
-        const bossUnlocked = stage.bossUnlocked || unlockedNow;
-        const questBest = questCleared(after, bossUnlocked, stage.questBest);
-        const stages: SaveData['stages'] = {
-          ...save.stages,
-          [dan]: { unlocked: true, bossUnlocked, bossDefeated: stage.bossDefeated || isBoss, ...(questBest > 0 ? { questBest } : {}) },
-        };
+        const stages: SaveData['stages'] = { ...save.stages, [dan]: nextStage };
         if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         set({
           summary,
@@ -347,6 +516,7 @@ export const useGame = create<GameStore>()(
       swapParty: (slot, id) =>
         set((s) => ({
           pendingJoin: null,
+          pendingSwapBase: null,
           save: {
             ...s.save,
             party: normalizeParty(swapIn(s.save.party, slot, id), partyMine(s.save), PARTY_POOL),
@@ -358,14 +528,19 @@ export const useGame = create<GameStore>()(
       autoParty: () =>
         set((s) => ({
           pendingJoin: null,
+          pendingSwapBase: null,
           save: { ...s.save, party: recommendFor(s.save) },
         })),
 
-      setPendingJoin: (id) => set({ pendingJoin: id }),
+      setPendingJoin: (id, swapBase) => set({ pendingJoin: id, pendingSwapBase: id ? (swapBase ?? null) : null }),
 
       setReducedFx: (on) => set((s) => ({ save: { ...s.save, reducedFx: on } })),
 
-      setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty } })),
+      setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty, wallThrill: difficulty === 'hard' } })),
+
+      setWallThrill: (on) => set((s) => ({ save: { ...s.save, wallThrill: on } })),
+
+      setFusionBase: (id) => set({ fusionBase: id }),
 
       fuseMons: (baseId, materials) => {
         const { save } = get();
@@ -389,9 +564,9 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
-      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null }),
+      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null }),
 
-      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null }),
+      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null }),
     }),
     {
       name: 'kakemon-phase0-save',
