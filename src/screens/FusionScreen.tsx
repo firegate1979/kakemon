@@ -1,7 +1,9 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
+import { IslandTabs } from '../components/IslandTabs';
 import { evolvesTo, MONS, rarityOf, WILD_IDS } from '../data/monsters';
+import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { isSeen } from '../engine/drops';
 import {
   bestMaterials,
@@ -22,6 +24,7 @@ import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { stageProgress } from '../store/saveData';
 
 /** ながおしの 長さ（まちがって おしても がったい しない）。 */
 export const HOLD_MS = 1000;
@@ -51,6 +54,14 @@ export function FusionScreen() {
   // さいしょ: いますぐ しんか できる子が いれば、その子と おすすめの そざいを ならべておく
   const [baseId, setBaseId] = useState<string | null>(() => evolvableBases(collection, evoPoints)[0] ?? null);
   const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId) : []));
+  // しまの タブ: ひらいた しま（と、もう 子が いる しま）。ベースの子の しまから はじまる
+  const dans = PLAYABLE_DANS.filter((d) => stageProgress(save, d).unlocked || stageOf(d).wildIds.some((id) => (collection[id]?.count ?? 0) > 0));
+  const [islandTab, setIslandTab] = useState<number>(() => {
+    const home = baseId ? homeDanOf(baseId) : null;
+    return home !== null && dans.includes(home) ? home : dans.includes(save.currentDan) ? save.currentDan : (dans[0] ?? save.currentDan);
+  });
+  const rosterIds = stageOf(islandTab).wildIds;
+  const evolvable = evolvableBases(collection, evoPoints);
   const [hold, setHold] = useState(0); // 0〜1
   const [played, setPlayed] = useState<Played | null>(null);
   const holdRef = useRef<{ raf: number; start: number } | null>(null);
@@ -138,6 +149,8 @@ export function FusionScreen() {
     stopHold();
     const base = baseId ?? evolvableBases(collection, evoPoints)[0] ?? ids.find((id) => canBeBase(id) && countOf(id) > 0 && bestMaterials(collection, evoPoints, id).length > 0) ?? null;
     if (!base) return;
+    const home = homeDanOf(base);
+    if (home !== null && dans.includes(home)) setIslandTab(home);
     setBaseId(base);
     setMaterials(bestMaterials(collection, evoPoints, base));
   };
@@ -162,6 +175,8 @@ export function FusionScreen() {
       <Backdrop variant="night" />
       <header className="home-head">
         <h1 className="home-title outlined">がったい</h1>
+        {/* しまの タブ（「！」は しんか できる子が いる しま） */}
+        <IslandTabs dans={dans} value={islandTab} onChange={setIslandTab} badge={(d) => evolvable.some((id) => homeDanOf(id) === d)} className="fusion-tabs" />
         <button className="btn btn-small party-home" onClick={() => go('home')}>
           ホームへ
         </button>
@@ -250,7 +265,7 @@ export function FusionScreen() {
 
         {/* もっている子（×いま いる数）。そざいに できるのは「あまり」だけ */}
         <section className="fusion-roster">
-          {ids.map((id) => {
+          {rosterIds.map((id) => {
             const have = countOf(id);
             const owned = have > 0;
             const asBase = !baseId;

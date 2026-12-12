@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { BlockDiagram } from '../components/BlockDiagram';
 import { Backdrop } from '../components/ui';
 import { partnerMonId } from '../data/monsters';
-import { DAN } from '../engine/types';
+import { stageOf } from '../data/stages';
+import { introSeen } from '../store/saveData';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
@@ -66,6 +67,9 @@ export function IntroScreen() {
   const monRef = useRef<HTMLDivElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
+  // いまの しまの とびいし（1とび・5とび・2とび・10とび・3とび）
+  const DAN = save.currentDan;
+  const seen = introSeen(save, DAN);
   const stage = useStage();
   const { stones: STONES, start: START, pond, blockSize } = introLayout(stage);
   const done = step >= STONES.length;
@@ -123,17 +127,20 @@ export function IntroScreen() {
 
   return (
     <div className="screen intro-screen">
-      <Backdrop variant="pond" />
+      <Backdrop variant="pond" theme={stageOf(DAN).theme === 'hama' ? undefined : stageOf(DAN).theme} />
       <div className="intro-pond" style={pond} aria-hidden="true" />
 
       <div className="speech intro-speech">
         {done ? (
           <>
-            <b>5とび マスター！</b> 5が 9こで 45！
+            <b>{DAN}とび マスター！</b> {DAN}が 9こで {DAN * 9}！
           </>
         ) : step === 0 ? (
           <>
-            とびいしを <b>5、10、15…</b>と じゅんばんに タップ！
+            とびいしを <b>
+              {DAN}、{DAN * 2}、{DAN * 3}…
+            </b>
+            と じゅんばんに タップ！
           </>
         ) : (
           <>
@@ -168,9 +175,9 @@ export function IntroScreen() {
       </div>
 
       <aside className="intro-panel">
-        <p className="intro-panel-title">5この ブロックが…</p>
+        <p className="intro-panel-title">{DAN}この ブロックが…</p>
         <div className="intro-blocks">
-          {step === 0 ? <p className="intro-panel-empty">とぶと ブロックが ふえるよ</p> : <BlockDiagram rows={step} size={blockSize} labels animate={false} highlightRow={step} />}
+          {step === 0 ? <p className="intro-panel-empty">とぶと ブロックが ふえるよ</p> : <BlockDiagram rows={step} cols={DAN} size={DAN > 5 ? Math.round(blockSize * 0.46) : blockSize} labelSize={DAN > 5 ? Math.round(blockSize * 0.46 * 1.25) : undefined} labels animate={false} highlightRow={step} />}
         </div>
         <p className="intro-equation">
           {step === 0 ? (
@@ -185,10 +192,10 @@ export function IntroScreen() {
 
       {done && (
         <button className="btn btn-primary btn-big intro-next" onClick={finishIntro}>
-          {save.introDone ? 'もどる' : 'ぼうけんへ しゅっぱつ！'}
+          {seen ? 'もどる' : 'ぼうけんへ しゅっぱつ！'}
         </button>
       )}
-      {save.introDone && !done && (
+      {seen && !done && (
         <button className="btn btn-small corner-btn" onClick={() => go('home')}>
           もどる
         </button>

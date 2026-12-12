@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rarityOf, WILD_IDS } from '../data/monsters';
+import { rarityOf, WILD_5 } from '../data/monsters';
 import {
   canDrawNext,
   clearedToday,
@@ -111,7 +111,7 @@ describe('スタンプは 休んでも 減らない（空白の日を 出さな�
       expect(d.stamps).toBeGreaterThan(last);
       d = grantDaily(d, key).state;
       if (day % 3 !== 0) {
-        const r = drawWithTicket(g, d, WILD_IDS, rng, rarityOf);
+        const r = drawWithTicket(g, d, WILD_5, rng, rarityOf);
         g = r.gacha;
         d = r.daily;
       }
@@ -156,7 +156,7 @@ describe('チケットは 3まいまで ためられる', () => {
 
   it('1まい つかうと、つぎの日に また 1まい ためられる', () => {
     let d = playDays(freshDaily(), ['2026-12-12', '2026-12-13', '2026-12-14']);
-    d = drawWithTicket(gacha(), d, WILD_IDS, seededRng(1), rarityOf).daily;
+    d = drawWithTicket(gacha(), d, WILD_5, seededRng(1), rarityOf).daily;
     expect(d.dailyTickets).toBe(2);
     expect(grantDaily(d, '2026-12-15').state.dailyTickets).toBe(3);
   });
@@ -222,7 +222,7 @@ describe('ホームの 3つの じょうたい', () => {
     d = grantDaily(d, '2026-12-12').state;
     expect(dailyPhase(d, '2026-12-12')).toBe('ticket');
     expect(clearedToday(d, '2026-12-12')).toBe(true);
-    d = drawWithTicket(gacha(), d, WILD_IDS, seededRng(3), rarityOf).daily;
+    d = drawWithTicket(gacha(), d, WILD_5, seededRng(3), rarityOf).daily;
     expect(dailyPhase(d, '2026-12-12')).toBe('done');
     // 0時を すぎると「きょうは まだ」に もどる
     expect(dailyPhase(d, '2026-12-13')).toBe('todo');
@@ -234,7 +234,7 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
     const d = daily({ dailyTickets: 1, dailyDay: '2026-12-12', stamps: 1 });
     expect(nextDrawCost(d)).toBe(0);
     expect(canDrawNext({ ...d, medals: 0 })).toBe(true);
-    const r = drawWithTicket(gacha(0), d, WILD_IDS, seededRng(11), rarityOf);
+    const r = drawWithTicket(gacha(0), d, WILD_5, seededRng(11), rarityOf);
     expect(r.free).toBe(true);
     expect(r.gacha.medals).toBe(0);
     expect(r.daily.dailyTickets).toBe(0);
@@ -243,7 +243,7 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
 
   it('メダルを もっていても チケットが 先（メダルは そのまま）', () => {
     const d = daily({ dailyTickets: 2 });
-    const r = drawWithTicket(gacha(100), d, WILD_IDS, seededRng(5), rarityOf);
+    const r = drawWithTicket(gacha(100), d, WILD_5, seededRng(5), rarityOf);
     expect(r.free).toBe(true);
     expect(r.gacha.medals).toBe(100);
     expect(r.daily.dailyTickets).toBe(1);
@@ -252,18 +252,18 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
   it('チケットが ない時は いつもどおり 20メダル。足りなければ ひけない', () => {
     const d = daily();
     expect(nextDrawCost(d)).toBe(GACHA_COST);
-    const r = drawWithTicket(gacha(50), d, WILD_IDS, seededRng(5), rarityOf);
+    const r = drawWithTicket(gacha(50), d, WILD_5, seededRng(5), rarityOf);
     expect(r.free).toBe(false);
     expect(r.gacha.medals).toBe(30);
     expect(r.daily).toEqual(d);
     expect(canDrawNext({ ...d, medals: 19 })).toBe(false);
-    expect(() => drawWithTicket(gacha(19), d, WILD_IDS, seededRng(5), rarityOf)).toThrow();
+    expect(() => drawWithTicket(gacha(19), d, WILD_5, seededRng(5), rarityOf)).toThrow();
   });
 
   it('タダの回も メダルの回と 同じ結果（プール・確率は 共通。ちがうのは メダルだけ）', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const paid = draw(gacha(GACHA_COST), WILD_IDS, seededRng(seed), rarityOf);
-      const free = drawWithTicket(gacha(GACHA_COST), daily({ dailyTickets: 1 }), WILD_IDS, seededRng(seed), rarityOf);
+      const paid = draw(gacha(GACHA_COST), WILD_5, seededRng(seed), rarityOf);
+      const free = drawWithTicket(gacha(GACHA_COST), daily({ dailyTickets: 1 }), WILD_5, seededRng(seed), rarityOf);
       expect(free.result).toEqual(paid.result);
       expect(free.gacha).toEqual({ ...paid.state, medals: GACHA_COST });
     }
@@ -278,7 +278,7 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
     for (let i = 0; i < SUPER_PITY; i++) {
       if (d.dailyTickets === 0) d = { ...d, dailyTickets: 1 };
       const before = g;
-      const r = drawWithTicket(g, d, WILD_IDS, low, rarityOf);
+      const r = drawWithTicket(g, d, WILD_5, low, rarityOf);
       g = r.gacha;
       d = r.daily;
       rarities.push(r.result.rarity);
@@ -293,7 +293,7 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
   });
 
   it('かぶり天井も 共通: タダで 2回 かぶると つぎ（メダルの回でも）は かならず NEW', () => {
-    const first = WILD_IDS.find((id) => rarityOf(id) === 1)!;
+    const first = WILD_5.find((id) => rarityOf(id) === 1)!;
     const g0: GachaState = { medals: GACHA_COST, collection: { [first]: { count: 1, kizuna: 0, shiny: false } }, dupStreak: PITY_STREAK - 1, sinceRare: 0, sinceSuper: 0 };
     // ★1 の 先頭の子（もう もっている）が 出る乱数
     const sameAgain = (() => {
@@ -301,10 +301,10 @@ describe('ガチャは チケットから 先に つかう（タダ）', () => {
       let i = 0;
       return () => vals[Math.min(i++, vals.length - 1)];
     })();
-    const free = drawWithTicket(g0, daily({ dailyTickets: 1 }), WILD_IDS, sameAgain, rarityOf);
+    const free = drawWithTicket(g0, daily({ dailyTickets: 1 }), WILD_5, sameAgain, rarityOf);
     expect(free.result.isNew).toBe(false);
     expect(free.gacha.dupStreak).toBe(PITY_STREAK);
-    const paid = drawWithTicket(free.gacha, free.daily, WILD_IDS, seededRng(9), rarityOf);
+    const paid = drawWithTicket(free.gacha, free.daily, WILD_5, seededRng(9), rarityOf);
     expect(paid.free).toBe(false);
     expect(paid.result.isNew).toBe(true);
     expect(paid.result.pity).toBe(true);
@@ -316,7 +316,7 @@ describe('いろちがい かくてい（スタンプ 7こめの ごほうび）
 
   it('つぎの きょうの ガチャは かならず いろちがい（どの乱数でも）', () => {
     for (let seed = 1; seed <= 300; seed++) {
-      const r = drawWithTicket(gacha(0), boosted(), WILD_IDS, seededRng(seed), rarityOf);
+      const r = drawWithTicket(gacha(0), boosted(), WILD_5, seededRng(seed), rarityOf);
       expect(r.result.shiny).toBe(true);
       expect(r.result.newShiny).toBe(true);
       expect(r.boosted).toBe(true);
@@ -326,22 +326,22 @@ describe('いろちがい かくてい（スタンプ 7こめの ごほうび）
   });
 
   it('1回 つかうと なくなる（つぎの チケットは いつもの確率）', () => {
-    const r = drawWithTicket(gacha(0), boosted(), WILD_IDS, seededRng(4), rarityOf);
+    const r = drawWithTicket(gacha(0), boosted(), WILD_5, seededRng(4), rarityOf);
     expect(r.daily.shinyBoost).toBe(false);
     expect(nextDrawShiny(r.daily)).toBe(false);
     // かくていなしの時は 1/8 くらい
     let shiny = 0;
     const rng = seededRng(77);
     const n = 4000;
-    for (let i = 0; i < n; i++) if (drawWithTicket(gacha(0), daily({ dailyTickets: 1 }), WILD_IDS, rng, rarityOf).result.shiny) shiny++;
+    for (let i = 0; i < n; i++) if (drawWithTicket(gacha(0), daily({ dailyTickets: 1 }), WILD_5, rng, rarityOf).result.shiny) shiny++;
     expect(shiny / n).toBeGreaterThan(SHINY_RATE - 0.03);
     expect(shiny / n).toBeLessThan(SHINY_RATE + 0.03);
   });
 
   it('だれが出るか・レア度は かえない（同じ乱数なら 同じ子。ちがうのは 色だけ）', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const normal = drawWithTicket(gacha(0), daily({ dailyTickets: 1 }), WILD_IDS, seededRng(seed), rarityOf);
-      const gold = drawWithTicket(gacha(0), boosted(), WILD_IDS, seededRng(seed), rarityOf);
+      const normal = drawWithTicket(gacha(0), daily({ dailyTickets: 1 }), WILD_5, seededRng(seed), rarityOf);
+      const gold = drawWithTicket(gacha(0), boosted(), WILD_5, seededRng(seed), rarityOf);
       expect(gold.result.id).toBe(normal.result.id);
       expect(gold.result.rarity).toBe(normal.result.rarity);
       expect(gold.gacha.sinceRare).toBe(normal.gacha.sinceRare);
@@ -352,7 +352,7 @@ describe('いろちがい かくてい（スタンプ 7こめの ごほうび）
   it('メダルの回では つかわれない（チケットで ひく時まで とっておく）', () => {
     const d = daily({ dailyTickets: 0, shinyBoost: true });
     expect(nextDrawShiny(d)).toBe(false);
-    const r = drawWithTicket(gacha(GACHA_COST), d, WILD_IDS, () => 0.5, rarityOf);
+    const r = drawWithTicket(gacha(GACHA_COST), d, WILD_5, () => 0.5, rarityOf);
     expect(r.boosted).toBe(false);
     expect(r.result.shiny).toBe(false);
     expect(r.daily.shinyBoost).toBe(true);
@@ -364,14 +364,14 @@ describe('いろちがい かくてい（スタンプ 7こめの ごほうび）
     const rng = seededRng(2026);
     for (let i = 1; i <= 6; i++) {
       d = grantDaily(d, `2026-12-${10 + i}`).state;
-      const r = drawWithTicket(g, d, WILD_IDS, rng, rarityOf);
+      const r = drawWithTicket(g, d, WILD_5, rng, rarityOf);
       g = r.gacha;
       d = r.daily;
       expect(r.boosted).toBe(false);
     }
     d = grantDaily(d, '2026-12-17').state;
     expect(nextDrawShiny(d)).toBe(true);
-    const seventh = drawWithTicket(g, d, WILD_IDS, rng, rarityOf);
+    const seventh = drawWithTicket(g, d, WILD_5, rng, rarityOf);
     expect(seventh.boosted).toBe(true);
     expect(seventh.result.shiny).toBe(true);
     expect(seventh.daily).toMatchObject({ dailyTickets: 0, shinyBoost: false, stamps: 7 });

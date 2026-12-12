@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_ID, WILD_IDS } from '../data/monsters';
+import { BOSS_ID, WILD_5 } from '../data/monsters';
 import {
   answer,
   armSpecial,
@@ -263,7 +263,7 @@ describe('ステップ1: てきの HP と なかまの ついげき', () => {
   });
 
   it('いちばん 強い編成でも てきが 足りなくならず、メダルは ふえすぎない（全問正解で 20〜60）', () => {
-    const ids = [...WILD_IDS, BOSS_ID];
+    const ids = [...WILD_5, BOSS_ID];
     for (const a of ids) {
       for (const b of ids) {
         if (a >= b) continue;

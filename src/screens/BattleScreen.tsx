@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BlockDiagram } from '../components/BlockDiagram';
 import { Backdrop, BagIcon, HeartIcon, MedalCounter, RoleIcon, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
-import { stageOf } from '../data/stages';
+import { prevDan, stageOf } from '../data/stages';
 import { MATCHUP_MARK, teamMatchup, type Matchup } from '../engine/affinity';
 import {
   answer,
@@ -30,7 +30,8 @@ import { battleLayout, orbsWidth } from '../layout/battleLayout';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { masteryOf } from '../store/saveData';
+import { unitOf } from '../engine/scale';
+import { masteryOf, stageProgress } from '../store/saveData';
 
 /** tip: ぬし戦前の ひとこと / enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる */
 type Phase = 'tip' | 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
@@ -100,7 +101,11 @@ export function BattleScreen() {
   const mastery = masteryOf(save, dan);
   const bossId = island.bossId ?? BOSS_ID;
   // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
-  const [team] = useState(() => teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type));
+  // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう
+  const [team] = useState(() => teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(dan)));
+  // おさらい: 2つめの しまからは、まえの しま（ひらいている時）の 3問が まざる
+  const reviewDan = prevDan(dan);
+  const review = !isBoss && reviewDan !== null && stageOf(reviewDan).playable && stageProgress(save, reviewDan).unlocked ? { dan: reviewDan, mastery: masteryOf(save, reviewDan) } : undefined;
   // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
   const [enemyIds] = useState<string[]>(() => {
     if (isBoss) return [bossId];
@@ -111,6 +116,7 @@ export function BattleScreen() {
       difficulty: save.difficulty,
       dan,
       enemyInfo: enemyIds.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
+      review,
     };
     const plan = isBoss ? buildBoss(Math.random, opts) : buildAdventure(mastery, Math.random, opts);
     return createBattle(mode, devAttack(plan), team);
@@ -198,7 +204,7 @@ export function BattleScreen() {
 
   const enemyId = enemyIds[enemyIdx];
   const enemyMon = MONS[enemyId];
-  const enemyName = shadowBoss ? 'モヤゴッチ' : enemyMon.name;
+  const enemyName = shadowBoss ? `モヤ${enemyMon.name}` : enemyMon.name;
   // 向き（よこ・たて）ごとの配置。よこむきは これまでの固定値そのまま
   const L = battleLayout(stage, isBoss, q.choices.length);
   const { enemySize, enemyBox } = L;
@@ -247,7 +253,8 @@ export function BattleScreen() {
     const question = retryQuestion ?? currentQuestion(s);
     if (!retryQuestion) {
       // であい: おぼえ度0の問題は、ブロック図を最初から見せる
-      const auto = !isBoss && needsAutoHint(mastery[question.b]);
+      // （おさらいの 問題は その だんの おぼえ度で 見る）
+      const auto = !isBoss && needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b]);
       if (auto) s = markHint(s);
       battleRef.current = s;
       setHintOpen(auto);
@@ -268,7 +275,7 @@ export function BattleScreen() {
   /* ───── 敵の登場 ───── */
   const playEnter = (state: BattleState) => {
     const id = enemyIds[state.enemyIndex];
-    const name = shadowBoss ? 'モヤゴッチ' : MONS[id].name;
+    const name = shadowBoss ? `モヤ${MONS[id].name}` : MONS[id].name;
     setPhase('enter');
     const rarity = rarityOf(id);
     const kind = rarity === 3 ? 'でんせつの' : rarity === 2 ? 'レアな' : 'やせいの';
@@ -924,7 +931,7 @@ export function BattleScreen() {
       onPointerDown={onSkip}
     >
       <div className="battle-shake" ref={shakeRef}>
-        <Backdrop variant={isBoss ? 'boss' : 'battle'} />
+        <Backdrop variant={isBoss ? 'boss' : 'battle'} theme={island.theme} />
         <div className="fever-bg" aria-hidden="true" />
 
         <header className="battle-hud">
@@ -996,6 +1003,7 @@ export function BattleScreen() {
         </div>
 
         <div className={`question-panel${showQuestion ? '' : ' question-hidden'}`}>
+          {q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
           <span key={qKey} className="question-inner">
             <span className="q-num">{q.a}</span>
             <span className="q-op">×</span>
@@ -1071,7 +1079,15 @@ export function BattleScreen() {
 
         {hintOpen && showQuestion && (
           <div className={`hint-card${phase === 'teach' ? ' hint-teach' : ''}`}>
-            <BlockDiagram key={`${qKey}-${labels}`} rows={q.b} size={L.hintBlock(q.b)} labels={labels} />
+            {/* ブロックは「だんの 数」この れつ。10この れつは 小さく ならべる（とびかぞえの 字は そのまま） */}
+            <BlockDiagram
+              key={`${qKey}-${labels}`}
+              rows={q.b}
+              cols={q.a}
+              size={q.a > 5 ? Math.round(L.hintBlock(q.b) * 0.6) : L.hintBlock(q.b)}
+              labelSize={q.a > 5 ? Math.round(L.hintBlock(q.b) * 0.9) : undefined}
+              labels={labels}
+            />
             {phase === 'teach' ? (
               <p className="hint-caption">
                 {q.a}が {q.b}こで <b>{q.answer}</b> だよ！
@@ -1223,7 +1239,7 @@ export function BattleScreen() {
                   {q.choices.map((c, i) => (
                     <button
                       key={`${qKey}-${c}`}
-                      className={`choice${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
+                      className={`choice${c >= 100 ? ' choice-long' : ''}${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
                       style={{ animationDelay: `${i * 0.05}s` }}
                       onClick={() => onAnswer(c)}
                     >

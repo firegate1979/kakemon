@@ -1,6 +1,7 @@
 import type { MonType } from '../data/monsters';
 import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
 import { rollsDrop } from './drops';
+import { BASE_UNIT, scaled } from './scale';
 import { damageTaken, SOLO_TEAM, type TeamStats } from './party';
 import type { BattlePlan } from './session';
 import type { Question, QuestionResult } from './types';
@@ -302,7 +303,9 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   const affinity = teamMatchup(s.team.partnerType, s.team.allyTypes ?? [], enemy.type);
   const pursuitMatchups = retry ? [] : s.team.pursuits.map((_, i) => affinity.allies[i] ?? 'even');
   const pursuit = retry ? [] : s.team.pursuits.map((v, i) => pursuitWith(v, pursuitMatchups[i]));
-  const partnerPursuit = !retry && affinity.partner === 'good' ? PARTNER_PURSUIT : 0;
+  // しまの「つよさの たんい」（5のしま = 5）。小さな数字は ぜんぶ これに そろう
+  const unit = s.team.unit ?? BASE_UNIT;
+  const partnerPursuit = !retry && affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0;
   const pursuitSum = pursuit.reduce((n, v) => n + v, 0) + partnerPursuit;
 
   const hpBefore = enemy.hp;
@@ -348,19 +351,19 @@ export function answer(s: BattleState, choice: number): { state: BattleState; ev
   let partyHp = s.partyHp;
   let downs = s.downs;
   if (attackDue && !prevented) {
-    const scaled = enemyAttackWith(enemy.attack, affinity.guard, affinity.exposed);
-    const damage = damageTaken(scaled, s.team.defense);
+    const scaledAttack = enemyAttackWith(enemy.attack, affinity.guard, affinity.exposed, unit);
+    const damage = damageTaken(scaledAttack, s.team.defense, unit);
     const hpLeft = Math.max(0, partyHp - damage);
     const down = hpLeft === 0;
     const hpRevived = down ? Math.ceil(s.team.maxHp / 2) : hpLeft;
     attack = {
       raw: enemy.attack,
-      scaled,
+      scaled: scaledAttack,
       guard: affinity.guard,
       guardSlot: affinity.guardSlot,
       exposed: affinity.exposed,
       damage,
-      blocked: scaled - damage,
+      blocked: scaledAttack - damage,
       hpAfter: hpLeft,
       down,
       hpRevived,

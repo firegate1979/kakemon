@@ -12,7 +12,7 @@ import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { masteryOf, stageProgress } from '../store/saveData';
+import { defeatedBossIds, masteryOf, openDans, stageProgress } from '../store/saveData';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -34,7 +34,9 @@ export function HomeScreen() {
   const progress = stageProgress(save, dan);
   const mastery = masteryOf(save, dan);
   const bossId = island.bossId ?? BOSS_ID;
-  const found = ownedCount(save.collection, WILD_IDS) + 1 + (progress.bossDefeated ? 1 : 0);
+  const found = ownedCount(save.collection, WILD_IDS) + 1 + defeatedBossIds(save).length;
+  // ほかにも ひらいた しまが ある（しまえらびに「！」）
+  const islands = openDans(save).length;
   const lit = masteredCount(mastery);
   // がったい: いますぐ しんか できる / ポイントを ためられる
   const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
@@ -50,10 +52,18 @@ export function HomeScreen() {
 
   return (
     <div className="screen home-screen">
-      <Backdrop variant="day" />
+      <Backdrop variant="day" theme={island.theme} />
       <header className="home-head">
         <button className="home-title outlined" onClick={() => go('title')}>
           {island.name}
+        </button>
+        {/* しまえらび（ちず）: ひらいた しまを 行き来する */}
+        <button className="btn btn-small home-map" onClick={() => go('map')} aria-label={`しまえらび（ひらいた しま ${islands}）`}>
+          <svg viewBox="0 0 24 24" width={26} height={26} aria-hidden="true">
+            <path d="M2.500 6 L8.500 3.500 L15.500 6 L21.500 3.500 V18 L15.500 20.500 L8.500 18 L2.500 20.500 Z" fill="#fff7ae" stroke="#241445" strokeWidth={2} strokeLinejoin="round" />
+            <path d="M8.500 3.500 V18 M15.500 6 V20.500" stroke="#241445" strokeWidth={2} />
+          </svg>
+          しまえらび
         </button>
         <MedalCounter value={save.medals} />
       </header>
@@ -137,7 +147,7 @@ export function HomeScreen() {
           </button>
           <button className="btn btn-stones" onClick={() => go('intro')}>
             <span className="btn-main">とびいし</span>
-            <span className="btn-sub">5とび</span>
+            <span className="btn-sub">{dan}とび</span>
           </button>
         </div>
       </nav>

@@ -110,19 +110,22 @@ export function ResultScreen() {
   const dan = summary.dan;
   const bossId = stageOf(dan).bossId ?? BOSS_ID;
   const dupDrop = drops.some((d) => d.count > 1);
+  // ぬしを たおして ひらいた 次の しま
+  const newIsland = summary.unlockedDan !== null && summary.unlockedDan !== undefined ? stageOf(summary.unlockedDan) : null;
+  const review = summary.review;
   const stampBonus = summary.daily.medalBonus;
   // いま おした スタンプは、おす前の カードから 見せる
   const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
   // 7こ そろった おしらせ（ぬしの おしらせと かさなる時は ボタンの 小さい字に まかせる）
-  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked;
+  const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland;
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked ? 68 : 0) - (canGacha ? 74 : 0) - 46 - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked ? 68 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 618 - (summary.bossJustUnlocked || newIsland ? 68 : 0) - (canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (freshStamp && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland ? 68 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
     <div className="screen result-screen">
-      <Backdrop variant="day" />
+      <Backdrop variant="day" theme={stageOf(dan).theme} />
       <header className="home-head">
         <span />
         <MedalCounter value={save.medals - earned - (stamped ? 0 : stampBonus) + shownMedals} />
@@ -227,7 +230,23 @@ export function ResultScreen() {
         })}
       </div>
 
+      {review && (
+        <p className="result-review">
+          <span>{review.dan}のだんの おさらい</span>
+          <b>
+            {review.firstTry}
+            <small> / {review.total}</small>
+          </b>
+        </p>
+      )}
+
       {summary.bossJustUnlocked && <p className="result-notice">ほうせきが ぜんぶ ひかった！ ぬしの {MONS[bossId].name}が めを さました…！</p>}
+
+      {newIsland && (
+        <p className="result-notice result-notice-island">
+          モヤが はれて <b>{newIsland.name}</b>（{newIsland.place}）が ひらいた！
+        </p>
+      )}
 
       {stampFull && <p className="result-notice result-notice-stamp">スタンプが 7こ そろった！ つぎの きょうの ガチャは いろちがい かくてい！</p>}
 
@@ -247,6 +266,10 @@ export function ResultScreen() {
         {summary.bossJustUnlocked ? (
           <button className="btn btn-primary btn-big" onClick={() => startBattle('boss')}>
             ぬしに ちょうせん！
+          </button>
+        ) : newIsland ? (
+          <button className="btn btn-primary btn-big" onClick={() => go('map')}>
+            つぎの しまへ！
           </button>
         ) : (
           <button className="btn btn-primary btn-big" onClick={() => startBattle('adventure')}>

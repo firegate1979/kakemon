@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVOLVES_TO, evolvesTo, MONS, rarityOf, WILD_IDS } from '../data/monsters';
+import { EVOLVES_TO, evolvesTo, MONS, rarityOf, WILD_5 } from '../data/monsters';
 import {
   bestMaterials,
   canBeBase,
@@ -30,7 +30,7 @@ const total = (c: Collection) => Object.values(c).reduce((n, e) => n + e.count, 
 
 describe('がったい しんか: しんかの 行き先', () => {
   it('★1 は ★2 へ、★2 は ★3 へ。★3 と ぬしは ベースに できない', () => {
-    for (const id of WILD_IDS) {
+    for (const id of WILD_5) {
       const to = evolvesTo(id);
       if (rarityOf(id) === 3) {
         expect(to).toBeNull();
@@ -47,7 +47,7 @@ describe('がったい しんか: しんかの 行き先', () => {
     expect(canBeBase('nazo')).toBe(false);
     // ★2 の 4ひき・★3 の 3びき ぜんぶに しんかで あえる
     const targets = new Set(Object.values(EVOLVES_TO));
-    for (const id of WILD_IDS.filter((x) => rarityOf(x) >= 2)) expect(targets.has(id)).toBe(true);
+    for (const id of WILD_5.filter((x) => rarityOf(x) >= 2)) expect(targets.has(id)).toBe(true);
   });
 });
 
@@ -89,9 +89,9 @@ describe('がったい しんか: ポイント', () => {
     expect(need(materialPoints('koinobon', 'gokakun'))).toBe(2);
     expect(need(materialPoints('hitoden', 'tebukuron'))).toBe(2);
     // 1かいの がったい（そざい 2ひき）では、★1 そざいだけで ★3 には ぜったい とどかない
-    for (const a of WILD_IDS.filter((x) => rarityOf(x) === 1)) {
-      for (const b of WILD_IDS.filter((x) => rarityOf(x) === 1)) {
-        for (const base of WILD_IDS.filter((x) => rarityOf(x) === 2)) {
+    for (const a of WILD_5.filter((x) => rarityOf(x) === 1)) {
+      for (const b of WILD_5.filter((x) => rarityOf(x) === 1)) {
+        for (const base of WILD_5.filter((x) => rarityOf(x) === 2)) {
           expect(previewFusion({}, base, [a, b]).evolutions).toBe(0);
         }
       }
@@ -173,11 +173,11 @@ describe('がったい しんか: さいごの 1ぴきは ぜったいに へら
     const rng = seededRng(20261212);
     const pick = <T>(xs: readonly T[]) => xs[Math.floor(rng() * xs.length)];
     for (let round = 0; round < 60; round++) {
-      let s: FusionState = { collection: own(Object.fromEntries(WILD_IDS.map((id) => [id, Math.floor(rng() * 5)]))), evoPoints: {} };
-      const ownedAtStart = WILD_IDS.filter((id) => s.collection[id].count > 0);
+      let s: FusionState = { collection: own(Object.fromEntries(WILD_5.map((id) => [id, Math.floor(rng() * 5)]))), evoPoints: {} };
+      const ownedAtStart = WILD_5.filter((id) => s.collection[id].count > 0);
       for (let step = 0; step < 50; step++) {
-        const base = pick(WILD_IDS);
-        const materials = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => pick(WILD_IDS));
+        const base = pick(WILD_5);
+        const materials = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => pick(WILD_5));
         const before = s;
         if (fusionError(s.collection, base, materials) !== null) {
           expect(() => fuse(s, base, materials)).toThrow();
@@ -185,7 +185,7 @@ describe('がったい しんか: さいごの 1ぴきは ぜったいに へら
         }
         const next = fuse(s, base, materials);
         // どの子も さいごの 1ぴきは のこる
-        for (const id of WILD_IDS) {
+        for (const id of WILD_5) {
           if (before.collection[id].count > 0) expect(next.collection[id].count, `${id} step=${step}`).toBeGreaterThanOrEqual(1);
           expect(next.collection[id].count).toBeGreaterThanOrEqual(0);
         }
@@ -287,7 +287,7 @@ describe('がったい画面の てつだい（そざい候補・おすすめ・
     expect(bestMaterials(own({ tebukuron: 3 }), {}, 'hitoden')).toEqual([]);
     // おすすめは いつも できる がったい
     const c = own({ hitoden: 2, hanago: 2, koinobon: 2, ryusei: 2 });
-    for (const base of WILD_IDS) {
+    for (const base of WILD_5) {
       const best = bestMaterials(c, {}, base);
       if (best.length > 0) expect(fusionError(c, base, best)).toBeNull();
     }

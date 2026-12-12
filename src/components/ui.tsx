@@ -1,6 +1,9 @@
 import { GEM_COLORS, RARITY_LABEL, ROLE_NAME, roleShort, roleText, TYPE_COLOR, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
+import type { IslandTheme } from '../data/stages';
+import { unitOf } from '../engine/scale';
 import type { Mastery } from '../engine/types';
 import { useStage } from '../layout/StageContext';
+import { useGame } from '../store/gameStore';
 
 export function MedalIcon({ size = 36 }: { size?: number }) {
   return (
@@ -169,13 +172,15 @@ export function RoleIcon({ kind, size = 28 }: { kind: RoleKind; size?: number })
 
 /** ロールの ふだ（アイコン＋「+10」）。full で ロールの名前も出す。 */
 export function RoleChips({ roles, size = 26, full = false }: { roles: Role[]; size?: number; full?: boolean }) {
+  // 数字は いま いる しまの たんい（5のしまなら +10、2のしまなら +4）
+  const unit = useGame((s) => unitOf(s.save.currentDan));
   return (
     <span className="skill-chips">
       {roles.map((r) => (
         <span key={r.kind} className={`skill-chip skill-chip-${r.kind}`}>
           <RoleIcon kind={r.kind} size={size} />
           {full && <span className="skill-chip-name">{ROLE_NAME[r.kind]}</span>}
-          <b>{roleShort(r)}</b>
+          <b>{roleShort(r, unit)}</b>
         </span>
       ))}
     </span>
@@ -184,23 +189,181 @@ export function RoleChips({ roles, size = 26, full = false }: { roles: Role[]; s
 
 /** ロールの せつめい（1ぎょうずつ）。 */
 export function RoleList({ roles, size = 26 }: { roles: Role[]; size?: number }) {
+  const unit = useGame((s) => unitOf(s.save.currentDan));
   return (
     <ul className="skill-list">
       {roles.map((r) => (
         <li key={r.kind}>
           <RoleIcon kind={r.kind} size={size} />
-          <span>{roleText(r)}</span>
+          <span>{roleText(r, unit)}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** しまの背景（そら・うみ・しま）。variant で色あいを変える。 */
-export function Backdrop({ variant = 'day' }: { variant?: 'day' | 'battle' | 'boss' | 'night' | 'pond' }) {
-  const { w, h, portrait } = useStage();
+/** みつばの かたちの 木（みつばの もり）。 */
+function CloverTree({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
   return (
-    <div className={`backdrop backdrop-${variant}`} aria-hidden="true">
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <rect x={-7} y={-40} width={14} height={60} rx={5} className="bd-trunk" />
+      <circle cx={-26} cy={-58} r={30} className="bd-leaf-b" />
+      <circle cx={26} cy={-58} r={30} className="bd-leaf-b" />
+      <circle cx={0} cy={-94} r={32} className="bd-leaf-a" />
+      <circle cx={-10} cy={-102} r={9} fill="#fff" opacity={0.22} />
+    </g>
+  );
+}
+
+/** みつば（3まいの はっぱ）。 */
+function Clover({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} className="bd-clover">
+      <path d="M0 0 V22" fill="none" strokeWidth={4} strokeLinecap="round" />
+      <circle cx={0} cy={-12} r={10} />
+      <circle cx={-11} cy={4} r={10} />
+      <circle cx={11} cy={4} r={10} />
+    </g>
+  );
+}
+
+/** しまごとの けしき（とおくの 山の うしろ）。 */
+function SceneBack({ theme }: { theme: IslandTheme }) {
+  if (theme === 'mori') {
+    const trees: [number, number, number][] = [
+      [90, 478, 0.9],
+      [185, 462, 1.05],
+      [280, 474, 0.85],
+      [452, 462, 0.95],
+      [552, 440, 1.1],
+      [656, 448, 0.9],
+      [822, 472, 0.95],
+      [908, 456, 1.05],
+      [996, 476, 0.85],
+    ];
+    return (
+      <g className="bd-scene">
+        {trees.map(([x, y, s]) => (
+          <CloverTree key={x} x={x} y={y} s={s} />
+        ))}
+      </g>
+    );
+  }
+  if (theme === 'kazan') {
+    // けむりは 3つ、火の こは 10こ（じゅうじゅう）
+    const embers: [number, number][] = [
+      [436, 250],
+      [470, 206],
+      [498, 248],
+      [520, 180],
+      [548, 236],
+      [574, 200],
+      [604, 252],
+      [454, 160],
+      [590, 150],
+      [522, 120],
+    ];
+    return (
+      <g className="bd-scene">
+        <g className="bd-smoke">
+          <circle cx={500} cy={236} r={26} />
+          <circle cx={536} cy={196} r={32} />
+          <circle cx={584} cy={150} r={38} />
+        </g>
+        <path className="bd-volcano" d="M250 560 L446 306 Q470 286 500 300 Q522 288 544 300 Q572 286 596 306 L792 560 Z" />
+        <path className="bd-volcano-shade" d="M544 300 Q572 286 596 306 L792 560 H640 Z" />
+        <path className="bd-lava" d="M470 300 Q520 318 572 300 Q560 326 548 322 Q540 372 556 418 Q548 436 536 416 Q522 370 524 330 Q512 340 506 328 Q500 372 478 408 Q464 418 468 396 Q488 350 484 318 Q474 316 470 300 Z" />
+        <g className="bd-ember">
+          {embers.map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r={i % 3 === 0 ? 6 : 4.5} />
+          ))}
+        </g>
+      </g>
+    );
+  }
+  if (theme === 'hama') {
+    return (
+      <g className="bd-scene">
+        <circle cx={850} cy={150} r={52} className="bd-sun" />
+        <path className="bd-sea" d="M0 452 H1024 V768 H0 Z" />
+        <path className="bd-sea-light" d="M0 452 H1024 V480 H0 Z" />
+        {/* ふたごの いわ（同じ かたちが 2つ） */}
+        {[402, 548].map((x) => (
+          <g key={x} transform={`translate(${x} 0)`}>
+            <path className="bd-rock" d="M-58 520 Q-50 396 -8 384 Q40 380 54 520 Z" />
+            <path className="bd-rock-light" d="M-34 470 Q-30 410 -8 398 Q-4 430 -14 470 Z" />
+            <path className="bd-foam" d="M-70 520 Q-36 506 0 520 Q36 506 66 520" />
+          </g>
+        ))}
+        <g className="bd-foam">
+          <path d="M80 500 q22 -12 44 0 q22 12 44 0" />
+          <path d="M760 512 q22 -12 44 0 q22 12 44 0" />
+          <path d="M220 548 q22 -12 44 0 q22 12 44 0" />
+          <path d="M880 566 q22 -12 44 0 q22 12 44 0" />
+        </g>
+      </g>
+    );
+  }
+  if (theme === 'oka') return <circle cx={180} cy={150} r={50} className="bd-sun" />;
+  return null;
+}
+
+/** しまごとの けしき（とおくの 山の 上）。 */
+function SceneMid({ theme }: { theme: IslandTheme }) {
+  if (theme === 'oka') {
+    // いっぽんすぎ: おかの てっぺんに 1本だけ
+    return (
+      <g className="bd-scene">
+        <rect x={562} y={396} width={20} height={56} rx={6} className="bd-trunk" />
+        <path className="bd-leaf-b" d="M572 300 L654 420 H490 Z" />
+        <path className="bd-leaf-a" d="M572 244 L640 352 H504 Z" />
+        <path className="bd-leaf-b" d="M572 196 L626 290 H518 Z" />
+        <path className="bd-leaf-a" d="M572 196 L596 238 H548 Z" opacity={0.6} />
+      </g>
+    );
+  }
+  return null;
+}
+
+/** しまごとの けしき（いちばん てまえ）。 */
+function SceneFront({ theme }: { theme: IslandTheme }) {
+  if (theme === 'mori') {
+    return (
+      <g className="bd-scene">
+        <Clover x={70} y={640} s={1.2} />
+        <Clover x={338} y={626} />
+        <Clover x={700} y={634} s={1.1} />
+        <Clover x={950} y={628} s={1.3} />
+      </g>
+    );
+  }
+  if (theme === 'oka') {
+    return (
+      <g className="bd-scene bd-flower">
+        {[60, 250, 420, 760, 930].map((x, i) => (
+          <circle key={x} cx={x} cy={628 + (i % 2) * 14} r={7} />
+        ))}
+      </g>
+    );
+  }
+  return null;
+}
+
+/**
+ * しまの背景（そら・うみ・しま）。variant で色あいを変える。
+ * theme を わたすと その しまの けしきに なる（おか・はま・かざん・もり。5のしまと わたさない時は いつもの けしき）。
+ */
+export function Backdrop({
+  variant = 'day',
+  theme,
+}: {
+  variant?: 'day' | 'battle' | 'boss' | 'night' | 'pond';
+  theme?: IslandTheme;
+}) {
+  const { w, h, portrait } = useStage();
+  const scene = theme && theme !== 'hoshi' && theme !== 'moya' ? theme : null;
+  return (
+    <div className={`backdrop backdrop-${variant}${scene ? ` bd-theme bd-theme-${scene}` : ''}`} aria-hidden="true">
       {/* たてむきは 絵をつぶさず、まんなかを切り出して下にそろえる */}
       <svg viewBox="0 0 1024 768" width={w} height={h} preserveAspectRatio={portrait ? 'xMidYMax slice' : 'none'}>
         <g className="bd-clouds" fill="#fff" opacity={0.85}>
@@ -208,9 +371,12 @@ export function Backdrop({ variant = 'day' }: { variant?: 'day' | 'battle' | 'bo
           <path d="M700 90 a30 30 0 0 1 56 -14 a26 26 0 0 1 46 14 a20 20 0 0 1 -6 38 h-92 a22 22 0 0 1 -4 -38 z" />
           <path d="M420 190 a22 22 0 0 1 42 -10 a20 20 0 0 1 34 10 a15 15 0 0 1 -4 28 h-68 a16 16 0 0 1 -4 -28 z" opacity={0.7} />
         </g>
+        {scene && <SceneBack theme={scene} />}
         <path className="bd-hill-far" d="M0 520 C120 430 240 440 360 500 C470 420 620 400 760 480 C860 430 960 440 1024 480 V768 H0 Z" />
+        {scene && <SceneMid theme={scene} />}
         <path className="bd-hill-near" d="M0 600 C160 530 330 540 520 590 C700 540 880 540 1024 590 V768 H0 Z" />
         <path className="bd-ground" d="M0 660 C200 630 420 640 620 656 C800 640 920 640 1024 652 V768 H0 Z" />
+        {scene && <SceneFront theme={scene} />}
       </svg>
     </div>
   );

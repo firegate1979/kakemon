@@ -5,16 +5,16 @@ import { GEM_COLORS } from '../data/monsters';
  * かけモン19ひきのインラインSVG。
  * 色は CSS 変数（--a --b --c --d --o）で受けとるので、色違いは変数を差し替えるだけ。
  */
-const A = 'var(--a)';
-const B = 'var(--b)';
-const C = 'var(--c)';
-const D = 'var(--d)';
-const O = 'var(--o)';
+export const A = 'var(--a)';
+export const B = 'var(--b)';
+export const C = 'var(--c)';
+export const D = 'var(--d)';
+export const O = 'var(--o)';
 
-const line = { stroke: O, strokeWidth: 5, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
-const flat = { stroke: 'none' } as const;
+export const line = { stroke: O, strokeWidth: 5, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+export const flat = { stroke: 'none' } as const;
 
-function Eye({ x, y, r = 10 }: { x: number; y: number; r?: number }) {
+export function Eye({ x, y, r = 10 }: { x: number; y: number; r?: number }) {
   return (
     <g className="mon-eye" stroke="none">
       <ellipse cx={x} cy={y} rx={r * 0.82} ry={r} fill="#2a1a36" />
@@ -24,7 +24,7 @@ function Eye({ x, y, r = 10 }: { x: number; y: number; r?: number }) {
   );
 }
 
-function Eyes({ x1, x2, y, r = 10, brave = false }: { x1: number; x2: number; y: number; r?: number; brave?: boolean }) {
+export function Eyes({ x1, x2, y, r = 10, brave = false }: { x1: number; x2: number; y: number; r?: number; brave?: boolean }) {
   return (
     <>
       <Eye x={x1} y={y} r={r} />
@@ -39,7 +39,7 @@ function Eyes({ x1, x2, y, r = 10, brave = false }: { x1: number; x2: number; y:
   );
 }
 
-function Blush({ x1, x2, y, r = 8 }: { x1: number; x2: number; y: number; r?: number }) {
+export function Blush({ x1, x2, y, r = 8 }: { x1: number; x2: number; y: number; r?: number }) {
   return (
     <g fill="#ff6f8e" opacity={0.55} stroke="none">
       <ellipse cx={x1} cy={y} rx={r} ry={r * 0.62} />
@@ -48,11 +48,11 @@ function Blush({ x1, x2, y, r = 8 }: { x1: number; x2: number; y: number; r?: nu
   );
 }
 
-function Shine({ x, y, rx = 7, ry = 13, rot = -25 }: { x: number; y: number; rx?: number; ry?: number; rot?: number }) {
+export function Shine({ x, y, rx = 7, ry = 13, rot = -25 }: { x: number; y: number; rx?: number; ry?: number; rot?: number }) {
   return <ellipse cx={x} cy={y} rx={rx} ry={ry} transform={`rotate(${rot} ${x} ${y})`} fill="#fff" opacity={0.45} stroke="none" />;
 }
 
-function Smile({ x, y, w = 16, open = false }: { x: number; y: number; w?: number; open?: boolean }) {
+export function Smile({ x, y, w = 16, open = false }: { x: number; y: number; w?: number; open?: boolean }) {
   const d = `M${x - w / 2} ${y} Q${x} ${y + w * 0.62} ${x + w / 2} ${y}`;
   return open ? (
     <path d={`${d} Z`} fill="#b8324f" stroke={O} strokeWidth={3.5} strokeLinejoin="round" />
@@ -61,7 +61,7 @@ function Smile({ x, y, w = 16, open = false }: { x: number; y: number; w?: numbe
   );
 }
 
-function CatMouth({ x, y }: { x: number; y: number }) {
+export function CatMouth({ x, y }: { x: number; y: number }) {
   return (
     <path
       d={`M${x - 9} ${y} Q${x - 4.5} ${y + 7} ${x} ${y} Q${x + 4.5} ${y + 7} ${x + 9} ${y}`}
@@ -476,7 +476,7 @@ export function Tentogo() {
 
 const RAINBOW = ['#ff7aa8', '#ffb347', '#ffe066', '#7bd86a', '#6ac6ff'];
 
-function starPoints(x: number, y: number, r: number, inner = 0.45): string {
+export function starPoints(x: number, y: number, r: number, inner = 0.45): string {
   return Array.from({ length: 10 }, (_, i) => {
     const rad = (Math.PI / 5) * i - Math.PI / 2;
     const rr = i % 2 === 0 ? r : r * inner;

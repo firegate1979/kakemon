@@ -2,8 +2,8 @@
  * セーブデータの形と、読みこみ時の後方互換（Vitest でテスト）。
  * zustand や localStorage には さわらない純粋なロジック。
  */
-import { BOSS_ID, type PartnerKey } from '../data/monsters';
-import { isStageDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
+import type { PartnerKey } from '../data/monsters';
+import { isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import { canBeBase, EVO_NEED, type EvoPoints, type FusionRecord } from '../engine/fusion';
@@ -36,8 +36,11 @@ export interface StageProgress {
   bossDefeated: boolean;
 }
 
-/** いまの セーブの かたち。2 = しまごと（だんごと）に 保存。 */
-export const SAVE_VERSION = 2;
+/**
+ * いまの セーブの かたち。2 = しまごと（だんごと）に 保存。
+ * 3 = しまが ふえた（1のしまから はじまる。それより まえの セーブは 5のしまで あそんでいた）。
+ */
+export const SAVE_VERSION = 3;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState {
@@ -45,6 +48,8 @@ export interface SaveData extends DailyState {
   partner: PartnerKey | null;
   partnerStage: 1 | 2;
   introDone: boolean;
+  /** とびいし（しまの はじめの れんしゅう）を おえた しま（だん）。むかしのセーブの introDone は 5のしま */
+  introDans: number[];
   /** いま いる しま（だん） */
   currentDan: number;
   /** だんごとの おぼえ度（だん → かける数 → 状態）。むかしのセーブの mastery は 5のだんに うつす */
@@ -106,6 +111,7 @@ export function freshSave(): SaveData {
     partner: null,
     partnerStage: 1,
     introDone: false,
+    introDans: [],
     currentDan: START_DAN,
     masteryByDan: freshMasteryByDan(),
     stages: freshStages(),
@@ -156,7 +162,17 @@ export function defeatedBossIds(save: Pick<SaveData, 'stages'>): string[] {
 
 /** なかま編成で つかう「もっている子」（やせいモン ＋ たおした ぬし）。 */
 export function partyMine(save: Pick<SaveData, 'collection' | 'stages'>): Collection {
-  return partyCollection(save.collection, defeatedBossIds(save).includes(BOSS_ID));
+  return partyCollection(save.collection, defeatedBossIds(save));
+}
+
+/** ひらいていて あそべる しま（順番どおり）。 */
+export function openDans(save: Pick<SaveData, 'stages'>): number[] {
+  return STAGE_ORDER.filter((dan) => stageOf(dan).playable && save.stages[dan]?.unlocked === true);
+}
+
+/** その しまの とびいしを おえたか。 */
+export function introSeen(save: Pick<SaveData, 'introDans'>, dan: number): boolean {
+  return save.introDans.includes(dan);
 }
 
 /* ───── 読みこみ（後方互換）───── */
@@ -226,6 +242,8 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
  * - なかった項目は はじめの値で うめる（むかしのセーブも そのまま つづきから あそべる）。
  * - むかしのセーブ（mastery・bossUnlocked・bossDefeated が ひとつずつ）: 5のしまの ものとして うつす。
  *   5のしまは ひらいている ことに なる。おぼえ度・ぬしの 記録・かぶりの数（count）は そのまま。
+ * - しまが ふえる まえの セーブ（saveVersion 3 より まえ・あいぼうが いる）: 5のしまで あそんでいたので、
+ *   1のしまと 5のしまの 両方が ひらいていて、いまいる しまは 5のしまの まま。とびいしも 5のしまは おえている。
  * - パーティが まだない むかしのセーブ: もっている子から おすすめの2体を ならべておく。
  * - パーティの中の、もっていない子・知らない id は 外す（ぬしは たおした あとだけ なかまに できる）。
  * - てきの つよさが まだない むかしのセーブ: ふつう。
@@ -235,13 +253,15 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const base = freshSave();
   if (!saved || typeof saved !== 'object') return base;
   const { mastery: legacyMastery, bossUnlocked: legacyUnlocked, bossDefeated: legacyDefeated, ...rest } = saved;
+  // しまが ふえる まえから あそんでいた セーブ（5のしまが さいしょの しまだった）
+  const fromBefore = count(rest.saveVersion) < 3 && typeof rest.partner === 'string';
 
   // だんごとの おぼえ度: 新しい かたちが あれば それを、なければ むかしの mastery を 5のだんへ
   const masteryByDan = freshMasteryByDan();
   if (isObject(rest.masteryByDan)) {
     for (const dan of STAGE_ORDER) if (dan in rest.masteryByDan) masteryByDan[dan] = cleanMastery(rest.masteryByDan[dan]);
   } else if (legacyMastery !== undefined) {
-    masteryByDan[START_DAN] = cleanMastery(legacyMastery);
+    masteryByDan[LEGACY_DAN] = cleanMastery(legacyMastery);
   }
 
   const stages = freshStages();
@@ -256,23 +276,39 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     }
     // むかしの しるしが まざっていても へらさない（たおした ぬしは たおした まま）
     if (legacyDefeated === true || legacyUnlocked === true) {
-      const s = stages[START_DAN];
-      stages[START_DAN] = { unlocked: true, bossUnlocked: true, bossDefeated: s.bossDefeated || legacyDefeated === true };
+      const s = stages[LEGACY_DAN];
+      stages[LEGACY_DAN] = { unlocked: true, bossUnlocked: true, bossDefeated: s.bossDefeated || legacyDefeated === true };
     }
-  } else {
+  } else if (legacyMastery !== undefined || legacyUnlocked !== undefined || legacyDefeated !== undefined) {
     const bossDefeated = legacyDefeated === true;
-    stages[START_DAN] = { unlocked: true, bossUnlocked: legacyUnlocked === true || bossDefeated, bossDefeated };
+    const bossUnlocked = legacyUnlocked === true || bossDefeated;
+    // あいぼうを えらぶ まえの（あそんでいない）セーブは まっさら: 1のしまから はじまる
+    stages[LEGACY_DAN] = { unlocked: fromBefore || bossUnlocked, bossUnlocked, bossDefeated };
   }
+  if (fromBefore) stages[LEGACY_DAN] = { ...stages[LEGACY_DAN], unlocked: true };
+  // ぬしを たおした しまの 次の「あそべる」しまは ひらいている（とちゅうで しまが ふえても 先へ すすめる）
+  for (const dan of STAGE_ORDER) {
+    const next = nextPlayableDan(dan);
+    if (next !== null && stages[dan].bossDefeated) stages[next] = { ...stages[next], unlocked: true };
+  }
+
+  // とびいしを おえた しま。むかしの introDone は 5のしまの こと
+  const introDans = Array.isArray(rest.introDans) ? STAGE_ORDER.filter((dan) => (rest.introDans as unknown[]).includes(dan)) : [];
+  if (fromBefore && rest.introDone === true && !introDans.includes(LEGACY_DAN)) introDans.push(LEGACY_DAN);
 
   const collection = cleanCollection(rest.collection);
   const mine = partyMine({ collection, stages });
   const party = rest.party === undefined ? recommendParty(mine, PARTY_POOL) : normalizeParty(rest.party, mine, PARTY_POOL);
-  const currentDan = isStageDan(rest.currentDan) && stages[rest.currentDan].unlocked && stageOf(rest.currentDan).playable ? rest.currentDan : START_DAN;
+  const canStay = (dan: unknown): dan is number => isStageDan(dan) && stages[dan].unlocked && stageOf(dan).playable;
+  // しまが ふえる まえの セーブは、いままで あそんでいた 5のしまから つづき
+  const currentDan = fromBefore ? LEGACY_DAN : canStay(rest.currentDan) ? rest.currentDan : START_DAN;
 
   return {
     ...base,
     ...rest,
     saveVersion: SAVE_VERSION,
+    introDone: rest.introDone === true || introDans.length > 0,
+    introDans,
     currentDan,
     masteryByDan,
     stages,

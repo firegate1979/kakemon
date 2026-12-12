@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Backdrop, Hearts, RarityStars, RoleChips, RoleIcon, RoleList, TypeBadge } from '../components/ui';
-import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
+import { IslandTabs } from '../components/IslandTabs';
+import { isBossId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, TYPE_COLOR, typeOf, type MonType } from '../data/monsters';
+import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
+import { unitOf } from '../engine/scale';
 import { coverage, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
 import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { recommendFor, useGame } from '../store/gameStore';
-import { partyMine } from '../store/saveData';
+import { partyMine, stageProgress } from '../store/saveData';
 
 /**
  * なかま画面: あいぼう（固定）＋ なかま2体を えらぶ。
  * まよわないように「おすすめ」1タップで つよい子が ならぶ。
  * 「パーティの ちから」4本メーター（⚔ついげき・❤げんき・🛡まもり・✨ひっさつ）で 編成の つよさが 見える。
- * ぬしの ゴッチは たおした あとに なかまに できる。
+ * ぬしは たおした あとに なかまに できる。しまが ふえたら、しまの タブで 子を きりかえる。
  */
 const sel0Type = (id: string | null): MonType | null => (id ? typeOf(id) : null);
 
@@ -53,7 +56,7 @@ export function PartyScreen() {
   const { portrait } = useStage();
 
   const party = save.party;
-  // なかまに できる子: ガチャの12体 ＋ たおした あとの ぬし
+  // なかまに できる子: やせいモン ＋ たおした あとの ぬし
   const mine = partyMine(save);
   const [chartOpen, setChartOpen] = useState(false);
   const owned = PARTY_POOL.filter((id) => (mine[id]?.count ?? 0) > 0);
@@ -64,7 +67,16 @@ export function PartyScreen() {
   useEffect(() => () => setPendingJoin(null), [setPendingJoin]);
 
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
-  const meters = powerMeters(teamStats(party, save.partnerStage === 2));
+  // ちからの 数字は いま いる しまの たんい（だん × ○）
+  const meters = powerMeters(teamStats(party, save.partnerStage === 2, undefined, undefined, unitOf(save.currentDan)));
+  // しまの タブ: ひらいた しま（と、もう 子が いる しま）。えらんでいる子の しまから はじまる
+  const dans = PLAYABLE_DANS.filter((d) => stageProgress(save, d).unlocked || [...stageOf(d).wildIds, stageOf(d).bossId ?? ''].some((id) => (mine[id]?.count ?? 0) > 0));
+  const [islandTab, setIslandTab] = useState<number>(() => {
+    const home = selected ? homeDanOf(selected) : null;
+    return home !== null && dans.includes(home) ? home : dans.includes(save.currentDan) ? save.currentDan : (dans[0] ?? save.currentDan);
+  });
+  const tabStage = stageOf(islandTab);
+  const rosterIds = [...tabStage.wildIds, ...(tabStage.bossId ? [tabStage.bossId] : [])];
   // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
   const recommended = recommendFor(save);
   // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
@@ -79,6 +91,8 @@ export function PartyScreen() {
   const pick = (id: string) => {
     setSelected(id);
     setSwapping(null);
+    const home = homeDanOf(id);
+    if (home !== null && dans.includes(home)) setIslandTab(home);
   };
 
   const onJoin = () => {
@@ -110,7 +124,7 @@ export function PartyScreen() {
   };
 
   return (
-    <div className={`screen party-screen${swapping ? ' is-swapping' : ''}`}>
+    <div className={`screen party-screen${swapping ? ' is-swapping' : ''}${dans.length > 1 ? ' party-has-tabs' : ''}`}>
       <Backdrop variant="day" />
       <header className="home-head">
         <h1 className="home-title outlined">なかま</h1>
@@ -147,7 +161,7 @@ export function PartyScreen() {
               <span className="party-slot-label">なかま {slot + 1}</span>
               {id ? (
                 <>
-                  <Mon id={id} size={portrait ? 104 : 132} shiny={!!save.collection[id]?.shiny} gems={id === BOSS_ID ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
+                  <Mon id={id} size={portrait ? 104 : 132} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
                   <span className="party-slot-name">{MONS[id].name}</span>
                   {rolesOf(id).length > 2 ? (
                     <span className="skill-chips">
@@ -195,11 +209,13 @@ export function PartyScreen() {
         )}
       </div>
 
+      <IslandTabs dans={dans} value={islandTab} onChange={setIslandTab} className="party-tabs" />
+
       <section className="party-roster">
-        {PARTY_POOL.map((id) => {
+        {rosterIds.map((id) => {
           const have = (mine[id]?.count ?? 0) > 0;
           const inTeam = isInParty(party, id);
-          const boss = id === BOSS_ID;
+          const boss = isBossId(id);
           return (
             <button
               key={id}
@@ -207,7 +223,7 @@ export function PartyScreen() {
               onClick={() => have && pick(id)}
               disabled={!have}
             >
-              <Mon id={id} size={portrait ? 50 : 64} silhouette={!have} shiny={have && !!save.collection[id]?.shiny} gems={boss && have ? 9 : undefined} />
+              <Mon id={id} size={dans.length > 1 ? (portrait ? 42 : 54) : portrait ? 50 : 64} silhouette={!have} shiny={have && !!save.collection[id]?.shiny} gems={boss && have ? 9 : undefined} />
               {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 14} />}
               {inTeam && <span className="party-card-in">なかま</span>}
             </button>
@@ -219,11 +235,11 @@ export function PartyScreen() {
         {sel && selected ? (
           <>
             <div className="party-detail-art">
-              <Mon key={selected} id={selected} size={portrait ? 118 : 170} shiny={!!save.collection[selected]?.shiny} gems={selected === BOSS_ID ? 9 : undefined} aura bob className="pop-in" />
+              <Mon key={selected} id={selected} size={portrait ? 118 : 170} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
             </div>
             <div className="party-detail-info">
               <p className="party-detail-rank">
-                {selected === BOSS_ID ? <span className="party-detail-nushi">5のしまの ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? 22 : 26} label />}
+                {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? 22 : 26} label />}
               </p>
               <p className="party-detail-name">
                 {sel.name} <TypeBadge type={sel.type} />

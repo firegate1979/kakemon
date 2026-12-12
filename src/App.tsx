@@ -8,6 +8,7 @@ import { FusionScreen } from './screens/FusionScreen';
 import { GachaScreen } from './screens/GachaScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { IntroScreen } from './screens/IntroScreen';
+import { MapScreen } from './screens/MapScreen';
 import { PartyScreen } from './screens/PartyScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { TitleScreen } from './screens/TitleScreen';
@@ -26,6 +27,8 @@ function CurrentScreen() {
       return <IntroScreen />;
     case 'home':
       return <HomeScreen />;
+    case 'map':
+      return <MapScreen />;
     case 'battle':
       return <BattleScreen key={battleKey} />;
     case 'result':

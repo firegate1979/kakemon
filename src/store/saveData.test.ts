@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_ORDER } from '../data/stages';
 import { initialMastery } from '../engine/mastery';
 import type { MasteryMap } from '../engine/types';
-import { defeatedBossIds, freshSave, hasSaveData, masteryOf, mergeSave, partyMine, SAVE_VERSION, stageProgress, type SavedData, type SaveData } from './saveData';
+import { defeatedBossIds, freshSave, hasSaveData, introSeen, masteryOf, mergeSave, openDans, partyMine, SAVE_VERSION, stageProgress, type SavedData, type SaveData } from './saveData';
 
 const entry = (kizuna = 0) => ({ count: 1, kizuna, shiny: false });
 /** 読みこんだ あとの 1ぴきぶん（もっている子には「であった」しるしが つく）。 */
@@ -104,13 +104,15 @@ function v1Played(): SavedData {
 }
 
 describe('しまごとの セーブ（1A）: むかしのセーブを なにも へらさずに うつす', () => {
-  it('まっさらな データ: 10この しまが 順番どおり あり、5のしまだけ ひらいている', () => {
+  it('まっさらな データ: 10この しまが 順番どおり あり、1のしまだけ ひらいている', () => {
     const save = freshSave();
     expect(save.saveVersion).toBe(SAVE_VERSION);
-    expect(save.currentDan).toBe(5);
+    expect(save.saveVersion).toBe(3);
+    expect(save.currentDan).toBe(1);
+    expect(save.introDans).toEqual([]);
     expect(Object.keys(save.stages).map(Number).sort((a, b) => a - b)).toEqual([...STAGE_ORDER].sort((a, b) => a - b));
     for (const dan of STAGE_ORDER) {
-      expect(save.stages[dan]).toEqual({ unlocked: dan === 5, bossUnlocked: false, bossDefeated: false });
+      expect(save.stages[dan]).toEqual({ unlocked: dan === 1, bossUnlocked: false, bossDefeated: false });
       expect(save.masteryByDan[dan]).toEqual(initialMastery());
     }
     expect(save.evoPoints).toEqual({});
@@ -128,11 +130,57 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(stageProgress(save)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
     expect(save.currentDan).toBe(5);
     expect(defeatedBossIds(save)).toEqual(['gotchi']);
+    // とびいしは 5のしまを おえている
+    expect(save.introDans).toEqual([5]);
+    expect(introSeen(save, 5)).toBe(true);
+    expect(introSeen(save, 1)).toBe(false);
+    // しまが ふえた: 1のしまも ひらいている。ゴッチを たおしているので 次の 2のしまも ひらく
+    expect(save.stages[1]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+    expect(save.stages[2]).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+    expect(openDans(save)).toEqual([1, 5, 2]);
     // ほかの しまは まっさら（まだ ひらいていない）
-    for (const dan of STAGE_ORDER.filter((d) => d !== 5)) {
+    for (const dan of STAGE_ORDER.filter((d) => ![1, 5, 2].includes(d))) {
       expect(save.stages[dan]).toEqual({ unlocked: false, bossUnlocked: false, bossDefeated: false });
-      expect(save.masteryByDan[dan]).toEqual(initialMastery());
     }
+    for (const dan of STAGE_ORDER.filter((d) => d !== 5)) expect(save.masteryByDan[dan]).toEqual(initialMastery());
+  });
+
+  it('しまが ふえる まえの セーブ（v1・v2）: 1のしまと 5のしまが ひらいていて、5のしまから つづき', () => {
+    // v1: ぬしを まだ たおしていない子
+    const v1 = mergeSave({ ...v1Fresh(), partner: 'fire', introDone: true, sessionCount: 3 });
+    expect(openDans(v1)).toEqual([1, 5]);
+    expect(v1.currentDan).toBe(5);
+    expect(v1.introDans).toEqual([5]);
+    expect(v1.saveVersion).toBe(3);
+    // v2: しまごとの かたち（5のしまだけ ひらいていた）
+    const v2base = freshSave();
+    const v2 = mergeSave({
+      ...v2base,
+      saveVersion: 2,
+      partner: 'water',
+      introDone: true,
+      introDans: undefined,
+      currentDan: 5,
+      stages: { ...v2base.stages, 1: { unlocked: false, bossUnlocked: false, bossDefeated: false }, 5: { unlocked: true, bossUnlocked: true, bossDefeated: false } },
+      masteryByDan: { ...v2base.masteryByDan, 5: { ...v2base.masteryByDan[5], 4: { level: 2, levelSession: 3, seen: 5, correct: 5, wrong: 0 } } },
+    } as SavedData);
+    expect(openDans(v2)).toEqual([1, 5]);
+    expect(v2.currentDan).toBe(5);
+    expect(v2.introDans).toEqual([5]);
+    expect(v2.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false });
+    expect(v2.masteryByDan[5][4].level).toBe(2);
+    // とびいしが まだだった子は、5のしまの とびいしから
+    const noIntro = mergeSave({ ...v1Fresh(), partner: 'grass', introDone: false });
+    expect(noIntro.currentDan).toBe(5);
+    expect(noIntro.introDans).toEqual([]);
+    // あいぼうを えらぶ まえの セーブは まっさら（1のしまから）
+    const empty = mergeSave(v1Fresh());
+    expect(empty.currentDan).toBe(1);
+    expect(openDans(empty)).toEqual([1]);
+    // いまの かたち（v3）は いまいる しまの まま（もういちど 読んでも かわらない）
+    const again = mergeSave({ ...v1, currentDan: 1 });
+    expect(again.currentDan).toBe(1);
+    expect(mergeSave(again)).toEqual(again);
   });
 
   it('v1 の セーブ: メダル・ガチャ・スタンプ・設定・記録・なかまは そのまま', () => {
@@ -213,12 +261,18 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
 
   it('こわれた 値は きれいにする（しま・だん・ポイント・であった しるし）', () => {
     const fix = (over: Record<string, unknown>) => mergeSave({ ...freshSave(), ...(over as SavedData) });
-    // あそべない しま・知らない だんに いたら 5のしまへ
-    expect(fix({ currentDan: 2 }).currentDan).toBe(5);
-    expect(fix({ currentDan: 11 }).currentDan).toBe(5);
-    expect(fix({ currentDan: '5' }).currentDan).toBe(5);
-    // 5のしまは かならず ひらいている
-    expect(fix({ stages: { 5: { unlocked: false } } }).stages[5].unlocked).toBe(true);
+    // ひらいていない しま・あそべない しま・知らない だんに いたら さいしょの しま（1のしま）へ
+    expect(fix({ currentDan: 2 }).currentDan).toBe(1);
+    expect(fix({ currentDan: 4 }).currentDan).toBe(1);
+    expect(fix({ currentDan: 11 }).currentDan).toBe(1);
+    expect(fix({ currentDan: '5' }).currentDan).toBe(1);
+    // ひらいた しまには いられる
+    expect(fix({ currentDan: 2, stages: { 2: { unlocked: true } } }).currentDan).toBe(2);
+    // さいしょの しま（1のしま）は かならず ひらいている
+    expect(fix({ stages: { 1: { unlocked: false } } }).stages[1].unlocked).toBe(true);
+    // とびいしの 記録は 知っている しまだけ
+    expect(fix({ introDans: [5, 5, 99, 'x', 1] }).introDans).toEqual([1, 5]);
+    expect(fix({ introDans: 'x' }).introDans).toEqual([]);
     // たおした ぬしは ひらいている ことに なる
     expect(fix({ stages: { 5: { bossDefeated: true } } }).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
     expect(Object.keys(fix({ stages: null }).stages)).toHaveLength(10);
@@ -381,6 +435,7 @@ describe('セーブデータの後方互換', () => {
         'dupStreak',
         'evoPoints',
         'gachaCount',
+        'introDans',
         'introDone',
         'lastFusion',
         'log',

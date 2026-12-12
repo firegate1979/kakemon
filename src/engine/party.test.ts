@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_ID, MONS, RARITY_LABEL, rarityOf, ROLE_KINDS, rolesOf, roleShort, roleText, roleValue, WILD_IDS, ZUKAN_TOTAL, type Rarity, type RoleKind } from '../data/monsters';
+import { BOSS_ID, BOSS_IDS, MONS, RARITY_LABEL, rarityOf, ROLE_KINDS, rolesOf, roleShort, roleText, roleValue, WILD_5, WILD_IDS, ZUKAN_TOTAL, type Rarity, type RoleKind } from '../data/monsters';
 import type { Collection } from './gacha';
 import {
   BASE_PURSUIT,
@@ -31,22 +31,24 @@ import {
 import { seededRng } from './rng';
 
 const own = (...ids: string[]): Collection => Object.fromEntries(ids.map((id) => [id, { count: 1, kizuna: 0, shiny: false }]));
-const byRarity = (r: Rarity) => WILD_IDS.filter((id) => rarityOf(id) === r);
+const byRarity = (r: Rarity) => WILD_5.filter((id) => rarityOf(id) === r);
 const mainRole = (id: string) => rolesOf(id)[0];
 
 describe('レア度と ロール（★が高いほど 強い）', () => {
-  it('やせい12ひき: ★1 が5・★2 が4・★3 が3、ずかんは あいぼう＋ぬしで 14', () => {
-    expect(WILD_IDS).toHaveLength(12);
-    expect(new Set(WILD_IDS).size).toBe(12);
+  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 46（やせい40＋ぬし5＋あいぼう）', () => {
+    expect(WILD_5).toHaveLength(12);
+    expect(new Set(WILD_5).size).toBe(12);
     expect(byRarity(1)).toHaveLength(5);
     expect(byRarity(2)).toHaveLength(4);
     expect(byRarity(3)).toHaveLength(3);
-    expect(ZUKAN_TOTAL).toBe(14);
+    expect(WILD_IDS).toHaveLength(40);
+    expect(BOSS_IDS).toHaveLength(5);
+    expect(ZUKAN_TOTAL).toBe(46);
     expect(RARITY_LABEL).toEqual({ 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア' });
   });
 
   it('全員に なまえ・せつめい・ロールが ある', () => {
-    for (const id of WILD_IDS) {
+    for (const id of WILD_5) {
       const def = MONS[id];
       expect(def, id).toBeDefined();
       expect(def.name.length).toBeGreaterThan(0);
@@ -89,7 +91,7 @@ describe('レア度と ロール（★が高いほど 強い）', () => {
   });
 
   it('メインの ロールの強さ ＝ ★の数。★3 だけが 2つめの ロール（★1ぶん）を もつ', () => {
-    for (const id of WILD_IDS) {
+    for (const id of WILD_5) {
       const roles = rolesOf(id);
       expect(mainRole(id).level, id).toBe(rarityOf(id));
       expect(roles.length, id).toBe(rarityOf(id) === 3 ? 2 : 1);
@@ -106,7 +108,7 @@ describe('レア度と ロール（★が高いほど 強い）', () => {
 
   it('どの ロール（⚔ ❤ 🛡 ✨）にも つかい手が いる', () => {
     for (const kind of ROLE_KINDS) {
-      expect(WILD_IDS.filter((id) => mainRole(id).kind === kind).length, kind).toBeGreaterThanOrEqual(2);
+      expect(WILD_5.filter((id) => mainRole(id).kind === kind).length, kind).toBeGreaterThanOrEqual(2);
       expect(byRarity(1).some((id) => mainRole(id).kind === kind), `${kind} ★1`).toBe(true);
       expect(byRarity(2).some((id) => mainRole(id).kind === kind), `${kind} ★2`).toBe(true);
     }
@@ -194,7 +196,7 @@ describe('パーティの ちから（ロールは たし算）', () => {
     expect(solo.map((m) => m.kind)).toEqual(['atk', 'hp', 'def', 'sp']);
     expect(solo.map((m) => m.text)).toEqual(['+0', '100', '−0', '×3']);
     expect(powerMeters(teamStats(['koinobon', 'mikazukin'], true)).map((m) => m.text)).toEqual(['+20', '140', '−15', '×4']);
-    const ids = [...WILD_IDS, BOSS_ID];
+    const ids = [...WILD_5, BOSS_ID];
     for (const a of ids) {
       for (const b of ids) {
         if (a === b) continue;
@@ -212,8 +214,18 @@ describe('パーティの ちから（ロールは たし算）', () => {
 });
 
 describe('ぬし ゴッチを なかまに（たおした あとだけ）', () => {
-  it('なかまに できるのは やせい12ひき ＋ ぬし', () => {
-    expect(PARTY_POOL).toEqual([...WILD_IDS, BOSS_ID]);
+  it('なかまに できるのは やせいモン ぜんぶ ＋ しまの ぬし', () => {
+    expect(PARTY_POOL).toEqual([...WILD_IDS, ...BOSS_IDS]);
+    expect(PARTY_POOL.slice(0, 12)).toEqual(WILD_5);
+    expect(new Set(PARTY_POOL).size).toBe(45);
+  });
+
+  it('たおした ぬしだけ なかまに できる（しまごと）', () => {
+    const mine = partyCollection(own('hitoden', 'icchi', 'nicchi'), ['icchi']);
+    expect(mine.icchi).toEqual({ count: 1, kizuna: 0, shiny: false });
+    expect(mine.nicchi).toBeUndefined();
+    expect(mine[BOSS_ID]).toBeUndefined();
+    expect(normalizeParty(['nicchi', 'icchi'], mine, PARTY_POOL)).toEqual(['icchi']);
   });
 
   it('たおす前は いない。たおした あとは もっている ことに なる', () => {
@@ -241,7 +253,7 @@ describe('ぬし ゴッチを なかまに（たおした あとだけ）', () =
 
   it('ぬしは やせいの てきには 出ない（てきの プールは やせいだけ）', () => {
     const rng = seededRng(5);
-    for (let i = 0; i < 50; i++) expect(pickLineup(rng, WILD_IDS, [BOSS_ID, 'hitoden'], 12)).not.toContain(BOSS_ID);
+    for (let i = 0; i < 50; i++) expect(pickLineup(rng, WILD_5, [BOSS_ID, 'hitoden'], 12)).not.toContain(BOSS_ID);
   });
 });
 
@@ -308,35 +320,35 @@ describe('なかま（パーティ）', () => {
 
 describe('おすすめ編成', () => {
   it('だれも いなければ 空、1体なら その子だけ', () => {
-    expect(recommendParty({}, WILD_IDS)).toEqual([]);
-    expect(recommendParty(own('chikutan'), WILD_IDS)).toEqual(['chikutan']);
+    expect(recommendParty({}, WILD_5)).toEqual([]);
+    expect(recommendParty(own('chikutan'), WILD_5)).toEqual(['chikutan']);
   });
 
   it('★が高い子から えらぶ', () => {
-    expect(recommendParty(own(...WILD_IDS), WILD_IDS).every((id) => rarityOf(id) === 3)).toBe(true);
-    expect(recommendParty(own('hitoden', 'hanago', 'gokakun'), WILD_IDS)[0]).toBe('gokakun');
-    const mixed = recommendParty(own('hitoden', 'sakukon', 'mikazukin'), WILD_IDS);
+    expect(recommendParty(own(...WILD_5), WILD_5).every((id) => rarityOf(id) === 3)).toBe(true);
+    expect(recommendParty(own('hitoden', 'hanago', 'gokakun'), WILD_5)[0]).toBe('gokakun');
+    const mixed = recommendParty(own('hitoden', 'sakukon', 'mikazukin'), WILD_5);
     expect(mixed).toEqual(['mikazukin', 'sakukon']);
   });
 
   it('同じ★なら 1体目と ちがう ロールの子を えらぶ', () => {
     // ヒトデン（⚔）・テントゴ（⚔）・チクタン（✨）
-    expect(recommendParty(own('hitoden', 'tentogo', 'chikutan'), WILD_IDS)).toEqual(['hitoden', 'chikutan']);
+    expect(recommendParty(own('hitoden', 'tentogo', 'chikutan'), WILD_5)).toEqual(['hitoden', 'chikutan']);
     // ちがう ロールの子が いなければ そのまま 上から
-    expect(recommendParty(own('hitoden', 'tentogo'), WILD_IDS)).toEqual(['hitoden', 'tentogo']);
+    expect(recommendParty(own('hitoden', 'tentogo'), WILD_5)).toEqual(['hitoden', 'tentogo']);
   });
 
   it('同じ★なら キズナが高い子が 先', () => {
     const c = own('hitoden', 'tebukuron', 'hanago');
     c.hanago.kizuna = 3;
-    expect(recommendParty(c, WILD_IDS)[0]).toBe('hanago');
+    expect(recommendParty(c, WILD_5)[0]).toBe('hanago');
   });
 
   it('おすすめは かならず もっている子・2体まで・かぶりなし', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const rng = seededRng(seed);
-      const mine: string[] = WILD_IDS.filter(() => rng() < 0.5);
-      const party = recommendParty(own(...mine), WILD_IDS);
+      const mine: string[] = WILD_5.filter(() => rng() < 0.5);
+      const party = recommendParty(own(...mine), WILD_5);
       expect(party).toHaveLength(Math.min(PARTY_SIZE, mine.length));
       expect(new Set(party).size).toBe(party.length);
       expect(party.every((id) => mine.includes(id))).toBe(true);
@@ -356,13 +368,13 @@ describe('てきの抽選（パーティの子は てきに ならない）', ()
   it('どんな乱数でも、3びき・かぶりなし・パーティの子は 出ない', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const rng = seededRng(seed);
-      const party = recommendParty(own(...WILD_IDS.filter(() => rng() < 0.6)), WILD_IDS);
-      const enemies = pickEnemies(rng, WILD_IDS, party, 3);
+      const party = recommendParty(own(...WILD_5.filter(() => rng() < 0.6)), WILD_5);
+      const enemies = pickEnemies(rng, WILD_5, party, 3);
       expect(enemies).toHaveLength(3);
       expect(new Set(enemies).size).toBe(3);
       for (const id of enemies) {
         expect(party).not.toContain(id);
-        expect(WILD_IDS).toContain(id);
+        expect(WILD_5).toContain(id);
       }
     }
   });
@@ -377,7 +389,7 @@ describe('てきの抽選（パーティの子は てきに ならない）', ()
     expect(ENEMY_WEIGHT[2]).toBeGreaterThan(ENEMY_WEIGHT[3]);
     const seen: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0 };
     const rng = seededRng(77);
-    for (let i = 0; i < 3000; i++) seen[rarityOf(pickEnemies(rng, WILD_IDS, [], 1)[0])]++;
+    for (let i = 0; i < 3000; i++) seen[rarityOf(pickEnemies(rng, WILD_5, [], 1)[0])]++;
     // 1ぴきあたりの 出やすさで くらべる
     expect(seen[1] / 5).toBeGreaterThan(seen[2] / 4);
     expect(seen[2] / 4).toBeGreaterThan(seen[3] / 3);
@@ -389,16 +401,16 @@ describe('ぼうけん1回ぶんの てきの ならび（モヤを はらすた
   it('12ひき ならぶ。パーティの子は 出ず、同じ子が つづけては 出ない', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const rng = seededRng(seed);
-      const party = recommendParty(own(...WILD_IDS.filter(() => rng() < 0.6)), WILD_IDS);
-      const lineup = pickLineup(rng, WILD_IDS, party, 12);
+      const party = recommendParty(own(...WILD_5.filter(() => rng() < 0.6)), WILD_5);
+      const lineup = pickLineup(rng, WILD_5, party, 12);
       expect(lineup).toHaveLength(12);
       for (let i = 0; i < lineup.length; i++) {
         expect(party).not.toContain(lineup[i]);
-        expect(WILD_IDS).toContain(lineup[i]);
+        expect(WILD_5).toContain(lineup[i]);
         if (i > 0) expect(lineup[i]).not.toBe(lineup[i - 1]);
       }
       // ひとまわり するまでは かぶらない
-      const size = WILD_IDS.length - party.length;
+      const size = WILD_5.length - party.length;
       expect(new Set(lineup.slice(0, size)).size).toBe(Math.min(size, 12));
     }
   });

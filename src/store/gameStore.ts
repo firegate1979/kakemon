@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { PARTNERS, rarityOf, WILD_IDS, type PartnerKey } from '../data/monsters';
-import { nextPlayableDan } from '../data/stages';
+import { PARTNERS, rarityOf, type PartnerKey } from '../data/monsters';
+import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { dayKey, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
@@ -9,13 +9,13 @@ import { fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import type { GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
 import { joinParty, leaveParty, normalizeParty, PARTY_POOL, recommendParty, swapIn, type Party } from '../engine/party';
-import type { Difficulty } from '../engine/session';
+import { resultsByDan, type Difficulty } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
-import { freshSave, masteryOf, mergeSave, partyMine, stageProgress, type PlayRecord, type SaveData, type SavedData } from './saveData';
+import { freshSave, introSeen, masteryOf, mergeSave, openDans, partyMine, stageProgress, type PlayRecord, type SaveData, type SavedData } from './saveData';
 
 export { freshSave, type PlayRecord, type SaveData };
 
-export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
+export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
@@ -49,6 +49,17 @@ export interface SessionSummary {
   dan: number;
   /** きょうの なかま（ぼうけんで バッグに 入った子・3びきまで）。リザルトで まとめて あける */
   drops: DropResult[];
+  /** この ぬしバトルで モヤが はれて ひらいた 次の しま（なければ null） */
+  unlockedDan: number | null;
+  /** この ぬしバトルで あいぼうが しんかした（はじめて ぬしを たおした時 だけ） */
+  partnerEvolved: boolean;
+  /** おさらい（まえの しまの 3問）: どの だんで、いくつ いっぱつで できたか。おさらいなしは null */
+  review: { dan: number; total: number; firstTry: number } | null;
+}
+
+/** ガチャに 出る子: ひらいている しまの やせいモン（しまの 順番どおり）。 */
+export function gachaPool(save: Pick<SaveData, 'stages'>): string[] {
+  return openDans(save).flatMap((dan) => stageOf(dan).wildIds);
 }
 
 /** ガチャ1回の結果（チケットで タダだったか・いろちがい かくていを つかったか も わかる）。 */
@@ -74,6 +85,10 @@ interface GameStore {
   startNewGame: () => void;
   choosePartner: (key: PartnerKey) => void;
   finishIntro: () => void;
+  /** しまえらび: ひらいている しまへ いく（はじめての しまは とびいしから） */
+  selectIsland: (dan: number) => void;
+  /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
+  unlockIsland: (dan: number) => boolean;
   startBattle: (mode: BattleMode) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
   /** ガチャを 1回。きょうの チケットが あれば 先に つかう（タダ） */
@@ -117,7 +132,7 @@ export const useGame = create<GameStore>()(
       startFromTitle: () => {
         const { save } = get();
         if (!save.partner) set({ screen: 'choose' });
-        else if (!save.introDone) set({ screen: 'intro' });
+        else if (!introSeen(save, save.currentDan)) set({ screen: 'intro' });
         else set({ screen: 'home' });
       },
 
@@ -125,7 +140,26 @@ export const useGame = create<GameStore>()(
 
       choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro' })),
 
-      finishIntro: () => set((s) => ({ save: { ...s.save, introDone: true }, screen: 'home' })),
+      finishIntro: () =>
+        set((s) => {
+          const dan = s.save.currentDan;
+          const introDans = introSeen(s.save, dan) ? s.save.introDans : [...s.save.introDans, dan];
+          return { save: { ...s.save, introDone: true, introDans }, screen: 'home' };
+        }),
+
+      selectIsland: (dan) => {
+        const { save } = get();
+        if (!isStageDan(dan) || !stageOf(dan).playable || !stageProgress(save, dan).unlocked) return;
+        const next = { ...save, currentDan: dan };
+        set({ save: next, screen: introSeen(next, dan) ? 'home' : 'intro' });
+      },
+
+      unlockIsland: (dan) => {
+        const { save } = get();
+        if (!isStageDan(dan) || !stageOf(dan).playable || stageProgress(save, dan).unlocked) return false;
+        set({ save: { ...save, stages: { ...save.stages, [dan]: { ...stageProgress(save, dan), unlocked: true } } } });
+        return true;
+      },
 
       startBattle: (mode) => set((s) => ({ battleMode: mode, battleKey: s.battleKey + 1, screen: 'battle' })),
 
@@ -135,11 +169,25 @@ export const useGame = create<GameStore>()(
         const sessionId = save.sessionCount + 1;
         const before = masteryOf(save, dan);
         const stage = stageProgress(save, dan);
-        const after = applyResults(before, battle.results, sessionId);
+        // おさらいの 問題は まえの しまの おぼえ度に 入る（この しまの 9問は この しまへ）
+        const byDan = resultsByDan(battle.questions, battle.results, dan);
+        const after = applyResults(before, byDan.get(dan) ?? [], sessionId);
+        const masteryByDan = { ...save.masteryByDan, [dan]: after };
+        let review: SessionSummary['review'] = null;
+        for (const [d, results] of byDan) {
+          if (d === dan || !isStageDan(d)) continue;
+          masteryByDan[d] = applyResults(masteryOf(save, d), results, sessionId);
+          review = { dan: d, total: results.length, firstTry: results.filter((r) => r.firstTryCorrect).length };
+        }
         const firstTry = battle.results.filter((r) => r.firstTryCorrect).length;
         const unlockedNow = allMastered(after);
         const isBoss = battle.mode === 'boss';
         const bossFirstDefeat = isBoss && !stage.bossDefeated;
+        // あいぼうの しんかは はじめて ぬしを たおした時（1回だけ）
+        const partnerEvolved = bossFirstDefeat && save.partnerStage === 1;
+        // ぬしを たおすと、順番で 次の「あそべる」しまの モヤが はれる
+        const next = isBoss ? nextPlayableDan(dan) : null;
+        const unlockedDan = next !== null && !stageProgress(save, next).unlocked ? next : null;
         // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
         const { state: daily, grant } = grantDaily(save, dayKey(new Date()));
         const gained = battle.medalsEarned + grant.medalBonus;
@@ -177,20 +225,21 @@ export const useGame = create<GameStore>()(
           stamps: daily.stamps,
           dan,
           drops,
+          unlockedDan,
+          partnerEvolved,
+          review,
         };
         const stages = {
           ...save.stages,
           [dan]: { unlocked: true, bossUnlocked: stage.bossUnlocked || unlockedNow, bossDefeated: stage.bossDefeated || isBoss },
         };
-        // ぬしを たおすと、順番で 次の「あそべる」しまが ひらく（いまは 5のしま だけなので まだ ない）
-        const next = isBoss ? nextPlayableDan(dan) : null;
         if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         set({
           summary,
           screen: bossFirstDefeat ? 'evolve' : 'result',
           save: {
             ...save,
-            masteryByDan: { ...save.masteryByDan, [dan]: after },
+            masteryByDan,
             stages,
             collection,
             sessionCount: sessionId,
@@ -200,7 +249,7 @@ export const useGame = create<GameStore>()(
             dailyTickets: daily.dailyTickets,
             stamps: daily.stamps,
             shinyBoost: daily.shinyBoost,
-            partnerStage: bossFirstDefeat ? 2 : save.partnerStage,
+            partnerStage: partnerEvolved ? 2 : save.partnerStage,
             log: [...save.log, record].slice(-LOG_LIMIT),
           },
         });
@@ -218,7 +267,7 @@ export const useGame = create<GameStore>()(
               sinceSuper: save.sinceSuper,
             },
             { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost },
-            WILD_IDS,
+            gachaPool(save),
             Math.random,
             rarityOf,
           );

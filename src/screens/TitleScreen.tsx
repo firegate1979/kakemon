@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Backdrop } from '../components/ui';
 import { PARTNER_KEYS, partnerMonId } from '../data/monsters';
+import { stageOf } from '../data/stages';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
@@ -68,7 +69,7 @@ export function TitleScreen() {
           ))}
         </svg>
       </div>
-      <p className="title-sub outlined">5のしまの ぼうけん</p>
+      <p className="title-sub outlined">{hasSave ? `${stageOf(save.currentDan).name}の ぼうけん` : 'かけざんの しまの ぼうけん'}</p>
 
       <div className="title-cast">
         {cast.map((id, i) => (

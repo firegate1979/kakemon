@@ -11,6 +11,7 @@
  * 出題・おぼえ度・メダルには いっさい さわらない。
  */
 import type { MonType } from '../data/monsters';
+import { BASE_UNIT, toUnit } from './scale';
 
 export type Matchup = 'good' | 'bad' | 'even';
 
@@ -41,7 +42,7 @@ export function weakAgainst(type: MonType): MonType | null {
 /** しるし: ◎ とくい / △ にがて / ふつうは なし。 */
 export const MATCHUP_MARK: Record<Matchup, string> = { good: '◎', bad: '△', even: '' };
 
-/** あいぼうが とくいな時の 小さな ついげき。 */
+/** あいぼうが とくいな時の 小さな ついげき（5のしまの 数字。ほかの しまは たんい ぶん）。 */
 export const PARTNER_PURSUIT = 5;
 
 /** なかまの ついげき: とくい 2ばい / にがて はんぶん（四捨五入・さいてい 1）。 */
@@ -52,16 +53,14 @@ export function pursuitWith(base: number, m: Matchup): number {
   return base;
 }
 
-const toFive = (v: number) => Math.max(5, Math.round(v / 5) * 5);
-
 /**
- * てきの こうげき（モヤモヤだま）の つよさ。5きざみ・さいてい 5。
+ * てきの こうげき（モヤモヤだま）の つよさ。しまの たんい きざみ（5のしまは 5きざみ・さいてい 5）。
  * guard: とくいな子が いる → はんぶん。 exposed: ガードなし＋あいぼうが にがて → 1.5ばい。
  */
-export function enemyAttackWith(raw: number, guard: boolean, exposed: boolean): number {
+export function enemyAttackWith(raw: number, guard: boolean, exposed: boolean, unit: number = BASE_UNIT): number {
   if (raw <= 0) return 0;
-  if (guard) return toFive(raw / 2);
-  if (exposed) return toFive(raw * 1.5);
+  if (guard) return toUnit(raw / 2, unit);
+  if (exposed) return toUnit(raw * 1.5, unit);
   return raw;
 }
 

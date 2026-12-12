@@ -1,5 +1,5 @@
 /**
- * 長方形のブロック図。「5この ブロックが rowsれつ」で 5×rows を見せる。
+ * 長方形のブロック図。「colsこの ブロックが rowsれつ」で cols×rows を見せる（わたさない時は 5この れつ）。
  * 19×19 まで同じ絵をヒントに使う前提の部品。
  */
 interface Props {
@@ -13,11 +13,14 @@ interface Props {
   animate?: boolean;
   /** この行だけ つよく光らせる（1から） */
   highlightRow?: number;
+  /** とびかぞえの 字の 大きさ（わたさない時は ブロックに 合わせる。10れつの 小さな ブロックでも 読めるように） */
+  labelSize?: number;
 }
 
 const ROW_COLORS = ['#ff8a5b', '#ffc93c', '#6fcf6f', '#4dc3ff', '#b58cff'];
 
-export function BlockDiagram({ rows, cols = 5, size = 24, labels = false, animate = true, highlightRow }: Props) {
+export function BlockDiagram({ rows, cols = 5, size = 24, labels = false, animate = true, highlightRow, labelSize }: Props) {
+  const font = labelSize ?? size * 0.95;
   const gap = Math.max(3, Math.round(size / 7));
   return (
     <div className={`blocks${animate ? ' blocks-animate' : ''}`} style={{ gap }}>
@@ -35,7 +38,7 @@ export function BlockDiagram({ rows, cols = 5, size = 24, labels = false, animat
             />
           ))}
           {labels && (
-            <span className="block-label" style={{ fontSize: size * 0.95, minWidth: size * 2 }}>
+            <span className="block-label" style={{ fontSize: font, minWidth: font * 2.1, lineHeight: `${size}px` }}>
               {cols * (r + 1)}
             </span>
           )}

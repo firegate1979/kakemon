@@ -1,7 +1,8 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Backdrop, Hearts, MedalCounter, RarityStars, RoleChips, TypeBadge } from '../components/ui';
-import { MONS, RARITY_LABEL, rolesOf, WILD_IDS, type Rarity } from '../data/monsters';
+import { MONS, RARITY_LABEL, rolesOf, type Rarity } from '../data/monsters';
+import { stageOf } from '../data/stages';
 import { canDrawNext, dailyPhase, nextDrawShiny } from '../engine/daily';
 import {
   drawsToRare,
@@ -17,7 +18,7 @@ import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
-import { useGame, type GachaDraw } from '../store/gameStore';
+import { gachaPool, useGame, type GachaDraw } from '../store/gameStore';
 import { useToday } from '../store/useToday';
 
 type Stage = 'idle' | 'rolling' | 'silhouette' | 'reveal';
@@ -362,7 +363,10 @@ export function GachaScreen() {
   const monSize = fit.portrait ? 240 : 250;
   const toSuper = drawsToSuper(save);
   const toRare = drawsToRare(save);
-  const legends = WILD_IDS.filter((id) => MONS[id].rarity === 3);
+  // でんせつの 見本: いまの しまの 子から（ガチャに 出るのは ひらいた しまの 子）。3びきまで
+  const pool = gachaPool(save);
+  const here = stageOf(save.currentDan).wildIds;
+  const legends = [...here, ...pool.filter((id) => !here.includes(id))].filter((id) => MONS[id].rarity === 3).slice(0, 3);
   // まわしている間は、その回の ねだん・色の マシンを 見せる（チケットは もう へっている）
   const machineFree = stage === 'rolling' ? !!result?.free : freeNext;
   const machineGold = stage === 'rolling' ? !!result?.boosted : goldNext;

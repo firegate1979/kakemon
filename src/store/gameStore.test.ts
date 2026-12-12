@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
+import { stageOf } from '../data/stages';
+import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
-import { useGame } from './gameStore';
-import { freshSave, stageProgress, type SaveData } from './saveData';
+import { MULTIPLIERS } from '../engine/types';
+import { gachaPool, useGame } from './gameStore';
+import { freshSave, openDans, stageProgress, type SaveData } from './saveData';
+
+/** 5のしまで あそんでいる セーブ（とびいしは おえている）。 */
+const fresh5 = (): SaveData => {
+  const s = freshSave();
+  return { ...s, currentDan: 5, introDans: [5], stages: { ...s.stages, 5: { unlocked: true, bossUnlocked: false, bossDefeated: false } } };
+};
 
 /** ぬしバトルが ひらいた 5のしま。 */
 const bossOpen = (s: SaveData, bossDefeated = false): SaveData => ({ ...s, stages: { ...s.stages, 5: { unlocked: true, bossUnlocked: true, bossDefeated } } });
@@ -31,7 +40,7 @@ describe('タイトルからの画面遷移と はじめから リセット', ()
   });
 
   it('セーブがあり とびいし完了済みの時は startFromTitle で ホームへ すすむ', () => {
-    useGame.setState({ save: { ...freshSave(), partner: 'fire', introDone: true } });
+    useGame.setState({ save: { ...fresh5(), partner: 'fire', introDone: true } });
     useGame.getState().startFromTitle();
     expect(useGame.getState().screen).toBe('home');
   });
@@ -114,7 +123,7 @@ describe('きょうの ガチャ と スタンプカード（ストア）', () =
     vi.useFakeTimers();
     at(2026, 12, 12);
     useGame.setState({
-      save: { ...freshSave(), partner: 'fire', introDone: true },
+      save: { ...fresh5(), partner: 'fire', introDone: true },
       screen: 'home',
       battleMode: 'adventure',
       battleKey: 0,
@@ -228,7 +237,7 @@ describe('RPGバトルの まとめ と ぬしの なかま入り（ストア）
 
   beforeEach(() => {
     useGame.setState({
-      save: { ...freshSave(), partner: 'fire', introDone: true, collection: { hitoden: { count: 1, kizuna: 0, shiny: false } } },
+      save: { ...fresh5(), partner: 'fire', introDone: true, collection: { hitoden: { count: 1, kizuna: 0, shiny: false } } },
       screen: 'home',
       battleMode: 'adventure',
       battleKey: 0,
@@ -285,7 +294,7 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
 
   beforeEach(() => {
     useGame.setState({
-      save: { ...freshSave(), partner: 'fire', introDone: true },
+      save: { ...fresh5(), partner: 'fire', introDone: true },
       screen: 'home',
       battleMode: 'adventure',
       battleKey: 0,
@@ -374,5 +383,142 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     expect(save()).toMatchObject({ partner: 'water', medals: 77 });
     expect(save().collection.ryusei.count).toBe(2);
     expect(save().evoPoints.hitoden).toBeLessThan(100);
+  });
+});
+
+describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア）', () => {
+  const save = () => useGame.getState().save;
+  const screen = () => useGame.getState().screen;
+  /** その だんの 問題（b = 1〜9）。 */
+  const q = (a: number, b: number) => ({ a, b, answer: a * b, choices: [a * b] });
+  const result = (b: number, firstTryCorrect = true) => ({ b, firstTryCorrect, usedHint: false });
+
+  beforeEach(() => {
+    useGame.setState({
+      save: { ...freshSave(), partner: 'fire', introDone: true, introDans: [1] },
+      screen: 'home',
+      battleMode: 'adventure',
+      battleKey: 0,
+      summary: null,
+      pendingJoin: null,
+    });
+  });
+
+  it('はじめは 1のしま だけ。ガチャに 出るのも 1のしまの 7ひき', () => {
+    expect(save().currentDan).toBe(1);
+    expect(openDans(save())).toEqual([1]);
+    expect(gachaPool(save())).toEqual(stageOf(1).wildIds);
+    useGame.setState({ save: { ...save(), medals: GACHA_COST * 12 } });
+    for (let i = 0; i < 12; i++) {
+      const r = useGame.getState().drawGacha();
+      expect(r).not.toBeNull();
+      expect(stageOf(1).wildIds).toContain(r!.id);
+    }
+  });
+
+  it('モヤの しまには 行けない。ひらいた しまへは 行き来できる（はじめての しまは とびいしから）', () => {
+    useGame.getState().selectIsland(5);
+    expect(save().currentDan).toBe(1);
+    useGame.getState().selectIsland(4);
+    useGame.getState().selectIsland(99);
+    expect(save().currentDan).toBe(1);
+    expect(screen()).toBe('home');
+    // 保護者メニュー: しまを ひらく（あそべる しまだけ）
+    expect(useGame.getState().unlockIsland(4)).toBe(false);
+    expect(useGame.getState().unlockIsland(1)).toBe(false);
+    expect(useGame.getState().unlockIsland(5)).toBe(true);
+    expect(openDans(save())).toEqual([1, 5]);
+    expect(gachaPool(save())).toEqual([...stageOf(1).wildIds, ...stageOf(5).wildIds]);
+    // はじめての しま → とびいし → ホーム
+    useGame.getState().selectIsland(5);
+    expect(save().currentDan).toBe(5);
+    expect(screen()).toBe('intro');
+    useGame.getState().finishIntro();
+    expect(screen()).toBe('home');
+    expect(save().introDans).toEqual([1, 5]);
+    // もどるのは すぐ（とびいしは おえている）
+    useGame.getState().selectIsland(1);
+    expect(save().currentDan).toBe(1);
+    expect(screen()).toBe('home');
+    useGame.getState().selectIsland(5);
+    expect(screen()).toBe('home');
+    // 手で ひらいても、ほかの 記録は かわらない
+    expect(stageProgress(save(), 5)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+  });
+
+  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3）。あいぼうの しんかは さいしょの 1回だけ', () => {
+    const beat = (dan: number) => {
+      useGame.setState({ save: { ...save(), currentDan: dan, stages: { ...save().stages, [dan]: { ...stageProgress(save(), dan), unlocked: true, bossUnlocked: true } } } });
+      useGame.getState().completeBattle(clearedBattle(20, 'boss', { questions: MULTIPLIERS.map((b) => q(dan, b)), results: MULTIPLIERS.map((b) => result(b)) }), 60);
+      return useGame.getState().summary!;
+    };
+    const first = beat(1);
+    expect(first).toMatchObject({ bossFirstDefeat: true, unlockedDan: 5, partnerEvolved: true, dan: 1 });
+    expect(screen()).toBe('evolve');
+    expect(save().partnerStage).toBe(2);
+    expect(openDans(save())).toEqual([1, 5]);
+    expect(stageProgress(save(), 5)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+    expect(useGame.getState().joinParty('icchi')).toBe(true);
+
+    const second = beat(5);
+    expect(second).toMatchObject({ bossFirstDefeat: true, unlockedDan: 2, partnerEvolved: false });
+    // 2ひきめの ぬしも「なかまに なった！」の 画面へ（しんかは もう しない）
+    expect(screen()).toBe('evolve');
+    expect(save().partnerStage).toBe(2);
+    expect(useGame.getState().joinParty('gotchi')).toBe(true);
+    expect(save().party).toEqual(['icchi', 'gotchi']);
+
+    expect(beat(2).unlockedDan).toBe(10);
+    expect(beat(10).unlockedDan).toBe(3);
+    // 3のしまの 先は まだ ない
+    expect(beat(3).unlockedDan).toBeNull();
+    expect(openDans(save())).toEqual([1, 5, 2, 10, 3]);
+    expect(gachaPool(save())).toHaveLength(40);
+    // もういちど たおしても なにも ひらかない・しんかも しない
+    const again = beat(1);
+    expect(again).toMatchObject({ bossFirstDefeat: false, unlockedDan: null, partnerEvolved: false });
+    expect(screen()).toBe('result');
+  });
+
+  it('おさらいの 3問は まえの しまの おぼえ度に 入る（この しまの 9問は この しまへ）', () => {
+    const s0 = save();
+    const full = Object.fromEntries(MULTIPLIERS.map((b) => [b, { level: 2 as const, levelSession: 1, seen: 3, correct: 3, wrong: 0 }]));
+    useGame.setState({
+      save: {
+        ...s0,
+        currentDan: 5,
+        introDans: [1, 5],
+        masteryByDan: { ...s0.masteryByDan, 1: full },
+        stages: { ...s0.stages, 1: { unlocked: true, bossUnlocked: true, bossDefeated: true }, 5: { unlocked: true, bossUnlocked: false, bossDefeated: false } },
+      },
+    });
+    // 5のしまの 9問（ぜんぶ いっぱつ）＋ 1のだんの おさらい 3問（1×4 だけ まちがい）
+    const questions = [...MULTIPLIERS.map((b) => q(5, b)), q(1, 4), q(1, 7), q(1, 9)];
+    const results = [...MULTIPLIERS.map((b) => result(b)), result(4, false), result(7), result(9)];
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions, results }), 90);
+    const summary = useGame.getState().summary!;
+    expect(summary).toMatchObject({ dan: 5, total: 12, firstTry: 11, review: { dan: 1, total: 3, firstTry: 2 } });
+    // この しまの ほうせきは この しまの 9問だけで きまる
+    expect(MULTIPLIERS.every((b) => summary.after[b].level === 1)).toBe(true);
+    expect(MULTIPLIERS.every((b) => save().masteryByDan[5][b].seen === 1)).toBe(true);
+    // まえの しま: まちがえた 1問だけ 2 → 1（責めない: ほかは そのまま）
+    expect(save().masteryByDan[1][4]).toMatchObject({ level: 1, seen: 4, wrong: 1 });
+    expect(save().masteryByDan[1][7]).toMatchObject({ level: 2, seen: 4, correct: 4 });
+    expect(save().masteryByDan[1][1]).toEqual(full[1]);
+    // たおした ぬし・ひらいた ぬしバトルは そのまま（おさらいで とじない）
+    expect(stageProgress(save(), 1)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
+    expect(useGame.getState().summary!.bossJustUnlocked).toBe(false);
+    // プレイ記録は 1セッション 1行（いまの しま）
+    expect(save().log.at(-1)).toMatchObject({ dan: 5, total: 12, firstTry: 11 });
+  });
+
+  it('しまごとの ぬしバトル: 9この ほうせきが ぜんぶ ひかった しまだけ ひらく', () => {
+    useGame.getState().unlockIsland(5);
+    const lv1 = Object.fromEntries(MULTIPLIERS.map((b) => [b, { level: 1 as const, levelSession: 1, seen: 1, correct: 1, wrong: 0 }]));
+    useGame.setState({ save: { ...save(), sessionCount: 1, masteryByDan: { ...save().masteryByDan, 1: lv1 } } });
+    useGame.getState().completeBattle(clearedBattle(14, 'adventure', { questions: [...MULTIPLIERS.map((b) => q(1, b)), q(1, 1), q(1, 2), q(1, 3)] }), 60);
+    expect(useGame.getState().summary!.bossJustUnlocked).toBe(true);
+    expect(stageProgress(save(), 1).bossUnlocked).toBe(true);
+    expect(stageProgress(save(), 5).bossUnlocked).toBe(false);
   });
 });

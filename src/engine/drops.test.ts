@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rarityOf, typeOf, WILD_IDS } from '../data/monsters';
+import { rarityOf, typeOf, WILD_5 } from '../data/monsters';
 import { answer, createBattle, currentQuestion, type BattleState, type HitEvent } from './battle';
 import { applyDrops, DROP_RATE, dropChance, FEVER_DROP_MULT, isSeen, markSeen, MAX_DROPS, rollsDrop } from './drops';
 import type { Collection } from './gacha';
@@ -113,7 +113,7 @@ describe('バトルドロップ: ぼうけん1回', () => {
   });
 
   it('フィーバー中に はらすと 2ばい（乱数 0.5 は ★1 の フィーバー中だけ 当たる）', () => {
-    const ones = WILD_IDS.filter((id) => rarityOf(id) === 1);
+    const ones = WILD_5.filter((id) => rarityOf(id) === 1);
     const ids = Array.from({ length: 12 }, (_, i) => ones[i % ones.length]);
     for (let seed = 1; seed <= 20; seed++) {
       // さいごの 1ぴきは 保証で 入るので、12問目は 見ない
@@ -214,7 +214,7 @@ describe('パーティにいる子も てきに 出る（そざい あつめ）'
     const party = ['hitoden', 'hanago'];
     let seen = 0;
     for (let seed = 1; seed <= 40; seed++) {
-      const lineup = adventureLineup(seededRng(seed), WILD_IDS, false, 12);
+      const lineup = adventureLineup(seededRng(seed), WILD_5, false, 12);
       expect(lineup).toHaveLength(12);
       expect(new Set(lineup).size).toBe(12);
       if (party.every((id) => lineup.includes(id))) seen++;
@@ -225,7 +225,7 @@ describe('パーティにいる子も てきに 出る（そざい あつめ）'
 
   it('はじめての ぼうけんは ★1 の子だけ（同じ子が つづけては 出ない）', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      const lineup = adventureLineup(seededRng(seed), WILD_IDS, true, 12);
+      const lineup = adventureLineup(seededRng(seed), WILD_5, true, 12);
       expect(lineup).toHaveLength(12);
       expect(lineup.every((id) => rarityOf(id) === 1)).toBe(true);
       for (let i = 1; i < lineup.length; i++) expect(lineup[i]).not.toBe(lineup[i - 1]);

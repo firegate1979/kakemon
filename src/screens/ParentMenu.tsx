@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
+import { PLAYABLE_DANS, stageOf } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
 import { MULTIPLIERS } from '../engine/types';
@@ -21,6 +22,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const resetAll = useGame((s) => s.resetAll);
   const undoLastFusion = useGame((s) => s.undoLastFusion);
   const importSave = useGame((s) => s.importSave);
+  const unlockIsland = useGame((s) => s.unlockIsland);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
   // バックアップ: 書き出した JSON（コピー用）・読みこむ JSON（はりつけ）・読みこみ前の かくにん
@@ -228,6 +230,22 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <button className={`segmented-btn${save.difficulty === 'normal' ? ' segmented-on' : ''}`} onClick={() => setDifficulty('normal')} aria-pressed={save.difficulty === 'normal'}>
                   ふつう
                 </button>
+              </span>
+            </div>
+            <div className="parent-row parent-row-islands">
+              <div>
+                <b>しまを ひらく</b>
+                <p>ふつうは前の島のぬしを倒すと開きます。先の段を練習したいときに手動で開けます（開いた島は閉じません）。</p>
+              </div>
+              <span className="parent-islands">
+                {PLAYABLE_DANS.map((d) => {
+                  const open = stageProgress(save, d).unlocked;
+                  return (
+                    <button key={d} className={`btn btn-small${open ? ' btn-on' : ''}`} onClick={() => unlockIsland(d)} disabled={open || !save.partner} aria-label={`${stageOf(d).name}${open ? '（ひらいている）' : 'を ひらく'}`}>
+                      {d}のしま{open ? ' ✓' : ''}
+                    </button>
+                  );
+                })}
               </span>
             </div>
             <div className="parent-row">

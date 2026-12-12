@@ -8,11 +8,15 @@ function played(): SaveData {
   save.partner = 'water';
   save.partnerStage = 2;
   save.introDone = true;
+  save.introDans = [5];
+  save.currentDan = 5;
   save.sessionCount = 18;
   save.medals = 77;
   save.totalMedals = 410;
   save.masteryByDan[5][4] = { level: 2, levelSession: 6, seen: 9, correct: 8, wrong: 1 };
   save.stages[5] = { unlocked: true, bossUnlocked: true, bossDefeated: true };
+  // ぬしを たおした しまの 次（2のしま）は ひらいている
+  save.stages[2] = { unlocked: true, bossUnlocked: false, bossDefeated: false };
   save.collection = {
     hitoden: { count: 3, kizuna: 2, shiny: true, seen: true },
     koinobon: { count: 1, kizuna: 0, shiny: false, seen: true },

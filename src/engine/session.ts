@@ -1,7 +1,8 @@
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import type { MonType } from '../data/monsters';
-import { DAN, MULTIPLIERS, type MasteryMap, type Question } from './types';
+import { BASE_UNIT, unitOf } from './scale';
+import { DAN, MULTIPLIERS, type MasteryMap, type Question, type QuestionResult } from './types';
 
 /** ぼうけん1回の問題数（かならず 12問 出る）。 */
 export const SESSION_LENGTH = 12;
@@ -69,7 +70,7 @@ export function isFirstEver(mastery: MasteryMap): boolean {
 }
 
 /** にがて順（おぼえ度が低い → まちがいが多い）にならべる。同点は乱数で。 */
-function byWeakness(mastery: MasteryMap, rng: Rng): number[] {
+export function byWeakness(mastery: MasteryMap, rng: Rng): number[] {
   return shuffle(rng, MULTIPLIERS).sort((x, y) => {
     const fx = mastery[x];
     const fy = mastery[y];
@@ -147,13 +148,93 @@ export interface PlanOptions {
   dan?: number;
   /** 出てくる てきの 正体（順番どおり）。わたすと ドロップと 3すくみが はたらく。出題には 関係しない */
   enemyInfo?: readonly EnemyInfo[];
+  /**
+   * おさらい（ぼうけん だけ）: まえの しまの だんと その おぼえ度。
+   * わたすと 12問 ＝ この だんの 9問 ＋ まえの しまの おさらい 3問（にがてな おかわりの かわり）。
+   */
+  review?: ReviewSource;
 }
 
-/** だんに 合わせた つよさ（いまの 数字は ぜんぶ「5 × ○」なので、だん ÷ 5 ばい・5のだんは そのまま）。 */
+/** おさらいの もと（まえの しまの だんと、その おぼえ度）。 */
+export interface ReviewSource {
+  dan: number;
+  mastery: MasteryMap;
+}
+
+/** おさらいの 問題数（12問の うち）。 */
+export const REVIEW_COUNT = SESSION_LENGTH - MULTIPLIERS.length;
+
+/**
+ * モヤ（てきの HP）の たんい。こたえの 数（だん×○）で へるので だんに 合わせる。
+ * 1のしまだけは なかまの ついげき（たんい 2）のぶん すこし 多め（1.4）にして、すぐ はれすぎないように する
+ * （5のしまと 同じ「2問で 1体・ぬしは 8問目ごろ ふらふら」の 手ごたえに なる 大きさ）。
+ */
+export function hpUnitOf(dan: number): number {
+  return dan === 1 ? 1.4 : dan;
+}
+
+/**
+ * だんに 合わせた つよさ。もとの 数字は ぜんぶ「5 × ○」なので「たんい × ○」に なおす（5のだんは そのまま）。
+ * モヤは だん、モヤモヤだまは しまの たんい（scale.ts・1のしまは 2）。
+ */
 export function scaleForDan(e: EnemyPlan, dan: number): EnemyPlan {
   if (dan === DAN) return { ...e };
-  const k = dan / DAN;
-  return { ...e, hp: Math.max(dan, Math.round(e.hp * k)), attack: Math.max(1, Math.round(e.attack * k)) };
+  return {
+    ...e,
+    hp: Math.max(1, Math.round((e.hp / BASE_UNIT) * hpUnitOf(dan))),
+    attack: Math.max(1, Math.round((e.attack / BASE_UNIT) * unitOf(dan))),
+  };
+}
+
+/** 出題 1問ぶん（どの だんの 何ばんか）。 */
+interface Slot {
+  dan: number;
+  b: number;
+}
+
+/**
+ * おさらい入りの 12問の ならび（この だんの 9問は 1回ずつ・まえの しまから 3問）。
+ * - はじめての しま: だん×1 から じゅんばん → さいごに おさらい 3問。
+ * - 2回目から: さいしょと さいごは この だんの とくいな問題。おさらいは あいだに はなして 入れる。
+ * - おさらいは まえの しまの にがてな 問題から（同点は 乱数）。
+ */
+export function buildReviewOrder(mastery: MasteryMap, review: ReviewSource, dan: number, rng: Rng): Slot[] {
+  const extras: Slot[] = byWeakness(review.mastery, rng)
+    .slice(0, REVIEW_COUNT)
+    .map((b) => ({ dan: review.dan, b }));
+  if (isFirstEver(mastery)) return [...MULTIPLIERS.map((b) => ({ dan, b })), ...shuffle(rng, extras)];
+
+  const strong = byWeakness(mastery, rng).reverse();
+  const first = strong[0];
+  const last = strong[1];
+  const middle: Slot[] = shuffle(rng, MULTIPLIERS.filter((b) => b !== first && b !== last)).map((b) => ({ dan, b }));
+  // おさらいを 入れる すきま（0 = さいしょの問題の すぐ あと … middle.length = さいごの問題の すぐ まえ）
+  const gaps = shuffle(
+    rng,
+    Array.from({ length: middle.length + 1 }, (_, i) => i),
+  )
+    .slice(0, extras.length)
+    .sort((x, y) => x - y);
+  const queue = shuffle(rng, extras);
+  const inner: Slot[] = [];
+  for (let i = 0; i <= middle.length; i++) {
+    if (gaps.includes(i)) inner.push(queue[gaps.indexOf(i)]);
+    if (i < middle.length) inner.push(middle[i]);
+  }
+  return [{ dan, b: first }, ...inner, { dan, b: last }];
+}
+
+/** バトルの 結果を だんごとに わける（おさらいの 問題は まえの しまの おぼえ度に 入る）。 */
+export function resultsByDan(questions: readonly Question[], results: readonly QuestionResult[], fallbackDan: number): Map<number, QuestionResult[]> {
+  const out = new Map<number, QuestionResult[]>();
+  results.forEach((r, i) => {
+    // 問題が わからない 結果は いまの しまの もの（1つも すてない）
+    const dan = questions[i]?.a ?? fallbackDan;
+    const list = out.get(dan);
+    if (list) list.push(r);
+    else out.set(dan, [r]);
+  });
+  return out;
 }
 
 /**
@@ -164,11 +245,14 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
   const difficulty = opts.difficulty ?? 'normal';
   const dan = opts.dan ?? DAN;
   const first = isFirstEver(mastery);
-  const questions = buildOrder(mastery, rng).map((b) => makeQuestion(b, ADVENTURE_CHOICES, rng, dan));
+  // おさらいなし（さいしょの しま）は いままでと まったく 同じ 出題。おさらいの 選択肢は その問題の だんから 作る
+  const slots: Slot[] = opts.review ? buildReviewOrder(mastery, opts.review, dan, rng) : buildOrder(mastery, rng).map((b) => ({ dan, b }));
+  const questions = slots.map((slot) => makeQuestion(slot.b, ADVENTURE_CHOICES, rng, slot.dan));
   const enemies = questions.map((_, i) => {
     const info = opts.enemyInfo?.[i];
     const rarity = info?.rarity ?? opts.rarities?.[i] ?? 1;
-    const e = scaleEnemy(scaleForDan(ENEMY_STATS[rarity], dan), difficulty);
+    // 「やさしい」は 5のしまの 数字で かけてから、しまの たんいに なおす（どの しまでも きれいな 数字）
+    const e = scaleForDan(scaleEnemy(ENEMY_STATS[rarity], difficulty), dan);
     // はじめての ぼうけんは、とびかぞえの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
     return first && i < FIRST_ADVENTURE_HP.length ? { ...e, hp: (FIRST_ADVENTURE_HP[i] / DAN) * dan } : e;
   });
@@ -185,7 +269,7 @@ function withInfo(e: EnemyPlan, info: EnemyInfo | undefined, rng: Rng): EnemyPla
 export function buildBoss(rng: Rng, opts: PlanOptions = {}): BattlePlan {
   const dan = opts.dan ?? DAN;
   const questions = shuffle(rng, MULTIPLIERS).map((b) => makeQuestion(b, BOSS_CHOICES, rng, dan));
-  const boss = scaleEnemy(scaleForDan(BOSS_STATS, dan), opts.difficulty ?? 'normal');
+  const boss = scaleForDan(scaleEnemy(BOSS_STATS, opts.difficulty ?? 'normal'), dan);
   const info = opts.enemyInfo?.[0];
   return { questions, enemies: [info ? { ...boss, id: info.id, type: info.type } : boss], attackEvery: BOSS_ATTACK_EVERY };
 }

@@ -21,6 +21,8 @@ import {
   Tebukuron,
   Tentogo,
 } from './art';
+import { BuiltBoss, BuiltMon } from './builder';
+import { BOSS_SPECS, MON_SPECS, viewOf } from './specs';
 
 interface MonProps {
   id: string;
@@ -32,7 +34,7 @@ interface MonProps {
   flip?: boolean;
   /** その場で ふわふわ うごく */
   bob?: boolean;
-  /** ゴッチの ほうせき（光っている数 or 1こずつ） */
+  /** ぬしの ほうせき（光っている数 or 1こずつ） */
   gems?: number | boolean[];
   /** ★3 スーパーレアの にじのオーラ（足もとの光の輪）を出す */
   aura?: boolean;
@@ -62,12 +64,21 @@ const ART: Record<string, (gems?: number | boolean[]) => ReactNode> = {
   gotchi: (gems) => <Gotchi gems={gems} />,
 };
 
-const VIEW: Record<string, number> = { gotchi: 240 };
+/** 絵を かく: 手がき（art.tsx）→ モンビルダー → ぬしビルダー の じゅんに さがす。 */
+function drawMon(id: string, gems?: number | boolean[]): ReactNode {
+  const hand = ART[id];
+  if (hand) return hand(gems);
+  const spec = MON_SPECS[id];
+  if (spec) return <BuiltMon spec={spec} />;
+  const boss = BOSS_SPECS[id];
+  if (boss) return <BuiltBoss spec={boss} gems={gems} />;
+  return null;
+}
 
 export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = false, bob = false, gems, aura = false, className, style }: MonProps) {
   const def = MONS[id];
   const pal = shiny ? def.shiny : def.palette;
-  const view = VIEW[id] ?? 200;
+  const view = viewOf(id);
   const vars = { '--a': pal.a, '--b': pal.b, '--c': pal.c, '--d': pal.d, '--o': pal.o } as CSSProperties;
   const showAura = aura && !silhouette && def.rarity === 3;
   const cls = [
@@ -93,7 +104,7 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
         aria-label={silhouette ? '？？？' : def.name}
       >
         <ellipse className="mon-shadow" cx={view / 2} cy={view * 0.955} rx={view * 0.3} ry={view * 0.045} fill="#000" opacity={0.18} />
-        <g className="mon-body">{ART[id](gems)}</g>
+        <g className="mon-body">{drawMon(id, gems)}</g>
       </svg>
     </div>
   );

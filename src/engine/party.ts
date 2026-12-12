@@ -6,10 +6,11 @@
  *   大きく出る こうげきの数字は いつも「答えの数」。出題・おぼえ度の判定には いっさい さわらない。
  * - ★が高いほど ロールが強い（★1: 1 / ★2: 2 / ★3: 3 ＋ もう1つ）。
  */
-import { BOSS_ID, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
+import { BOSS_ID, BOSS_IDS, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
 import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
+import { BASE_UNIT, scaled } from './scale';
 
 /** いっしょに行ける なかまの数（あいぼうは べつ）。 */
 export const PARTY_SIZE = 2;
@@ -17,19 +18,25 @@ export const PARTY_SIZE = 2;
 /** なかまの id（スロット順）。 */
 export type Party = string[];
 
-/** なかまに できる子: やせい12ひき ＋ ぬし（たおした あと）。 */
-export const PARTY_POOL: readonly string[] = [...WILD_IDS, BOSS_ID];
+/** なかまに できる子: やせいモン ぜんぶ ＋ ぬし（たおした あと）。 */
+export const PARTY_POOL: readonly string[] = [...WILD_IDS, ...BOSS_IDS];
 
 /**
  * なかま編成で つかう「もっている子」。ぬしは ガチャに 出ないので、
  * たおした あとだけ もっている ことにする（たおす前は いない）。
+ * defeated: たおした ぬしの id（true は 5のしまの ゴッチ だけ・false は なし）。
  */
-export function partyCollection(collection: Collection, bossDefeated: boolean): Collection {
-  const { [BOSS_ID]: _boss, ...rest } = collection;
-  return bossDefeated ? { ...rest, [BOSS_ID]: { count: 1, kizuna: 0, shiny: false } } : rest;
+export function partyCollection(collection: Collection, defeated: boolean | readonly string[]): Collection {
+  const beaten = defeated === true ? [BOSS_ID] : defeated === false ? [] : defeated;
+  const out: Collection = {};
+  for (const [id, entry] of Object.entries(collection)) if (!BOSS_IDS.includes(id)) out[id] = entry;
+  for (const id of beaten) if (BOSS_IDS.includes(id)) out[id] = { count: 1, kizuna: 0, shiny: false };
+  return out;
 }
 
 /* ───── パーティの ちから（ロールの合計）───── */
+
+/* ここの 数字は 5のしま用（たんい 5）。ほかの しまでは「たんい × ○」に なる（scale.ts）。 */
 
 /** あいぼうの もとの げんき（HP）。しんかすると ふえる。 */
 export const BASE_HP = 100;
@@ -56,39 +63,51 @@ export interface TeamStats {
   partnerType?: MonType;
   /** 3すくみ用: なかまの ぞくせい（スロット順） */
   allyTypes?: MonType[];
+  /** しまの「つよさの たんい」（わたさない時は 5 ＝ 5のしま） */
+  unit?: number;
 }
 
 /** なかまなし・しんか前。 */
 export const SOLO_TEAM: TeamStats = { maxHp: BASE_HP, pursuits: [], defense: 0, specialHits: BASE_SPECIAL_HITS };
 
 /** その子の ロールの数字（もっていなければ 0）。 */
-export function roleOf(id: string, kind: RoleKind, roles: (id: string) => Role[] = rolesOf): number {
+export function roleOf(id: string, kind: RoleKind, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT): number {
   const r = roles(id).find((x) => x.kind === kind);
-  return r ? roleValue(r) : 0;
+  return r ? roleValue(r, unit) : 0;
 }
 
-/** なかま 1体の ついげき（⚔ロールなら +10/+15/+20、ほかは +5）。 */
-export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf): number {
-  return Math.max(BASE_PURSUIT, roleOf(id, 'atk', roles));
+/** なかま 1体の ついげき（⚔ロールなら +10/+15/+20、ほかは +5。ほかの しまは たんい ぶん）。 */
+export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT): number {
+  return Math.max(scaled(BASE_PURSUIT, unit), roleOf(id, 'atk', roles, unit));
 }
 
-/** パーティの つよさ。ロールは たし算。partnerType を わたすと 3すくみ（ぞくせい）も はたらく。 */
-export function teamStats(party: readonly string[], evolved = false, roles: (id: string) => Role[] = rolesOf, partnerType?: MonType): TeamStats {
+/**
+ * パーティの つよさ。ロールは たし算。partnerType を わたすと 3すくみ（ぞくせい）も はたらく。
+ * unit は しまの「つよさの たんい」（わたさない時は 5のしまの 数字）。
+ */
+export function teamStats(
+  party: readonly string[],
+  evolved = false,
+  roles: (id: string) => Role[] = rolesOf,
+  partnerType?: MonType,
+  unit: number = BASE_UNIT,
+): TeamStats {
   const members = party.slice(0, PARTY_SIZE);
-  const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles), 0);
+  const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles, unit), 0);
   const stats: TeamStats = {
-    maxHp: (evolved ? EVOLVED_HP : BASE_HP) + sum('hp'),
-    pursuits: members.map((id) => pursuitOf(id, roles)),
+    maxHp: scaled(evolved ? EVOLVED_HP : BASE_HP, unit) + sum('hp'),
+    pursuits: members.map((id) => pursuitOf(id, roles, unit)),
     defense: sum('def'),
     specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
+  if (unit !== BASE_UNIT) stats.unit = unit;
   return partnerType ? { ...stats, partnerType, allyTypes: members.map((id) => typeOf(id)) } : stats;
 }
 
-/** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5）。 */
-export function damageTaken(attack: number, defense: number): number {
+/** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5。ほかの しまは たんい ぶん）。 */
+export function damageTaken(attack: number, defense: number, unit: number = BASE_UNIT): number {
   if (attack <= 0) return 0;
-  return Math.max(Math.min(MIN_ENEMY_DAMAGE, attack), attack - defense);
+  return Math.max(Math.min(scaled(MIN_ENEMY_DAMAGE, unit), attack), attack - defense);
 }
 
 /** 「パーティの ちから」メーター 4本（なかま画面）。 */
@@ -105,7 +124,10 @@ export const POWER_MAX: Record<RoleKind, number> = { atk: 30, hp: 220, def: 25, 
 
 export function powerMeters(team: TeamStats): PowerMeter[] {
   const pursuit = team.pursuits.reduce((n, v) => n + v, 0);
-  const ratio = (v: number, kind: RoleKind) => Math.max(0, Math.min(1, v / POWER_MAX[kind]));
+  const unit = team.unit ?? BASE_UNIT;
+  // ヒット数の ほかは しまの たんいで 大きさが かわるので、メーターの まんたんも 合わせる
+  const max = (kind: RoleKind) => (kind === 'sp' ? POWER_MAX[kind] : scaled(POWER_MAX[kind], unit));
+  const ratio = (v: number, kind: RoleKind) => Math.max(0, Math.min(1, v / max(kind)));
   return [
     { kind: 'atk', text: `+${pursuit}`, ratio: ratio(pursuit, 'atk') },
     { kind: 'hp', text: `${team.maxHp}`, ratio: ratio(team.maxHp, 'hp') },

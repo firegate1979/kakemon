@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PARTNERS, rarityOf, typeOf, WILD_IDS, type MonType } from '../data/monsters';
+import { PARTNERS, rarityOf, typeOf, WILD_5, type MonType } from '../data/monsters';
 import {
   BEATS,
   coverage,
@@ -308,7 +308,7 @@ describe('3すくみ: おすすめ へんせい', () => {
   it('あいぼうの ぞくせいを わたさない時は、まえと 同じ えらびかた', () => {
     const rng = seededRng(99);
     for (let i = 0; i < 40; i++) {
-      const c = own(WILD_IDS.filter(() => rng() < 0.5));
+      const c = own(WILD_5.filter(() => rng() < 0.5));
       const before = recommendParty(c, PARTY_POOL);
       expect(recommendParty(c, PARTY_POOL, undefined, undefined, {})).toEqual(before);
       // ぞくせいを 見ても、えらぶ子の つよさの 合計は さがらない

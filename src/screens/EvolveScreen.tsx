@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BOSS_ID, MONS, PARTNERS } from '../data/monsters';
+import { stageOf } from '../data/stages';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
@@ -13,17 +14,21 @@ const CENTER_LANDSCAPE: [number, number] = [512, 360];
 /** ぬし撃破 → あいぼうが しんかする演出（無音・タップでスキップ）。 */
 export function EvolveScreen() {
   const save = useGame((s) => s.save);
+  const summary = useGame((s) => s.summary);
   const go = useGame((s) => s.go);
   const reduced = save.reducedFx;
   const line = PARTNERS[save.partner ?? 'fire'];
-  const [from, to] = line.forms;
+  // あいぼうが しんかするのは はじめて ぬしを たおした時だけ。2ひきめの ぬしからは「なかまに なった！」だけ
+  const evolves = summary?.partnerEvolved ?? true;
+  const [from, to] = evolves ? line.forms : [line.forms[1], line.forms[1]];
+  const bossId = (summary ? stageOf(summary.dan).bossId : null) ?? BOSS_ID;
 
   const fit = useStage();
   const CENTER: [number, number] = fit.portrait ? [fit.w / 2, Math.round(fit.h * 0.45)] : CENTER_LANDSCAPE;
   const centerRef = useRef(CENTER);
   centerRef.current = CENTER;
 
-  const [stage, setStage] = useState<Stage>('before');
+  const [stage, setStage] = useState<Stage>(evolves ? 'before' : 'friend');
   const rootRef = useRef<HTMLDivElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const startedRef = useRef(performance.now());
@@ -36,6 +41,17 @@ export function EvolveScreen() {
     const glow = root.querySelector('.evolve-glow');
     const flash = root.querySelector('.evolve-flash');
     startedRef.current = performance.now();
+    if (!evolves) {
+      // しんかなし: ぬしが なかまに なった ところから
+      gsap.set(oldEl, { opacity: 0 });
+      gsap.set(newEl, { opacity: 1, scale: 1 });
+      gsap.set(flash, { opacity: 0 });
+      gsap.set(glow, { opacity: 1, scale: 1 });
+      const [cx, cy] = centerRef.current;
+      fx()?.stars(cx, cy, 26, 1.2);
+      fx()?.confetti(90);
+      return () => fx()?.clear();
+    }
 
     const tl = gsap.timeline({
       onComplete: () => {
@@ -66,7 +82,7 @@ export function EvolveScreen() {
       tl.kill();
       fx()?.clear();
     };
-  }, [reduced]);
+  }, [reduced, evolves]);
 
   const onSkip = () => {
     if (stage === 'after' || stage === 'friend') return;
@@ -97,7 +113,7 @@ export function EvolveScreen() {
         )}
         {stage === 'friend' && (
           <>
-            ぬしの <b>ゴッチ</b>が なかまに なった！
+            ぬしの <b>{MONS[bossId].name}</b>が なかまに なった！
           </>
         )}
       </p>
@@ -110,7 +126,7 @@ export function EvolveScreen() {
       </div>
       {stage === 'friend' && (
         <div className="evolve-buddy">
-          <Mon id={BOSS_ID} size={300} bob gems={9} />
+          <Mon id={bossId} size={300} bob gems={9} />
         </div>
       )}
       <div className="evolve-flash" aria-hidden="true" />
