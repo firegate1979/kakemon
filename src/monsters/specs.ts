@@ -3,6 +3,7 @@
  * 数字モチーフの count は その しまの だん（1のしま = 1、2のしま = 2、10のしま = 10、3のしま = 3）。
  * しまが ふえたら ここに 足すだけで 絵が できる（テストが「絵あり・かぶりなし」を 見張る）。
  */
+import { SHINWA_ART } from './shinwaArt';
 import type { BossSpec, MonSpec } from './parts';
 
 export const MON_SPECS: Readonly<Record<string, MonSpec>> = {
@@ -109,6 +110,7 @@ export const HAND_DRAWN_IDS: readonly string[] = [
   'gotchi',
   // ★4 でんせつ（legends.tsx）
   'gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou',
+  ...Object.keys(SHINWA_ART),
 ];
 
 /** その子の 絵が あるか（手がき・モンビルダー・ぬしビルダーの どれか）。 */
@@ -120,5 +122,5 @@ const LEGEND_ART_IDS: readonly string[] = ['gurenoh', 'uzumaking', 'daijuoh', 's
 
 /** ぬしと ★4 でんせつは 240×240 の 絵（ほかは 200×200）。 */
 export function viewOf(id: string): number {
-  return id === 'gotchi' || id in BOSS_SPECS || LEGEND_ART_IDS.includes(id) ? 240 : 200;
+  return id === 'gotchi' || id in BOSS_SPECS || LEGEND_ART_IDS.includes(id) || Object.hasOwn(SHINWA_ART, id) ? 240 : 200;
 }

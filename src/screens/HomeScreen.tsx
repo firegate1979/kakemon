@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
 import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, ThemeIcon } from '../components/icons';
 import { Backdrop, MedalIcon, MedalCounter } from '../components/ui';
-import { LEGEND_IDS, MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
-import { clearedToday, dailyPhase, MAX_DAILY_TICKETS } from '../engine/daily';
+import { clearedToday, dailyPhase, MAX_DAILY_TICKETS, nextDrawShiny, ticketCount } from '../engine/daily';
 import { dungeonPhase, dungeonThemeDef, tomorrowTheme } from '../engine/dungeon';
 import { canFuseAny, evolvableBases } from '../engine/fusion';
 import { canDraw, GACHA_COST, ownedCount } from '../engine/gacha';
 import { PARTY_SIZE } from '../engine/party';
+import { ANNIVERSARY_COUNT, zukanFound } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
@@ -28,12 +29,13 @@ export function HomeScreen() {
   const today = useToday();
   const phase = dailyPhase(save, today);
   const cleared = clearedToday(save, today);
-  const tickets = save.dailyTickets;
+  const tickets = ticketCount(save);
+  const shiny = nextDrawShiny(save);
   const canMedalGacha = canDraw(save);
   // いまの しま（だん）
   const dan = save.currentDan;
   const island = stageOf(dan);
-  const found = ownedCount(save.collection, WILD_IDS) + ownedCount(save.collection, LEGEND_IDS) + 1 + defeatedBossIds(save).length;
+  const found = zukanFound(save.collection, defeatedBossIds(save).length);
   // きょうの ダンジョン: 日がわりの テーマ（端末の ローカル日付）。さいしょの ぼうけんを おえると ひらく
   const theme = dungeonThemeDef(today);
   const dPhase = dungeonPhase(save, today, save.sessionCount > 0);
@@ -68,17 +70,17 @@ export function HomeScreen() {
         {tickets > 0 ? (
           <div className="home-gacha-group">
             <button
-              className={`btn btn-gacha btn-daily-hero btn-ready${save.shinyBoost ? ' btn-gacha-shiny' : ''}`}
+              className={`btn btn-gacha btn-daily-hero btn-ready${shiny ? ' btn-gacha-shiny' : ''}`}
               onClick={() => go('gacha')}
             >
               <span className="daily-hero-icon">
-                <DailyCapsule shiny={save.shinyBoost} size={stage.portrait ? 48 : 54} />
+                <DailyCapsule shiny={shiny} size={stage.portrait ? 48 : 54} />
                 {tickets > 1 && <b className="daily-badge-count">×{tickets}</b>}
               </span>
               <span className="gacha-hero-body">
                 <span className="gacha-hero-title">
                   <span className="btn-main">デイリーガチャ</span>
-                  {save.shinyBoost && <span className="gacha-hero-shiny-tag">いろちがい！</span>}
+                  {shiny && <span className="gacha-hero-shiny-tag">いろちがい！</span>}
                 </span>
                 <span className="gacha-hero-pill">タダ・★2★3 かくりつ 2ばい！</span>
               </span>
@@ -220,7 +222,7 @@ export function HomeScreen() {
           <span className="home-dock-text">
             <span className="btn-main">ずかん</span>
             <span className="btn-sub">
-              {found}/{ZUKAN_TOTAL} ひき
+              {found >= ANNIVERSARY_COUNT && !save.zukanAnniversary ? '100たい きねん！' : `${found}/${ZUKAN_TOTAL} ひき`}
             </span>
           </span>
         </button>

@@ -1318,28 +1318,28 @@ export function BattleScreen() {
       return;
     }
     if (ev.action === 'armed') {
-      say(slot, ev.skill.kind === 'atk' ? 'ぜんたいアタック！' : 'パワーチャージ！');
+      say(slot, ev.skill.name + '！');
       const color = TYPE_COLOR[MONS[ev.id].type];
       fx()?.ring(ax, ay, color, 110);
       fx()?.stars(ax, ay, 10, 0.75, [color, '#ffe066', '#ffffff']);
       if (el) gsap.fromTo(el, { y: 0 }, { y: -14, duration: 0.12, ease: 'power2.out', yoyo: true, repeat: 1 });
       return;
     }
-    if (ev.skill.kind === 'hp') {
+    if (ev.skill.kind === 'hp' || ev.skill.kind === 'kuku') {
       const healed = ev.healed ?? 0;
       setTeamHp(res.state.partyHp);
       teamProxy.current.v = res.state.partyHp;
       popKey.current += 1;
       setHealPop({ key: popKey.current, amount: healed });
-      say(slot, `${ev.skill.name}！ +${healed}`);
+      if (healed > 0) say(slot, `${ev.skill.name}！ +${healed}`);
       const [px, py] = partnerCenter;
       fx()?.hearts(px, py - L.partnerSize * 0.1, 16);
       fx()?.ring(px, py, '#4fd180', 140);
       fx()?.stars(ax, ay, 8, 0.7, ['#68e896', '#ffffff']);
       gsap.fromTo(partnerRef.current, { y: 0 }, { y: -20, duration: 0.14, ease: 'power2.out', yoyo: true, repeat: 1 });
-      return;
+      if (ev.skill.kind === 'hp') return;
     }
-    if (ev.skill.kind === 'def') {
+    if (ev.skill.kind === 'def' || ev.skill.kind === 'kuku') {
       const nextBarrier = res.state.barrier ?? 0;
       const nextHalf = res.state.barrierHalf ?? 0;
       setBarrier(nextBarrier);

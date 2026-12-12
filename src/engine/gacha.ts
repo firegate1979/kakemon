@@ -167,7 +167,7 @@ export function draw(
   state: GachaState,
   pool: readonly string[],
   rng: Rng,
-  rarityFn: (id: string) => GachaRarity | 4 = () => 1,
+  rarityFn: (id: string) => GachaRarity | 4 | 5 = () => 1,
   opts: DrawOptions = {},
 ): { state: GachaState; result: GachaResult } {
   // ★4 でんせつは ガチャに 出ない（もし プールに まざっても ★3 として あつかう）

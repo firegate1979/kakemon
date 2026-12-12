@@ -5,7 +5,7 @@ import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { waveRemainingHp } from '../engine/battle';
 import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
-import { completeDungeon, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
+import { completeDungeon, dungeonFloor, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
 import { evolvableBases, fuse, undoFusion, type FusionRecord } from '../engine/fusion';
 import { draw as drawGachaEngine, GACHA_COST, type GachaResult } from '../engine/gacha';
@@ -53,11 +53,13 @@ import {
   type WallForecast,
   type WallTile,
 } from '../engine/wall';
+import { ANNIVERSARY_COUNT, awardKuku, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import type { MasteryMap } from '../engine/types';
 import {
   bossOpen,
   defaultWallThrill,
+  defeatedBossIds,
   freshSave,
   introSeen,
   masteryOf,
@@ -170,6 +172,8 @@ export interface SessionSummary {
   review: { dan: number; total: number; firstTry: number } | null;
   /** きょうの ダンジョンの まとめ（ぼうけん・ぬしバトルは null） */
   dungeon: DungeonSummary | null;
+  mythShardsEarned: number;
+  kukuJoined: boolean;
   /** かべバトルの まとめ（ふつうの ぼうけん・ダンジョンは null） */
   wall: WallSummary | null;
   /** この バトルで かくとく した サイコロ回数（ぼうけん +1 / ノーミス +2） */
@@ -267,6 +271,8 @@ interface GameStore {
   setWallThrill: (on: boolean) => void;
   /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
   fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
+  fuseMythMons: (base: string, material: string, target: string) => boolean;
+  claimZukanAnniversary: () => boolean;
   /** 保護者メニュー: さいごの がったいを もどす（1回分）。もどせたら true */
   undoLastFusion: () => boolean;
   /** 保護者メニュー: バックアップを 読みこんで いまの セーブと 入れかえる */
@@ -580,7 +586,8 @@ export const useGame = create<GameStore>()(
         const next = isBoss ? nextPlayableDan(dan) : null;
         const unlockedDan = next !== null && !stageProgress(save, next).unlocked ? next : null;
         // きょうの さいしょの クリア: チケット1まい ＋ スタンプ1こ（端末の ローカル日付）
-        const { state: daily, grant } = grantDaily(save, dayKey(new Date()));
+        const today = dayKey(new Date());
+        const { state: daily, grant } = grantDaily(save, today);
         // きょうの ダンジョン: その日の さいしょの クリアで テーマの ボーナス ＋ たからばこ（れんしゅうは なし）
         const inDungeon = wallTile === null && battleVenue.kind === 'dungeon' ? battleVenue : null;
         const dungeonDone = inDungeon ? completeDungeon(save, inDungeon.day, battle.cleared, inDungeon.practice) : null;
@@ -674,6 +681,14 @@ export const useGame = create<GameStore>()(
           dan,
           ...(wallTile !== null ? { wall: wallTile, won } : {}),
         };
+        const stages: SaveData['stages'] = { ...save.stages, [dan]: nextStage };
+        if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
+        const withKuku = awardKuku(collection, stages, masteryByDan);
+        const shinwa = grantMythShards(save, {
+          dungeonDay: inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
+          rematchDay: isBoss && stage.bossDefeated ? today : undefined,
+          stampCardCompleted: grant.shinyBoost,
+        });
         const summary: SessionSummary = {
           mode: battle.mode,
           total: battle.results.length,
@@ -700,22 +715,23 @@ export const useGame = create<GameStore>()(
           partnerEvolved,
           review,
           dungeon,
+          mythShardsEarned: shinwa.mythShards - save.mythShards,
+          kukuJoined: (withKuku[KUKU_REWARD]?.count ?? 0) > (collection[KUKU_REWARD]?.count ?? 0),
           wall,
           diceEarned,
           noMissDice,
           strongBonus,
         };
-        const stages: SaveData['stages'] = { ...save.stages, [dan]: nextStage };
-        if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
         set({
           summary,
           battlePowerUp: false,
           screen: bossFirstDefeat ? 'evolve' : 'result',
           save: {
             ...save,
+            ...shinwa,
             masteryByDan,
             stages,
-            collection,
+            collection: withKuku,
             party: drops.reduce((party, drop) => joinParty(party, drop.id), save.party),
             sessionCount: sessionId,
             medals: save.medals + gained,
@@ -744,7 +760,7 @@ export const useGame = create<GameStore>()(
               sinceRare: save.sinceRare,
               sinceSuper: save.sinceSuper,
             },
-            { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost },
+            { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost, commemorativeTicket: save.commemorativeTicket },
             gachaPool(save),
             Math.random,
             wildRarityOf,
@@ -786,7 +802,7 @@ export const useGame = create<GameStore>()(
               sinceRare: save.sinceRare,
               sinceSuper: save.sinceSuper,
             },
-            { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost },
+            { dailyDay: save.dailyDay, dailyTickets: save.dailyTickets, stamps: save.stamps, shinyBoost: save.shinyBoost, commemorativeTicket: save.commemorativeTicket },
             gachaPool(save),
             Math.random,
             wildRarityOf,
@@ -847,12 +863,38 @@ export const useGame = create<GameStore>()(
         }
       },
 
+      fuseMythMons: (base, material, target) => {
+        const { save } = get();
+        const collection = fuseMyth(save.collection, save.mythShards, base, material, target);
+        if (!collection) return false;
+        const lastFusion: FusionRecord = {
+          baseId: base,
+          targetId: target,
+          materials: target === 'akebono' ? [] : [material],
+          pointsBefore: 0,
+          pointsAfter: 0,
+          evolutions: 1,
+          targetWasNew: (save.collection[target]?.count ?? 0) === 0,
+          ...(collection[target].shiny && !save.collection[target]?.shiny ? { shinyGained: true } : {}),
+          myth: true,
+        };
+        set({ save: { ...save, collection, mythShards: save.mythShards - MYTH_COST, lastFusion } });
+        return true;
+      },
+
+      claimZukanAnniversary: () => {
+        const { save } = get();
+        if (save.zukanAnniversary || zukanFound(save.collection, defeatedBossIds(save).length) < ANNIVERSARY_COUNT) return false;
+        set({ save: { ...save, zukanAnniversary: true, mythShards: save.mythShards + 2, commemorativeTicket: true } });
+        return true;
+      },
+
       undoLastFusion: () => {
         const { save } = get();
         const record = save.lastFusion;
         if (!record) return false;
         const { collection, evoPoints } = undoFusion({ collection: save.collection, evoPoints: save.evoPoints }, record);
-        const next = { ...save, collection, evoPoints, lastFusion: null };
+        const next = { ...save, collection, evoPoints, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
         // しんか後の子が いなくなった時は、パーティからも 外れる（ほかの子は そのまま）
         set({ save: { ...next, party: normalizeParty(next.party, partyMine(next), PARTY_POOL) } });
         return true;

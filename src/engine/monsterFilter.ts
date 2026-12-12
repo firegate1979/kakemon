@@ -1,4 +1,4 @@
-import { LEGEND_IDS, MONS, PARTNERS, rarityOf, typeOf, type MonType, type Rarity } from '../data/monsters';
+import { LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, typeOf, type MonType, type Rarity } from '../data/monsters';
 import { STAGE_ORDER, stageOf } from '../data/stages';
 
 /** フィルターで ならべる ぞくせいの じゅんばん。 */
@@ -24,6 +24,7 @@ export interface FilterableMonster {
 
 export const RARITY_FILTER_LABEL: Record<RarityFilter, string> = {
   all: 'ぜんぶ',
+  5: '★5',
   4: '★4',
   3: '★3',
   2: '★2',
@@ -56,7 +57,7 @@ export function buildZukanNoMap(): Record<string, number> {
       no++;
     }
   }
-  for (const id of LEGEND_IDS) {
+  for (const id of [...LEGEND_IDS, ...MYTH_IDS]) {
     map[id] = no;
     no++;
   }
@@ -74,13 +75,13 @@ export function monsterCategory(monId: string): Rarity | 'boss' | 'partner' {
   const kind = MONS[monId]?.kind;
   if (kind === 'partner') return 'partner';
   if (kind === 'boss') return 'boss';
-  if (kind === 'legend') return 4;
   return rarityOf(monId);
 }
 
 /** ★じゅん 並びかえ用の 重み（でんせつ ★4 ＞ ★3 ＞ ぬし ＞ ★2 ＞ ★1 ＞ あいぼう）。 */
 export function raritySortRank(monId: string): number {
   const cat = monsterCategory(monId);
+  if (cat === 5) return 6;
   if (cat === 4) return 5;
   if (cat === 3) return 4;
   if (cat === 'boss') return 3.5;

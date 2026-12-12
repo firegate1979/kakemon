@@ -6,7 +6,7 @@
  *   大きく出る こうげきの数字は いつも「答えの数」。出題・おぼえ度の判定には いっさい さわらない。
  * - ★が高いほど ロールが強い（★1: 1 / ★2: 2 / ★3: 3 ＋ もう1つ）。
  */
-import { BOSS_ID, BOSS_IDS, LEGEND_IDS, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind, type WildRarity } from '../data/monsters';
+import { BOSS_ID, BOSS_IDS, LEGEND_IDS, MYTH_IDS, isMythId, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind, type WildRarity } from '../data/monsters';
 import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
@@ -19,7 +19,7 @@ export const PARTY_SIZE = 2;
 export type Party = string[];
 
 /** なかまに できる子: やせいモン ぜんぶ ＋ ぬし（たおした あと）＋ ★4 でんせつ（がったい しんかで あえた あと）。 */
-export const PARTY_POOL: readonly string[] = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS];
+export const PARTY_POOL: readonly string[] = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS, ...MYTH_IDS];
 
 /**
  * なかま編成で つかう「もっている子」。ぬしは ガチャに 出ないので、
@@ -95,10 +95,11 @@ export function teamStats(
   unit: number = BASE_UNIT,
 ): TeamStats {
   const members = party.slice(0, PARTY_SIZE);
+  const mythBoost = members.some(isMythId);
   const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles, unit), 0);
   const stats: TeamStats = {
     maxHp: scaled(evolved ? EVOLVED_HP : BASE_HP, unit) + sum('hp'),
-    pursuits: members.map((id) => pursuitOf(id, roles, unit)),
+    pursuits: members.map((id) => Math.round(pursuitOf(id, roles, unit) * (mythBoost && !isMythId(id) ? 1.5 : 1))),
     defense: sum('def'),
     specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
@@ -160,6 +161,7 @@ export function normalizeParty(party: unknown, collection: Collection, pool: rea
   const out: Party = [];
   for (const id of party) {
     if (typeof id !== 'string' || !pool.includes(id) || !owned(collection, id) || out.includes(id)) continue;
+    if (isMythId(id) && out.some(isMythId)) continue;
     out.push(id);
     if (out.length === PARTY_SIZE) break;
   }
@@ -174,12 +176,16 @@ export function hasRoom(party: readonly string[]): boolean {
   return party.length < PARTY_SIZE;
 }
 
+export function canPlaceMember(party: readonly string[], id: string, slot = party.length): boolean {
+  return !isMythId(id) || party.every((member, i) => i === slot || member === id || !isMythId(member));
+}
+
 /**
  * なかまに くわえる。あいていれば 後ろに ならぶ。
  * もう いる子・あきが ない時は、そのまま返す（あきが ない時は swapIn で こうたい）。
  */
 export function joinParty(party: readonly string[], id: string): Party {
-  if (isInParty(party, id) || !hasRoom(party)) return party.slice();
+  if (isInParty(party, id) || !hasRoom(party) || !canPlaceMember(party, id)) return party.slice();
   return [...party, id];
 }
 
@@ -194,7 +200,7 @@ export function swapIn(party: readonly string[], slot: number, id: string): Part
     [out[at], out[slot]] = [out[slot], out[at]];
     return out;
   }
-  out[slot] = id;
+  if (canPlaceMember(out, id, slot)) out[slot] = id;
   return out;
 }
 
@@ -233,7 +239,7 @@ export function recommendParty(
   if (!first) return [];
   const mainKind = roles(first)[0]?.kind;
   const rank2 = rankWith([...team, types(first)]);
-  const rest = sortBy(mine.filter((id) => id !== first), rank2);
+  const rest = sortBy(mine.filter((id) => id !== first && canPlaceMember([first], id)), rank2);
   const top = rest[0];
   if (!top) return [first];
   // 同じ つよさ（と 同じ ぞくせいの 見かた）の中に ちがう ロールの子が いれば、そちらを えらぶ

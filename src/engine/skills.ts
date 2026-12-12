@@ -12,8 +12,8 @@
 import { isBossId, rarityOf, rolesOf, type RoleKind } from '../data/monsters';
 import { BASE_UNIT, monsterPower, scaled } from './scale';
 
-export type SkillKind = RoleKind;
-export type SkillTier = 1 | 2 | 3 | 4;
+export type SkillKind = RoleKind | 'kuku';
+export type SkillTier = 1 | 2 | 3 | 4 | 5;
 
 export interface ActiveSkillDef {
   kind: SkillKind;
@@ -41,31 +41,32 @@ export const SKILL_NAME: Readonly<Record<SkillKind, string>> = {
   hp: 'みんなで かいふく',
   def: 'てっぺきバリア',
   sp: 'パワーチャージ',
+  kuku: '九九の まもり',
 };
 
-export const SKILL_MAX_GAUGE: Readonly<Record<SkillTier, number>> = { 1: 5, 2: 4, 3: 3, 4: 3 };
-export const SKILL_AOE_BONUS: Readonly<Record<SkillTier, number>> = { 1: 0, 2: 5, 3: 10, 4: 20 };
-export const SKILL_HEAL: Readonly<Record<SkillTier, number>> = { 1: 30, 2: 45, 3: 60, 4: 80 };
+export const SKILL_MAX_GAUGE: Readonly<Record<SkillTier, number>> = { 1: 5, 2: 4, 3: 3, 4: 3, 5: 3 };
+export const SKILL_AOE_BONUS: Readonly<Record<SkillTier, number>> = { 1: 0, 2: 5, 3: 10, 4: 20, 5: 30 };
+export const SKILL_HEAL: Readonly<Record<SkillTier, number>> = { 1: 30, 2: 45, 3: 60, 4: 80, 5: 110 };
 export const SKILL_BARRIER: Readonly<Record<SkillTier, { hits: number; half: number }>> = {
   1: { hits: 1, half: 0 },
   2: { hits: 1, half: 1 },
   3: { hits: 2, half: 0 },
   4: { hits: 3, half: 0 },
+  5: { hits: 4, half: 0 },
 };
-export const SKILL_EXTRA_HITS: Readonly<Record<SkillTier, number>> = { 1: 1, 2: 2, 3: 2, 4: 3 };
+export const SKILL_EXTRA_HITS: Readonly<Record<SkillTier, number>> = { 1: 1, 2: 2, 3: 2, 4: 3, 5: 4 };
 
 /** そのモンスターの スキルの強さ段階（★1〜★4。ぬしは ★3 相当）。 */
 export function skillTierOf(id: string): SkillTier {
   if (isBossId(id)) return 3;
-  const r = rarityOf(id);
-  return r >= 4 ? 4 : r <= 1 ? 1 : (r as 2 | 3);
+  return rarityOf(id);
 }
 
 /** そのモンスターが持つ アクティブスキル。あいぼう・未知ID は null。 */
 export function skillOf(id: string): ActiveSkillDef | null {
   const roles = rolesOf(id);
   if (roles.length === 0) return null;
-  const kind = roles[0].kind;
+  const kind = id === 'kukunokami' ? 'kuku' : roles[0].kind;
   const tier = skillTierOf(id);
   const barrier = SKILL_BARRIER[tier];
   const boost = monsterPower(id);
@@ -74,13 +75,13 @@ export function skillOf(id: string): ActiveSkillDef | null {
     tier,
     name: SKILL_NAME[kind],
     maxGauge: SKILL_MAX_GAUGE[tier],
-    timing: kind === 'hp' || kind === 'def' ? 'instant' : 'arm',
+    timing: kind === 'atk' || kind === 'sp' ? 'arm' : 'instant',
     aoeBonus: kind === 'atk' ? Math.round((SKILL_AOE_BONUS[tier] + 5) * boost) - 5 : 0,
-    healAmount: kind === 'hp' ? Math.round(SKILL_HEAL[tier] * boost) : 0,
-    barrierHits: kind === 'def' ? barrier.hits : 0,
+    healAmount: kind === 'kuku' ? 70 : kind === 'hp' ? Math.round(SKILL_HEAL[tier] * boost) : 0,
+    barrierHits: kind === 'kuku' ? 2 : kind === 'def' ? barrier.hits : 0,
     barrierHalfHits: kind === 'def' ? barrier.half + (tier < 4 && boost > 1 ? 1 : 0) : 0,
     extraHits: kind === 'sp' ? SKILL_EXTRA_HITS[tier] : 0,
-    hitBonus: kind === 'sp' ? (tier === 4 ? 12 : Math.round(20 * (boost - 1))) : 0,
+    hitBonus: kind === 'sp' ? (tier === 5 ? 16 : tier === 4 ? 12 : Math.round(20 * (boost - 1))) : 0,
   };
 }
 
@@ -103,6 +104,8 @@ export function skillShortDesc(skill: ActiveSkillDef, unit: number = BASE_UNIT):
     }
     case 'hp':
       return `みんなの げんきを +${skillHealValue(skill, unit)} かいふく！`;
+    case 'kuku':
+      return `げんき +${skillHealValue(skill, unit)} と バリア ${skill.barrierHits}かい！`;
     case 'def':
       return skill.barrierHalfHits > 0
         ? `こうげきを ${skill.barrierHits}かい ふせぎ、そのあと ${skill.barrierHalfHits}かい はんぶん！`

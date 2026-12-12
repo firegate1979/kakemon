@@ -2,9 +2,9 @@ import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
 import { Backdrop, Hearts, MedalCounter, RarityStars, RoleChips, TypeBadge } from '../components/ui';
-import { MONS, RARITY_LABEL, rolesOf, type Rarity } from '../data/monsters';
+import { MONS, RARITY_LABEL, rolesOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
-import { nextDrawShiny } from '../engine/daily';
+import { nextDrawShiny, ticketCount } from '../engine/daily';
 import {
   canDraw,
   DAILY_RARITY_RATE,
@@ -15,6 +15,7 @@ import {
   lightSteps,
   RARITY_RATE,
   type GachaLight,
+  type GachaRarity,
 } from '../engine/gacha';
 import { isInParty } from '../engine/party';
 import { fx } from '../fx/particles';
@@ -41,7 +42,7 @@ const CAPSULE_FILL: Record<GachaLight, string> = {
   rainbow: 'url(#capsule-rainbow)',
 };
 /** あける時の擬音（レア度が高いほど 大きい）。 */
-const OPEN_WORD: Record<Rarity, string> = { 1: 'ポンッ！', 2: 'パカーン！', 3: 'ドッカーン！', 4: 'ドッカーン！' };
+const OPEN_WORD: Record<GachaRarity, string> = { 1: 'ポンッ！', 2: 'パカーン！', 3: 'ドッカーン！' };
 
 /** ゆれ1回ぶんの長さと、ゆれと ゆれの間。 */
 const SHAKE_AT = 1.2;
@@ -162,7 +163,7 @@ export function GachaScreen() {
   );
 
   // チケットが あれば デイリーガチャ（タダ・★2★3 確率2倍）専用ボタンを 出して光らせる。7こめの スタンプの あとは いろちがい かくてい（金色マシン）
-  const tickets = save.dailyTickets;
+  const tickets = ticketCount(save);
   const hasTicket = tickets > 0;
   const canMedal = canDraw(save);
   const goldNext = nextDrawShiny(save);

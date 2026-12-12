@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
-import { stageOf } from '../data/stages';
+import { LEGEND_IDS, MYTH_IDS, WILD_IDS } from '../data/monsters';
+import { dayKey } from '../engine/daily';
+import { STAGE_ORDER, stageOf } from '../data/stages';
 import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, DUNGEON_RECORD_BONUS, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
@@ -8,7 +10,7 @@ import { SUGOROKU_GOAL, SUGOROKU_START } from '../engine/quest';
 import { MULTIPLIERS } from '../engine/types';
 import { wallEnemy, type WallTile } from '../engine/wall';
 import { DEFAULT_VENUE, gachaPool, NUSHI_VENUE, useGame, wallOutlook } from './gameStore';
-import { freshSave, openDans, stageProgress, sugorokuNodeOf, type SaveData } from './saveData';
+import { freshSave, mergeSave, openDans, stageProgress, sugorokuNodeOf, type SaveData } from './saveData';
 
 /** 5のしまで あそんでいる セーブ（とびいしは おえている）。 */
 const fresh5 = (): SaveData => {
@@ -1212,5 +1214,69 @@ describe('本格すごろく・サイコロ・分岐・良い/悪いマス（ス
     useGame.setState({ save: { ...save(), dice: 2, stages: { ...save().stages, 1: { ...stage1(), wall6: true, sugorokuNode: SUGOROKU_GOAL } } } });
     expect(useGame.getState().rollSugorokuDice()).toBeNull();
     expect(SUGOROKU_START).toBe('n0');
+  });
+});
+
+
+describe('Phase 4A の ごほうび（ストア）', () => {
+  it('地下6階到達・ぬし再戦・7マスだけ かけらが ふえる', () => {
+    const day = dayKey(new Date());
+    const run = (mode: BattleState['mode'], over: Partial<BattleState> = {}) =>
+      useGame.getState().completeBattle(clearedBattle(14, mode, over), 60);
+    const shards = () => useGame.getState().save.mythShards;
+    useGame.setState({
+      save: { ...bossOpen(fresh5()), stamps: 6 },
+      battleVenue: { kind: 'dungeon', theme: dungeonThemeOf(day), day, practice: false },
+    });
+    run('adventure', { cleared: 4 });
+    expect(shards()).toBe(2);
+    run('adventure', { cleared: 5 });
+    expect(shards()).toBe(3);
+    run('adventure', { cleared: 6 });
+    expect(shards()).toBe(3);
+    useGame.setState({ battleVenue: NUSHI_VENUE });
+    run('boss', { won: true });
+    expect(shards()).toBe(3);
+    run('boss', { won: false });
+    expect(shards()).toBe(3);
+    run('boss', { won: true });
+    expect(shards()).toBe(4);
+    run('boss', { won: true });
+    expect(shards()).toBe(4);
+  });
+
+  it('しんわの 合体を セーブから 戻す時、減った分だけ 返る', () => {
+    const owned = { count: 1, kizuna: 0, shiny: false, seen: true };
+    useGame.setState({
+      save: { ...fresh5(), mythShards: 10, collection: { sunraio: owned, tsukikagerou: owned, gurenoh: owned, ryusei: { ...owned, count: 2 } } },
+    });
+    expect(useGame.getState().fuseMythMons('gurenoh', 'ryusei', 'honootori')).toBe(true);
+    expect(useGame.getState().save.collection.ryusei.count).toBe(1);
+    useGame.getState().importSave(useGame.getState().save);
+    expect(useGame.getState().undoLastFusion()).toBe(true);
+    expect(useGame.getState().save).toMatchObject({ mythShards: 10, collection: { ryusei: { count: 2 }, honootori: { count: 0 } } });
+    expect(useGame.getState().fuseMythMons('sunraio', 'tsukikagerou', 'akebono')).toBe(true);
+    useGame.getState().importSave(useGame.getState().save);
+    expect(useGame.getState().undoLastFusion()).toBe(true);
+    expect(useGame.getState().save).toMatchObject({ mythShards: 10, collection: { sunraio: { count: 1 }, tsukikagerou: { count: 1 }, akebono: { count: 0 } } });
+    expect(useGame.getState().undoLastFusion()).toBe(false);
+  });
+
+  it('100たい きねんは 1回だけ。チケット・かけら・旧★4が 復元できる', () => {
+    const save = fresh5();
+    const ids = [...WILD_IDS, ...LEGEND_IDS, ...MYTH_IDS];
+    const found = Object.fromEntries(ids.slice(0, -2).map((id) => [id, { count: 1, kizuna: 0, shiny: false }]));
+    const stages = Object.fromEntries(STAGE_ORDER.map((dan) => [dan, { unlocked: true, bossUnlocked: true, bossDefeated: true }]));
+    useGame.setState({ save: { ...save, collection: found, stages, party: ['gurenoh', 'honootori'] } });
+    const claim = useGame.getState().claimZukanAnniversary;
+    expect(claim()).toBe(false);
+    useGame.setState({ save: { ...useGame.getState().save, collection: { ...found, akebono: { count: 1, kizuna: 0, shiny: false } } } });
+    expect(claim()).toBe(true);
+    expect(claim()).toBe(false);
+    const restored = mergeSave(useGame.getState().save);
+    expect(restored).toMatchObject({ mythShards: 2, commemorativeTicket: true, zukanAnniversary: true, party: ['gurenoh', 'honootori'] });
+    expect(restored.collection.gurenoh.count).toBe(1);
+    expect(useGame.getState().drawDailyGacha()).toMatchObject({ shiny: true, free: true, rateUp: true });
+    expect(useGame.getState().save.commemorativeTicket).toBe(false);
   });
 });

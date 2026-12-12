@@ -27,7 +27,7 @@ import { spilloverHits } from './battle';
 import { ISLAND_MONS, MONS, rarityOf, rolesOf, typeOf, wildRarityOf, type MonType, type Role } from '../data/monsters';
 import { enemyAttackWith, pursuitWith, PARTNER_PURSUIT, teamMatchup, TRIANGLE, weakAgainst } from './affinity';
 import type { Collection } from './gacha';
-import { damageTaken, PARTY_SIZE, rolePower, teamStats, type Party, type TeamStats } from './party';
+import { canPlaceMember, damageTaken, rolePower, teamStats, type Party, type TeamStats } from './party';
 import { makeQuestion } from './questions';
 import { pick, shuffle, type Rng } from './rng';
 import { BASE_UNIT, scaled, toUnit, unitOf } from './scale';
@@ -334,8 +334,8 @@ export function forecastWall(
       skills.forEach((sk, idx) => {
         if (Math.floor(firstTries / sk.maxGauge) > skillFired[idx]) {
           skillFired[idx] += 1;
-          if (sk.kind === 'hp') partyHp = Math.min(team.maxHp, partyHp + skillHealValue(sk, unit));
-          else if (sk.kind === 'def') {
+          if (sk.kind === 'hp' || sk.kind === 'kuku') partyHp = Math.min(team.maxHp, partyHp + skillHealValue(sk, unit));
+          if (sk.kind === 'def' || sk.kind === 'kuku') {
             barrier = Math.max(barrier, sk.barrierHits);
             barrierHalf = Math.max(barrierHalf, sk.barrierHalfHits);
           } else if (sk.kind === 'sp') dmg += sk.extraHits * dan * 5;
@@ -509,8 +509,12 @@ export function recommendForWall(
     return { ratio: f.ratio, downs: f.downs, power: party.reduce((n, id) => n + rolePower(id, roles), 0) };
   };
   const combos: string[][] = [];
-  if (mine.length < PARTY_SIZE) combos.push(mine.slice());
-  for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) combos.push([mine[i], mine[j]]);
+  for (let i = 0; i < mine.length; i++) {
+    for (let j = i + 1; j < mine.length; j++) {
+      if (canPlaceMember([mine[i]], mine[j])) combos.push([mine[i], mine[j]]);
+    }
+  }
+  if (combos.length === 0) combos.push(...mine.map((id) => [id]));
   let best = combos[0];
   let bestScore = score(best);
   for (const c of combos.slice(1)) {

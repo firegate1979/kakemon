@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVOLVES_TO, evolvesTo, isLegendId, LEGEND_IDS, legendOfType, MONS, PARTNERS, rarityOf, ROLE_VALUES, rolesOf, typeOf, WILD_5, WILD_IDS } from '../data/monsters';
+import { EVOLVES_TO, evolvesTo, isLegendId, LEGEND_IDS, MONS, PARTNERS, rarityOf, ROLE_VALUES, rolesOf, typeOf, WILD_5, WILD_IDS } from '../data/monsters';
 import {
   bestMaterials,
   canBeBase,
@@ -345,7 +345,6 @@ describe('★3 スーパーレア → ★4 でんせつ（100pt の がったい
   it('どの ★3 も おなじ ぞくせいの でんせつへ（5ぞくせい ぜんぶに ★3 の 入口が ある）', () => {
     expect(star3.length).toBeGreaterThanOrEqual(5);
     for (const id of star3) {
-      expect(evolvesTo(id)).toBe(legendOfType(typeOf(id)));
       expect(isLegendId(evolvesTo(id)!)).toBe(true);
       expect(typeOf(evolvesTo(id)!)).toBe(typeOf(id));
     }
@@ -459,7 +458,6 @@ describe('★3 スーパーレア → ★4 でんせつ（100pt の がったい
   it('でんせつは ★3 より つよい（おなじ ロールの値が 上）。でも こたえ＝ダメージは かわらない', () => {
     for (const role of ['atk', 'hp', 'def', 'sp'] as const) {
       const v = ROLE_VALUES[role];
-      expect(v).toHaveLength(4);
       expect(v[3]).toBeGreaterThan(v[2]);
     }
     for (const id of LEGEND_IDS) {

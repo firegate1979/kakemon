@@ -24,7 +24,7 @@ interface FilterBarProps {
   className?: string;
 }
 
-const DEFAULT_RARITY_OPTIONS: readonly RarityFilter[] = ['all', 4, 3, 2, 1];
+const DEFAULT_RARITY_OPTIONS: readonly RarityFilter[] = ['all', 5, 4, 3, 2, 1];
 
 /** 一覧の すぐ上に おく 2だん フィルターバー（1だん目: ★・カテゴリ＋並びかえ / 2だん目: ぞくせい丸チップ＋かず）。 */
 export function MonsterFilterBar({

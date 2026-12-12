@@ -448,6 +448,11 @@ describe('セーブデータの後方互換', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
         'collection',
+        'commemorativeTicket',
+        'mythDungeonDay',
+        'mythRematchDay',
+        'mythShards',
+        'zukanAnniversary',
         'currentDan',
         'dailyDay',
         'dailyTickets',

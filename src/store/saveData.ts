@@ -2,7 +2,7 @@
  * セーブデータの形と、読みこみ時の後方互換（Vitest でテスト）。
  * zustand や localStorage には さわらない純粋なロジック。
  */
-import type { PartnerKey } from '../data/monsters';
+import { rarityOf, typeOf, type PartnerKey } from '../data/monsters';
 import { isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
@@ -26,6 +26,7 @@ import {
   type SugorokuNodeId,
 } from '../engine/quest';
 import { normalizeParty, PARTY_POOL, partyCollection, recommendParty, type Party } from '../engine/party';
+import { awardKuku, freshShinwa, MYTH_RECIPES, type ShinwaState } from '../engine/shinwa';
 import { SESSION_LENGTH, type Difficulty } from '../engine/session';
 import { MULTIPLIERS, type FactState, type Mastery, type MasteryMap } from '../engine/types';
 import { WALL_TILES, type WallTile } from '../engine/wall';
@@ -78,7 +79,7 @@ export interface StageProgress {
 export const SAVE_VERSION = 5;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
-export interface SaveData extends DailyState, DungeonState {
+export interface SaveData extends DailyState, DungeonState, ShinwaState {
   saveVersion: number;
   partner: PartnerKey | null;
   partnerStage: 1 | 2;
@@ -183,6 +184,8 @@ export function freshSave(): SaveData {
     dice: 0,
     powerUp: false,
     ...freshDaily(),
+    commemorativeTicket: false,
+    ...freshShinwa(),
     ...freshDungeon(),
   };
 }
@@ -301,7 +304,13 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
   if (!isObject(v)) return null;
   const { baseId, targetId, materials } = v;
   if (typeof baseId !== 'string' || typeof targetId !== 'string' || !Array.isArray(materials)) return null;
-  if (!materials.every((m): m is string => typeof m === 'string') || materials.length === 0) return null;
+  if (!materials.every((m): m is string => typeof m === 'string')) return null;
+  const myth = v.myth === true;
+  if (myth) {
+    const recipe = MYTH_RECIPES.find((r) => r.target === targetId && r.bases.some((id) => id === baseId));
+    if (!recipe || v.evolutions !== 1) return null;
+    if ('partner' in recipe ? materials.length !== 0 : materials.length !== 1 || rarityOf(materials[0]) !== 3 || typeOf(materials[0]) !== typeOf(baseId)) return null;
+  } else if (materials.length === 0) return null;
   return {
     baseId,
     targetId,
@@ -311,6 +320,7 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     evolutions: count(v.evolutions),
     targetWasNew: v.targetWasNew === true,
     ...(v.shinyGained === true ? { shinyGained: true } : {}),
+    ...(myth ? { myth: true } : {}),
   };
 }
 
@@ -419,7 +429,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const introDans = Array.isArray(rest.introDans) ? STAGE_ORDER.filter((dan) => (rest.introDans as unknown[]).includes(dan)) : [];
   if (fromBefore && rest.introDone === true && !introDans.includes(LEGACY_DAN)) introDans.push(LEGACY_DAN);
 
-  const collection = cleanCollection(rest.collection);
+  const collection = awardKuku(cleanCollection(rest.collection), stages, masteryByDan);
   const mine = partyMine({ collection, stages });
   const party = rest.party === undefined ? recommendParty(mine, PARTY_POOL) : normalizeParty(rest.party, mine, PARTY_POOL);
   const difficulty: Difficulty = rest.difficulty === 'easy' ? 'easy' : rest.difficulty === 'hard' ? 'hard' : 'normal';
@@ -451,6 +461,11 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     dailyTickets: Math.min(MAX_DAILY_TICKETS, count(rest.dailyTickets)),
     stamps: count(rest.stamps),
     shinyBoost: rest.shinyBoost === true,
+    commemorativeTicket: rest.commemorativeTicket === true,
+    mythShards: count(rest.mythShards),
+    mythDungeonDay: typeof rest.mythDungeonDay === 'string' && DAY_KEY.test(rest.mythDungeonDay) ? rest.mythDungeonDay : '',
+    mythRematchDay: typeof rest.mythRematchDay === 'string' && DAY_KEY.test(rest.mythRematchDay) ? rest.mythRematchDay : '',
+    zukanAnniversary: rest.zukanAnniversary === true,
     dungeonDay: typeof rest.dungeonDay === 'string' && DAY_KEY.test(rest.dungeonDay) ? rest.dungeonDay : '',
     dungeonBest: Math.min(SESSION_LENGTH, count(rest.dungeonBest)),
   };

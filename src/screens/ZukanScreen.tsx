@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, SkillBox, TypeBadge } from '../components/ui';
-import { isBossId, LEGEND_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
+import { isBossId, LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
 import { STAGE_ORDER, stageOf } from '../data/stages';
 import { isSeen } from '../engine/drops';
 import {
@@ -13,6 +13,7 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
+import { ANNIVERSARY_COUNT, MYTH_HINT, zukanFound } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
@@ -50,7 +51,10 @@ interface Entry extends FilterableMonster {
 export function ZukanScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
+  const claimAnniversary = useGame((s) => s.claimZukanAnniversary);
+  const [anniversaryOpen, setAnniversaryOpen] = useState(false);
   const line = PARTNERS[save.partner ?? 'fire'];
+  const [partnerForm, setPartnerForm] = useState<1 | 2>(save.partnerStage);
   const { portrait } = useStage();
 
   const beaten = defeatedBossIds(save);
@@ -74,22 +78,19 @@ export function ZukanScreen() {
   };
 
   const allEntries: Entry[] = [
-    ...line.forms.map((id, i) => {
-      const found = i === 0 || save.partnerStage === 2;
-      return {
-        key: id,
-        id,
-        monId: id,
-        no: zukanNoOf(id),
-        label: i === 0 ? 'あいぼう' : 'あいぼう（しんか）',
-        found,
-        seen: found,
-        count: found ? 1 : 0,
-        hasShiny: false,
-        kizuna: null,
-        partner: true,
-      };
-    }),
+    {
+      key: line.forms[0],
+      id: line.forms[0],
+      monId: line.forms[partnerForm - 1],
+      no: 1,
+      label: 'あいぼう',
+      found: true,
+      seen: true,
+      count: 1,
+      hasShiny: false,
+      kizuna: null,
+      partner: true,
+    },
     ...STAGE_ORDER.flatMap((d) => {
       const s = stageOf(d);
       if (!s.playable) return [];
@@ -112,24 +113,8 @@ export function ZukanScreen() {
       }
       return list;
     }),
-    ...LEGEND_IDS.map((id) => {
-      const c = save.collection[id];
-      const found = (c?.count ?? 0) > 0;
-      return {
-        key: id,
-        id,
-        monId: id,
-        no: zukanNoOf(id),
-        label: `★4 ${RARITY_LABEL[4]}`,
-        found,
-        seen: found,
-        count: c?.count ?? 0,
-        hasShiny: !!c?.shiny,
-        kizuna: null,
-        rarity: 4 as Rarity,
-        legend: true,
-      };
-    }),
+    ...LEGEND_IDS.map((id) => ({ ...wildEntry(id), legend: true })),
+    ...MYTH_IDS.map(wildEntry),
   ];
 
   const [rarity, setRarity] = useState<RarityFilter>('all');
@@ -149,11 +134,7 @@ export function ZukanScreen() {
   const mon = MONS[entry.monId];
   const showShiny = shiny && entry.hasShiny;
   // みつけた数: あいぼう 1 ＋ やせい ＋ たおした ぬし ＋ でんせつ
-  const foundCount =
-    1 +
-    STAGE_ORDER.reduce((n, d) => n + stageOf(d).wildIds.filter((id) => (save.collection[id]?.count ?? 0) > 0).length, 0) +
-    beaten.length +
-    LEGEND_IDS.filter((id) => (save.collection[id]?.count ?? 0) > 0).length;
+  const foundCount = zukanFound(save.collection, beaten.length);
 
   const select = (key: string) => {
     setSelected(key);
@@ -167,6 +148,9 @@ export function ZukanScreen() {
         <h1 className="home-title outlined">かけモン ずかん</h1>
         <span className="zukan-count">
           みつけた <b>{foundCount}</b> / {ZUKAN_TOTAL}
+          {foundCount >= ANNIVERSARY_COUNT && !save.zukanAnniversary && (
+            <button className="btn btn-small zukan-anniversary" onClick={() => setAnniversaryOpen(true)}>100たい きねん！</button>
+          )}
         </span>
       </header>
 
@@ -178,7 +162,7 @@ export function ZukanScreen() {
           onRarityChange={setRarity}
           onTypeChange={setTypeFilter}
           onSortToggle={() => setSort((s) => nextSortMode(s, ['no', 'rarity', 'count']))}
-          rarityOptions={['all', 4, 3, 2, 1, 'boss', 'partner']}
+          rarityOptions={['all', 5, 4, 3, 2, 1, 'boss', 'partner']}
           count={filteredEntries.length}
           total={allEntries.length}
           className="zukan-filter"
@@ -207,7 +191,7 @@ export function ZukanScreen() {
                   {e.count > 1 && <span className="zukan-cell-count">×{e.count}</span>}
                   {e.rarity && (
                     <span className="zukan-cell-stars">
-                      <RarityStars rarity={e.rarity} size={portrait ? (e.rarity === 4 ? 9 : 10) : e.rarity === 4 ? 13 : 14} />
+                      <RarityStars rarity={e.rarity} size={portrait ? (e.rarity >= 4 ? 8 : 10) : e.rarity >= 4 ? 12 : 14} />
                     </span>
                   )}
                   {e.bossOf !== undefined && <span className="zukan-cell-nushi">ぬし</span>}
@@ -218,7 +202,7 @@ export function ZukanScreen() {
           )}
         </div>
 
-        <aside className="zukan-detail">
+        <aside className={entry.rarity === 5 ? 'zukan-detail zukan-detail-myth' : 'zukan-detail'}>
           <span className={`zukan-label${entry.rarity ? ` zukan-label-r${entry.rarity}` : ''}`}>
             {entry.rarity ? <RarityStars rarity={entry.rarity} size={18} label /> : entry.label}
           </span>
@@ -259,6 +243,11 @@ export function ZukanScreen() {
                 </p>
               )}
               <div className="zukan-toggles">
+                {entry.partner && save.partnerStage === 2 && (
+                  <button className="btn btn-small" onClick={() => setPartnerForm((form) => form === 1 ? 2 : 1)}>
+                    {partnerForm === 1 ? 'しんかごを みる' : 'しんかまえを みる'}
+                  </button>
+                )}
                 {entry.hasShiny && (
                   <button className={`btn btn-small${showShiny ? ' btn-on' : ''}`} onClick={() => setShiny((v) => !v)}>
                     {showShiny ? 'いつもの いろ' : 'いろちがいを みる'}
@@ -270,7 +259,7 @@ export function ZukanScreen() {
             <>
               <p className="zukan-name">
                 {entry.seen ? mon.name : '？？？'}
-                {entry.legend && (
+                {(entry.legend || entry.rarity === 5) && (
                   <>
                     {' '}
                     <TypeBadge type={mon.type} />
@@ -278,7 +267,7 @@ export function ZukanScreen() {
                 )}
               </p>
               <p className="zukan-desc">
-                {entry.legend
+                {entry.rarity === 5 ? MYTH_HINT[entry.monId] : entry.legend
                   ? `${mon.type}の でんせつの かけモン。${mon.type}の ★3 スーパーレアを ベースに「がったい」で 100ポイント ためると…？`
                   : entry.seen
                     ? 'ぼうけんで であった！ モヤを はらすと なかまに なって くれるかも。'
@@ -300,6 +289,21 @@ export function ZukanScreen() {
           ホームへ
         </button>
       </div>
+      {anniversaryOpen && (
+        <div className="shinwa-dialog-back">
+          <section className="shinwa-dialog" role="dialog" aria-modal="true" aria-label="ずかん 100たい きねん">
+            <div className="zukan-anniversary-number" aria-hidden="true">100</div>
+            <h2>ずかん 100たい きねん！</h2>
+            <p>しんわの かけら ×2</p>
+            <p>いろちがい かくてい チケット ×1</p>
+            {save.zukanAnniversary ? (
+              <button className="btn btn-primary" onClick={() => setAnniversaryOpen(false)}>やったね！</button>
+            ) : (
+              <button className="btn btn-primary" autoFocus onClick={claimAnniversary}>ごほうびを もらう</button>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

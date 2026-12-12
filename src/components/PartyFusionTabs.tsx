@@ -1,3 +1,4 @@
+import { ticketCount } from '../engine/daily';
 import { evolvableBases } from '../engine/fusion';
 import { GACHA_COST } from '../engine/gacha';
 import { useStage } from '../layout/StageContext';
@@ -50,7 +51,7 @@ export function PartyFusionTabs({ active }: Props) {
 /** なかま・がったい画面のヘッダーに置く所持コイン（メダル）ボタン。タップでガチャ画面へ遷移。 */
 export function HeaderMedalButton() {
   const medals = useGame((s) => s.save.medals);
-  const tickets = useGame((s) => s.save.dailyTickets);
+  const tickets = useGame((s) => ticketCount(s.save));
   const go = useGame((s) => s.go);
   const { portrait } = useStage();
   const ready = medals >= GACHA_COST || tickets > 0;

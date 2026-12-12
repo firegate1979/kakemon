@@ -570,8 +570,10 @@ export function useAllySkill(s: BattleState, slot: number): { state: BattleState
   if (st.gauge < st.maxGauge) return null;
 
   const unit = s.team.unit ?? BASE_UNIT;
-  if (skill.kind === 'hp') {
-    if (s.partyHp >= s.team.maxHp) {
+  if (skill.kind === 'hp' || skill.kind === 'kuku') {
+    const kuku = skill.kind === 'kuku';
+    const barrier = Math.max(s.barrier ?? 0, skill.barrierHits);
+    if (s.partyHp >= s.team.maxHp && (!kuku || barrier === (s.barrier ?? 0))) {
       return {
         state: s,
         event: { slot, id: st.id, skill, action: 'noop', reason: 'げんき まんたんだよ！' },
@@ -582,8 +584,8 @@ export function useAllySkill(s: BattleState, slot: number): { state: BattleState
     const healed = nextHp - s.partyHp;
     const allySkills = list.map((x, i) => (i === slot ? { ...x, gauge: 0, armed: false } : x));
     return {
-      state: { ...s, partyHp: nextHp, allySkills, skillsUsed: (s.skillsUsed ?? 0) + 1 },
-      event: { slot, id: st.id, skill, action: 'triggered', healed },
+      state: { ...s, partyHp: nextHp, ...(kuku ? { barrier } : {}), allySkills, skillsUsed: (s.skillsUsed ?? 0) + 1 },
+      event: { slot, id: st.id, skill, action: 'triggered', healed, ...(kuku ? { barrier } : {}) },
     };
   }
   if (skill.kind === 'def') {

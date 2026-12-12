@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_ID, BOSS_IDS, MONS, RARITY_LABEL, rarityOf, ROLE_KINDS, rolesOf, roleShort, roleText, roleValue, WILD_5, WILD_IDS, ZUKAN_TOTAL, type Rarity, type RoleKind, LEGEND_IDS } from '../data/monsters';
+import { BOSS_ID, BOSS_IDS, MONS, RARITY_LABEL, rarityOf, ROLE_KINDS, rolesOf, roleShort, roleText, roleValue, WILD_5, WILD_IDS, ZUKAN_TOTAL, type Rarity, type RoleKind, LEGEND_IDS, MYTH_IDS } from '../data/monsters';
 import type { Collection } from './gacha';
 import {
   BASE_PURSUIT,
@@ -35,7 +35,7 @@ const byRarity = (r: Rarity) => WILD_5.filter((id) => rarityOf(id) === r);
 const mainRole = (id: string) => rolesOf(id)[0];
 
 describe('レア度と ロール（★が高いほど 強い）', () => {
-  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 91（やせい75＋ぬし10＋でんせつ5＋あいぼう）', () => {
+  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 101（やせい75＋ぬし10＋でんせつ10＋しんわ5＋あいぼう）', () => {
     expect(WILD_5).toHaveLength(12);
     expect(new Set(WILD_5).size).toBe(12);
     expect(byRarity(1)).toHaveLength(5);
@@ -43,9 +43,10 @@ describe('レア度と ロール（★が高いほど 強い）', () => {
     expect(byRarity(3)).toHaveLength(3);
     expect(WILD_IDS).toHaveLength(75);
     expect(BOSS_IDS).toHaveLength(10);
-    expect(LEGEND_IDS).toHaveLength(5);
-    expect(ZUKAN_TOTAL).toBe(91);
-    expect(RARITY_LABEL).toEqual({ 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア', 4: 'でんせつ' });
+    expect(LEGEND_IDS).toHaveLength(10);
+    expect(MYTH_IDS).toHaveLength(5);
+    expect(ZUKAN_TOTAL).toBe(101);
+    expect(RARITY_LABEL).toEqual({ 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア', 4: 'でんせつ', 5: 'しんわ' });
   });
 
   it('全員に なまえ・せつめい・ロールが ある', () => {
@@ -216,9 +217,9 @@ describe('パーティの ちから（ロールは たし算）', () => {
 
 describe('ぬし ゴッチを なかまに（たおした あとだけ）', () => {
   it('なかまに できるのは やせいモン ぜんぶ ＋ しまの ぬし ＋ ★4 でんせつ', () => {
-    expect(PARTY_POOL).toEqual([...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS]);
+    expect(PARTY_POOL).toEqual([...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS, ...MYTH_IDS]);
     expect(PARTY_POOL.slice(0, 12)).toEqual(WILD_5);
-    expect(new Set(PARTY_POOL).size).toBe(90);
+    expect(new Set(PARTY_POOL).size).toBe(100);
   });
 
   it('たおした ぬしだけ なかまに できる（しまごと）', () => {
@@ -388,7 +389,7 @@ describe('てきの抽選（パーティの子は てきに ならない）', ()
   it('★が高い子ほど やせいでは めずらしい', () => {
     expect(ENEMY_WEIGHT[1]).toBeGreaterThan(ENEMY_WEIGHT[2]);
     expect(ENEMY_WEIGHT[2]).toBeGreaterThan(ENEMY_WEIGHT[3]);
-    const seen: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    const seen: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     const rng = seededRng(77);
     for (let i = 0; i < 3000; i++) seen[rarityOf(pickEnemies(rng, WILD_5, [], 1)[0])]++;
     // 1ぴきあたりの 出やすさで くらべる

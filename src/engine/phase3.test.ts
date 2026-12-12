@@ -411,10 +411,10 @@ describe('おさらいデー: ひらいた しまから ミックス出題', () 
   });
 });
 
-describe('★4 でんせつ: 5ひき（ぞくせいごとに 1ぴき）', () => {
+describe('★4 でんせつ: 10ひき（ぞくせいごとに 2ひき）', () => {
   it('でんせつは ★4・ぞくせいが ぜんぶ ちがう・なまえと せつめいと いろちがいが ある', () => {
-    expect(LEGEND_IDS).toEqual(['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou']);
-    expect(LEGEND_IDS.map((id) => MONS[id].name)).toEqual(['グレンオー', 'ウズマキング', 'ダイジュオー', 'サンライオ', 'ツキカゲロウ']);
+    expect(LEGEND_IDS.slice(0, 5)).toEqual(['gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou']);
+    expect(LEGEND_IDS.slice(0, 5).map((id) => MONS[id].name)).toEqual(['グレンオー', 'ウズマキング', 'ダイジュオー', 'サンライオ', 'ツキカゲロウ']);
     expect(new Set(LEGEND_IDS.map((id) => typeOf(id))).size).toBe(5);
     for (const id of LEGEND_IDS) {
       const def = MONS[id];
@@ -422,7 +422,7 @@ describe('★4 でんせつ: 5ひき（ぞくせいごとに 1ぴき）', () => 
       expect(rarityOf(id)).toBe(4);
       expect(wildRarityOf(id)).toBe(3);
       expect(isLegendId(id)).toBe(true);
-      expect(legendOfType(def.type)).toBe(id);
+      expect(typeOf(legendOfType(def.type))).toBe(def.type);
       expect(def.desc.length).toBeGreaterThan(10);
       expect(def.shiny).toBeDefined();
       expect(def.shiny).not.toEqual(def.palette);
@@ -441,8 +441,8 @@ describe('★4 でんせつ: 5ひき（ぞくせいごとに 1ぴき）', () => 
   });
 
   it('ロール: 1つめは ★4 の 数字（⚔+30 / ❤+100 / 🛡−20 / ✨+4）、2つめは ★3 の 数字。どの ★3・ぬし よりも つよい', () => {
-    expect(ROLE_VALUES).toEqual({ atk: [10, 15, 20, 30], hp: [20, 40, 60, 100], def: [5, 10, 15, 20], sp: [1, 2, 3, 4] });
-    const strongest = Math.max(...PARTY_POOL.filter((id) => !isLegendId(id)).map((id) => rolePower(id)));
+    expect(Object.fromEntries(Object.entries(ROLE_VALUES).map(([kind, values]) => [kind, values.slice(0, 4)]))).toEqual({ atk: [10, 15, 20, 30], hp: [20, 40, 60, 100], def: [5, 10, 15, 20], sp: [1, 2, 3, 4] });
+    const strongest = Math.max(...PARTY_POOL.filter((id) => rarityOf(id) < 4).map((id) => rolePower(id)));
     for (const id of LEGEND_IDS) {
       const roles = rolesOf(id);
       expect(roles).toHaveLength(2);

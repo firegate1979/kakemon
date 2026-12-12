@@ -16,12 +16,13 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
-import { hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
+import { canPlaceMember, hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
 import { learnedPartnerSkills, PARTNER_SKILLS } from '../engine/partnerSkills';
 import { defeatedBossIds } from '../store/saveData';
 import { unitOf } from '../engine/scale';
 import { wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
+import { MYTH_RECIPES } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { nextWallOf, recommendFor, useGame } from '../store/gameStore';
@@ -99,7 +100,8 @@ export function PartyScreen() {
   const selHasMat = selCanBase && selected ? bestMaterials(save.collection, save.evoPoints, selected).length > 0 : false;
   const selEvoTarget = selCanBase && selected ? evolvesTo(selected) : null;
   const selTargetSeen = !!selEvoTarget && ((save.collection[selEvoTarget]?.count ?? 0) > 0 || save.collection[selEvoTarget]?.seen === true);
-  const showEvoBtn = selCanEvo || selHasMat;
+  const selCanMyth = MYTH_RECIPES.some((r) => r.bases.some((id) => id === selected));
+  const showEvoBtn = selCanEvo || selHasMat || selCanMyth;
   const nextWall = nextWallOf(save);
 
   const pick = (id: string) => {
@@ -110,7 +112,7 @@ export function PartyScreen() {
 
   const onJoin = () => {
     if (!selected) return;
-    if (hasRoom(party)) {
+    if (hasRoom(party) && canPlaceMember(party, selected)) {
       joinParty(selected);
       fx()?.stars(portrait ? 270 : 330, portrait ? 190 : 210, 12, 0.8);
     } else {
@@ -181,6 +183,7 @@ export function PartyScreen() {
             </div>
             {Array.from({ length: PARTY_SIZE }, (_, slot) => {
               const id = party[slot];
+              const blocked = !!swapping && !canPlaceMember(party, swapping, slot);
               const isSwapFocus = swapping && swapBaseSlot === slot;
               const isSwapAlt = swapping && swapBaseSlot >= 0 && swapBaseSlot !== slot;
               return (
@@ -188,6 +191,7 @@ export function PartyScreen() {
                   key={slot}
                   className={`party-slot${id ? '' : ' party-slot-empty'}${id && selected === id ? ' party-slot-on' : ''}${isSwapFocus ? ' party-slot-swap-focus' : ''}${isSwapAlt ? ' party-slot-swap-alt' : ''}`}
                   onClick={() => onSlot(slot)}
+                  disabled={blocked}
                 >
                   {id && !swapping && evolvable.has(id) && (
                     <span className="party-slot-evolve" aria-label="しんか できる">
@@ -221,7 +225,7 @@ export function PartyScreen() {
                       <span className="party-slot-plus">＋</span>
                     </div>
                   )}
-                  {swapping && (
+                  {swapping && !blocked && (
                     <span className={`party-slot-swap${isSwapFocus ? ' party-slot-swap-main' : ''}`}>
                       {isSwapFocus ? 'ここを タップ！' : id ? 'こうたい' : 'ここに'}
                     </span>
@@ -234,7 +238,7 @@ export function PartyScreen() {
           <div className="party-power" aria-label="パーティの ちから">
             {swapping ? (
               <b className="party-ask">
-                {swapBaseSlot >= 0 && party[swapBaseSlot] ? `${MONS[party[swapBaseSlot]].name} と こうたい しよう！` : 'だれと こうたい する？'}
+                {swapBaseSlot >= 0 && party[swapBaseSlot] ? `${MONS[party[swapBaseSlot]].name} と こうたい しよう！` : rarityOf(swapping) === 5 && party.some((id) => rarityOf(id) === 5) ? '★5は 1ぴき。★5の子と こうたい！' : 'だれと こうたい する？'}
               </b>
             ) : (
               <>
@@ -265,7 +269,7 @@ export function PartyScreen() {
             onRarityChange={setRarity}
             onTypeChange={setTypeFilter}
             onSortToggle={() => setSort((s) => nextSortMode(s, ['rarity', 'count']))}
-            rarityOptions={['all', 4, 3, 2, 1, 'boss']}
+            rarityOptions={['all', 5, 4, 3, 2, 1, 'boss']}
             count={filteredItems.length}
             total={ownedItems.length}
             className="party-filter"
@@ -389,7 +393,7 @@ export function PartyScreen() {
                       go('fusion');
                     }}
                   >
-                    {selCanEvo ? 'しんか させる ▶' : 'がったい ▶'}
+                    {selCanMyth ? 'しんわへ ▶' : selCanEvo ? 'しんか させる ▶' : 'がったい ▶'}
                   </button>
                 )}
               </div>

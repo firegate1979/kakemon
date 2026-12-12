@@ -5,7 +5,7 @@ import { ChestIcon, DiceIcon } from '../components/icons';
 import { Backdrop, BagIcon, CrownIcon, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
-import { canDrawNext, STAMP_CARD_SIZE } from '../engine/daily';
+import { canDrawNext, nextDrawShiny, STAMP_CARD_SIZE, ticketCount } from '../engine/daily';
 import { DUNGEON_THEME_DEFS } from '../engine/dungeon';
 import { evolvableBases } from '../engine/fusion';
 import { GACHA_COST } from '../engine/gacha';
@@ -97,7 +97,7 @@ export function ResultScreen() {
 
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const canGacha = canDrawNext(save);
-  const freeGacha = save.dailyTickets > 0;
+  const freeGacha = ticketCount(save) > 0;
   const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
   const isBoss = summary.mode === 'boss';
   const dan = summary.dan;
@@ -201,7 +201,7 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!wallLost && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (wallLost ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -319,6 +319,12 @@ export function ResultScreen() {
                 <b>+{summary.diceEarned}</b>
               </li>
             )}
+            {(summary.kukuJoined || summary.mythShardsEarned > 0) && (
+              <li className="result-shinwa">
+                {summary.kukuJoined && <strong>ククノカミが なかまに！</strong>}
+                {summary.mythShardsEarned > 0 && <span>しんわの かけら <strong>+{summary.mythShardsEarned}</strong></span>}
+              </li>
+            )}
             <li className="result-stamp" ref={stampRef}>
               <span>きょうの スタンプ</span>
               <b>
@@ -391,7 +397,7 @@ export function ResultScreen() {
           {freeGacha ? (
             <button className="btn btn-gacha btn-ready btn-big btn-daily-gacha" onClick={() => go('gacha')}>
               デイリーガチャ！
-              <small>{save.shinyBoost ? 'かくりつ2ばい・いろちがい！' : 'タダ・★2★3 かくりつ2ばい！'}</small>
+              <small>{nextDrawShiny(save) ? 'かくりつ2ばい・いろちがい！' : 'タダ・★2★3 かくりつ2ばい！'}</small>
             </button>
           ) : (
             canGacha && (

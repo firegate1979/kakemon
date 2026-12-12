@@ -28,6 +28,8 @@ export interface DailyState {
   stamps: number;
   /** つぎの きょうの ガチャが いろちがい かくてい */
   shinyBoost: boolean;
+  /** 100たい きねんの、いろちがい かくていチケット。 */
+  commemorativeTicket?: boolean;
 }
 
 export function freshDaily(): DailyState {
@@ -60,8 +62,8 @@ export type DailyPhase =
   /** きょうの ガチャは もう ひいた（また あした！） */
   | 'done';
 
-export function dailyPhase(state: Pick<DailyState, 'dailyDay' | 'dailyTickets'>, today: string): DailyPhase {
-  if (state.dailyTickets > 0) return 'ticket';
+export function dailyPhase(state: Pick<DailyState, 'dailyDay' | 'dailyTickets' | 'commemorativeTicket'>, today: string): DailyPhase {
+  if (ticketCount(state) > 0) return 'ticket';
   return clearedToday(state, today) ? 'done' : 'todo';
 }
 
@@ -109,19 +111,24 @@ export function grantDaily(state: DailyState, today: string): { state: DailyStat
   };
 }
 
+/** きょうの チケット と きねんチケットを あわせた数。 */
+export function ticketCount(state: Pick<DailyState, 'dailyTickets' | 'commemorativeTicket'>): number {
+  return state.dailyTickets + Number(state.commemorativeTicket === true);
+}
+
 /** つぎの1回は いくらか（チケットが あれば タダ）。 */
-export function nextDrawCost(state: Pick<DailyState, 'dailyTickets'>): number {
-  return state.dailyTickets > 0 ? 0 : GACHA_COST;
+export function nextDrawCost(state: Pick<DailyState, 'dailyTickets' | 'commemorativeTicket'>): number {
+  return ticketCount(state) > 0 ? 0 : GACHA_COST;
 }
 
 /** つぎの1回を まわせるか（チケット か メダル20）。 */
-export function canDrawNext(state: Pick<DailyState, 'dailyTickets'> & Pick<GachaState, 'medals'>): boolean {
+export function canDrawNext(state: Pick<DailyState, 'dailyTickets' | 'commemorativeTicket'> & Pick<GachaState, 'medals'>): boolean {
   return state.medals >= nextDrawCost(state);
 }
 
 /** つぎの1回は いろちがい かくていか（チケットで ひく時だけ）。 */
-export function nextDrawShiny(state: Pick<DailyState, 'dailyTickets' | 'shinyBoost'>): boolean {
-  return state.dailyTickets > 0 && state.shinyBoost;
+export function nextDrawShiny(state: Pick<DailyState, 'dailyTickets' | 'shinyBoost' | 'commemorativeTicket'>): boolean {
+  return state.commemorativeTicket === true || (state.dailyTickets > 0 && state.shinyBoost);
 }
 
 export interface DailyDraw {
@@ -145,14 +152,16 @@ export function drawDailyGacha(
   daily: DailyState,
   pool: readonly string[],
   rng: Rng,
-  rarityOf?: (id: string) => GachaRarity | 4,
+  rarityOf?: (id: string) => GachaRarity | 4 | 5,
 ): DailyDraw {
-  if (daily.dailyTickets <= 0) throw new Error('no daily ticket');
+  if (ticketCount(daily) <= 0) throw new Error('no daily ticket');
   const boosted = nextDrawShiny(daily);
   const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: 0, forceShiny: boosted, rateUp: true });
   return {
     gacha: state,
-    daily: { ...daily, dailyTickets: daily.dailyTickets - 1, shinyBoost: boosted ? false : daily.shinyBoost },
+    daily: daily.commemorativeTicket
+      ? { ...daily, commemorativeTicket: false }
+      : { ...daily, dailyTickets: daily.dailyTickets - 1, shinyBoost: boosted ? false : daily.shinyBoost },
     result,
     free: true,
     boosted,
@@ -169,9 +178,9 @@ export function drawWithTicket(
   daily: DailyState,
   pool: readonly string[],
   rng: Rng,
-  rarityOf?: (id: string) => GachaRarity | 4,
+  rarityOf?: (id: string) => GachaRarity | 4 | 5,
 ): DailyDraw {
-  if (daily.dailyTickets > 0) return drawDailyGacha(gacha, daily, pool, rng, rarityOf);
+  if (ticketCount(daily) > 0) return drawDailyGacha(gacha, daily, pool, rng, rarityOf);
   const { state, result } = draw(gacha, pool, rng, rarityOf, { cost: GACHA_COST, forceShiny: false, rateUp: false });
   return {
     gacha: state,

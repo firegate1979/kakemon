@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
 import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
-import { evolvesTo, LEGEND_IDS, MONS, rarityOf, WILD_IDS } from '../data/monsters';
+import { evolvesTo, LEGEND_IDS, MYTH_IDS, MONS, rarityOf, WILD_IDS } from '../data/monsters';
 import { isSeen } from '../engine/drops';
 import {
   bestMaterials,
@@ -33,6 +33,8 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
+import { MYTH_RECIPES } from '../engine/shinwa';
+import { ShinwaFusion } from './ShinwaFusion';
 import { hasRoom, isInParty } from '../engine/party';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
@@ -63,6 +65,7 @@ export function FusionScreen() {
   const setFusionBase = useGame((s) => s.setFusionBase);
   const { portrait } = useStage();
   const reduced = save.reducedFx;
+  const [showShinwa, setShowShinwa] = useState(() => MYTH_RECIPES.some((r) => r.bases.some((id) => id === fusionBase)));
   const { collection, evoPoints } = save;
   const ids = WILD_IDS as readonly string[];
 
@@ -84,7 +87,7 @@ export function FusionScreen() {
     ...ids
       .filter((id) => countOf(id) > 0)
       .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id), priority: 0 })),
-    ...LEGEND_IDS
+    ...[...LEGEND_IDS, ...MYTH_IDS]
       .filter((id) => countOf(id) > 0)
       .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id), priority: -1 })),
   ];
@@ -219,6 +222,11 @@ export function FusionScreen() {
       </header>
 
       <div className="fusion-body">
+        <div className="shinwa-mode" role="group" aria-label="がったいの えらびかた">
+          <button className="btn btn-small" aria-pressed={!showShinwa} disabled={!!played} onClick={() => setShowShinwa(false)}>ポイント がったい</button>
+          <button className="btn btn-small" aria-pressed={showShinwa} disabled={!!played} onClick={() => { stopHold(); setShowShinwa(true); }}>★5 しんわ</button>
+        </div>
+        {showShinwa ? <ShinwaFusion initialBase={fusionBase} /> : <>
         <p className="fusion-guide">{guide}</p>
 
         {/* ベース ＋ そざい → しんか後 */}
@@ -323,7 +331,7 @@ export function FusionScreen() {
           onRarityChange={setRarity}
           onTypeChange={setTypeFilter}
           onSortToggle={() => setSort((s) => nextSortMode(s, ['count', 'rarity']))}
-          rarityOptions={['all', 4, 3, 2, 1]}
+          rarityOptions={['all', 5, 4, 3, 2, 1]}
           count={filteredItems.length}
           total={ownedItems.length}
           className="fusion-filter"
@@ -408,6 +416,7 @@ export function FusionScreen() {
             </span>
           </button>
         </footer>
+        </>}
       </div>
 
       {played && <FusionAnim played={played} reduced={reduced} portrait={portrait} onClose={() => setPlayed(null)} />}

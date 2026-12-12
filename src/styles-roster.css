@@ -145,13 +145,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ずかん: 1だん目に7ボタン＋並びかえが入るように 微調整（押しやすい高さ 38px は維持） */
+/* ずかん: 1だん目に8ボタン＋並びかえが入るように 微調整（高さ 38px は維持） */
 .zukan-filter .mfilter-row-rarity {
   gap: 4.5px;
 }
 
 .zukan-filter .mfilter-chip {
-  padding: 0 9px;
+  padding: 0 8px;
   font-size: 16px;
 }
 

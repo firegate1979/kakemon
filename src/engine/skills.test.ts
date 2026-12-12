@@ -67,7 +67,7 @@ const customPlan = (hpList: number[], attackList: number[], attackEvery = 2): Ba
 describe('アクティブスキル定義と★段階スケーリング', () => {
   it('全やせい・全ぬし・全でんせつはスキルを持ち、あいぼう・未知IDは null', () => {
     const playableMons = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS];
-    expect(playableMons.length).toBe(90);
+    expect(playableMons.length).toBe(95);
     for (const id of playableMons) {
       const sk = skillOf(id);
       expect(sk, id).not.toBeNull();
@@ -124,6 +124,24 @@ describe('アクティブスキル定義と★段階スケーリング', () => {
 });
 
 describe('バトル中のスキルゲージ・誤操作防止・4系統の効果', () => {
+  it('九九の まもりの 回復と バリア、しんわ編成でも こたえ・出題数・おぼえ度判定は 同じ', () => {
+    const plan = customPlan([5000], [0], 10);
+    const team = teamStats(['kukunokami', 'ryusei'], false, undefined, PARTNERS.fire.type);
+    let battle = createBattle('adventure', plan, team);
+    const solo = createBattle('adventure', plan, SOLO_TEAM);
+    expect(battle.questions).toEqual(solo.questions);
+    expect(battle.questions).toHaveLength(12);
+    for (let i = 0; i < 3; i++) {
+      const result = hit(battle);
+      expect(result.event.damage).toBe(currentQuestion(battle).answer);
+      expect(result.state.results.at(-1)).toMatchObject({ firstTryCorrect: true, usedHint: false });
+      battle = result.state;
+    }
+    const use = useAllySkill({ ...battle, partyHp: 10 }, 0)!;
+    expect(use.event).toMatchObject({ healed: 70, barrier: 2 });
+    expect(use.state).toMatchObject({ partyHp: 80, barrier: 2 });
+    expect(use.state.allySkills?.[0].gauge).toBe(0);
+  });
   it('一発正解で仲間ゲージがたまり、やり直しでは増えない・スキルOK通知が出る', () => {
     const id1 = byKindTier('hp', 3); // maxGauge 3
     const id2 = byKindTier('atk', 1); // maxGauge 5

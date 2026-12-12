@@ -23,6 +23,7 @@ import {
 } from './art';
 import { BuiltBoss, BuiltMon } from './builder';
 import { Daijuoh, Gurenoh, Sunraio, Tsukikagerou, Uzumaking } from './legends';
+import { SHINWA_ART } from './shinwaArt';
 import { BOSS_SPECS, MON_SPECS, viewOf } from './specs';
 
 interface MonProps {
@@ -73,6 +74,8 @@ const ART: Record<string, (gems?: number | boolean[]) => ReactNode> = {
 
 /** 絵を かく: 手がき（art.tsx）→ モンビルダー → ぬしビルダー の じゅんに さがす。 */
 function drawMon(id: string, gems?: number | boolean[]): ReactNode {
+  const special = SHINWA_ART[id];
+  if (special) return special();
   const hand = ART[id];
   if (hand) return hand(gems);
   const spec = MON_SPECS[id];
@@ -89,6 +92,7 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
   const vars = { '--a': pal.a, '--b': pal.b, '--c': pal.c, '--d': pal.d, '--o': pal.o } as CSSProperties;
   const showAura = aura && !silhouette && (def.rarity ?? 0) >= 3;
   const legend = showAura && def.rarity === 4;
+  const myth = showAura && def.rarity === 5;
   const cls = [
     'mon',
     bob ? 'mon-bob' : '',
@@ -96,6 +100,7 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
     shiny && !silhouette ? 'mon-shiny' : '',
     showAura ? 'mon-aura' : '',
     legend ? 'mon-aura-legend' : '',
+    myth ? 'mon-aura-myth' : '',
     className ?? '',
   ]
     .filter(Boolean)

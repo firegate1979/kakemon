@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_IDS, LEGEND_IDS, MONS, PARTNERS, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { BOSS_IDS, LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import {
   FILTER_TYPES,
   filterAndSortMonsters,
@@ -23,7 +23,7 @@ describe('モンスター フィルター・ソート（monsterFilter）', () =>
         expect(zukanNoOf(formId)).toBe(1);
       }
     }
-    const restIds = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS];
+    const restIds = [...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS, ...MYTH_IDS];
     const nos = restIds.map((id) => zukanNoOf(id));
     expect(new Set(nos).size).toBe(restIds.length);
     const sorted = nos.slice().sort((a, b) => a - b);

@@ -16,6 +16,7 @@ import './styles-home.css';
 import './styles-sugoroku.css';
 import './styles-roster.css';
 import './styles-skills.css';
+import './styles-shinwa.css';
 
 installInputGuard();
 

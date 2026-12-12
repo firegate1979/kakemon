@@ -238,7 +238,7 @@ export function PowerBadge({ roles, size = 18 }: { roles: Role[]; size?: number 
   const [main, sub] = roles;
   const text = roleShort(main, unit);
   return (
-    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}${main.level >= 4 ? ' power-badge-legend' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${roleShort(sub, unit)}` : ''}`}>
+    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}${main.level === 5 ? ' power-badge-myth' : main.level === 4 ? ' power-badge-legend' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${roleShort(sub, unit)}` : ''}`}>
       <RoleIcon kind={main.kind} size={size} />
       <b>{text}</b>
       {sub && (
@@ -276,12 +276,13 @@ export function SkillBox({ monId, compact = false }: { monId: string; compact?: 
   return (
     <div className={`active-skill-box skill-kind-${skill.kind}${compact ? ' is-compact' : ''}`}>
       <div className="active-skill-head">
-        <RoleIcon kind={skill.kind} size={compact ? 18 : 22} />
+        <RoleIcon kind={skill.kind === 'kuku' ? 'def' : skill.kind} size={compact ? 18 : 22} />
         <span className="active-skill-badge">とくぎ</span>
         <strong className="active-skill-name">{skill.name}</strong>
         <span className="active-skill-charge">{skillChargeText(skill)}</span>
       </div>
       <p className="active-skill-desc">{skillShortDesc(skill, unit)}</p>
+      {skill.tier === 5 && <p className="myth-passive"><b>しんわの ちから</b> ほかの なかまの ついげき ×1.5</p>}
     </div>
   );
 }
