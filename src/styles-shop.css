@@ -134,10 +134,6 @@
 .is-portrait .shop-product { min-height: 52px; }
 .is-portrait .shop-catalog { gap: 5px; }
 .is-portrait .gacha-screen .shop-switch button { font-size: 22px; padding: 8px 14px; }
-.result-buttons-shop .btn-big { min-width: 156px; }
-.is-portrait .result-buttons-shop { grid-template-columns: repeat(3, 1fr); }
-.is-portrait .result-buttons-shop .btn-big { min-width: 0; }
-
 .equipment-frame {
   --gear-edge: #a8acc5;
   --gear-glow: #dce1f2;
@@ -238,5 +234,12 @@
 .equipment-reward-row .equipment-icon { width: 44px; height: 40px; }
 .equipment-reward-label { display: grid; flex: 1; min-width: 0; gap: 2px; line-height: 1.2; }
 .equipment-reward-row .shop-buy { font-size: 14px; min-height: 44px; padding: 5px 7px; }
-.equipment-reward-dialog > .btn { min-height: 44px; font-size: 17px; }
+.equipment-reward-actions > .btn { min-height: 44px; font-size: 17px; }
 .gacha-equipment-tag { padding: 2px 5px; border-radius: 8px; background-color: #fff8ed; color: #4e3569; }
+
+.equipment-reward-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}

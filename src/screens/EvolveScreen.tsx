@@ -151,9 +151,14 @@ export function EvolveScreen() {
         </button>
       )}
       {stage === 'friend' && (
-        <HapticButton reduced={reduced} className="btn btn-primary btn-big evolve-button" onClick={() => go('result')}>
-          つぎへ
-        </HapticButton>
+        <div className="result-buttons evolve-result-buttons">
+          <HapticButton reduced={reduced} className="btn btn-party btn-big" onClick={() => go('party')}>
+            なかま・へんせい
+          </HapticButton>
+          <HapticButton reduced={reduced} className="btn btn-primary btn-big" onClick={() => go('result')}>
+            つぎへ
+          </HapticButton>
+        </div>
       )}
       {(stage === 'before' || stage === 'morph') && <p className="skip-note">タップで スキップ</p>}
     </div>

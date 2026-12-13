@@ -2018,13 +2018,6 @@ ul {
   animation: pop-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 
-.result-only {
-  position: absolute;
-  left: 362px;
-  top: 340px;
-  width: 300px;
-}
-
 .result-main {
   position: absolute;
   left: 0;
@@ -2129,12 +2122,24 @@ ul {
   bottom: 30px;
   display: flex;
   justify-content: center;
-  gap: 22px;
+  gap: 12px;
+  padding-inline: 20px;
 }
 
 .result-buttons .btn-big {
-  padding: 12px 30px;
-  font-size: 30px;
+  min-width: 0;
+  padding: 8px 18px;
+  font-size: 25px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.result-buttons .btn-big small {
+  font-size: 16px;
+}
+
+.evolve-result-buttons {
+  z-index: 7;
 }
 
 /* ───────── ガチャ ───────── */

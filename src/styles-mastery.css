@@ -159,18 +159,3 @@
 .is-landscape .result-with-scout:has(.result-review) .result-notice { left: 39%; right: 4%; }
 .is-portrait .scout-invite { position: relative; left: auto; top: auto; transform: none; margin: 5px 0; flex: none; }
 .is-portrait .result-with-scout .result-review, .is-portrait .result-with-scout .result-notice { top: auto; }
-
-.is-portrait .result-with-scout .result-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-}
-.is-portrait .result-with-scout .result-buttons .btn-big {
-  min-width: 0;
-  padding: 5px 8px;
-  min-height: 58px;
-  font-size: 23px;
-  white-space: normal;
-}
-.is-portrait .result-with-scout .result-buttons .btn-big:first-child:nth-last-child(3) { grid-column: 1 / -1; }

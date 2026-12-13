@@ -5,16 +5,18 @@ import { shopItem, type EquipmentRarity } from '../engine/shop';
 import { EquipmentIcon } from '../monsters/EquipmentArt';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { HapticButton } from './HapticButton';
 import { ChestIcon } from './icons';
 
 export function EquipmentStars({ rarity }: { rarity: EquipmentRarity }) {
   return <span className="equipment-stars" aria-label={`レアど ${rarity}`}>{'★'.repeat(rarity)}</span>;
 }
 
-export function EquipmentRewardDialog({ rewards, boss = false, close }: {
+export function EquipmentRewardDialog({ rewards, boss = false, close, openParty }: {
   rewards: readonly EquipmentReward[];
   boss?: boolean;
   close: () => void;
+  openParty?: () => void;
 }) {
   const save = useGame((s) => s.save);
   const equipItem = useGame((s) => s.equipItem);
@@ -58,7 +60,14 @@ export function EquipmentRewardDialog({ rewards, boss = false, close }: {
           );
         })}
       </ul>
-      <button type="button" className="btn btn-primary" autoFocus onClick={() => dialog.current?.close()}>やったね！</button>
+      <div className="equipment-reward-actions">
+        {openParty && (
+          <HapticButton reduced={save.reducedFx} className="btn btn-party" onClick={openParty}>
+            なかま・へんせい
+          </HapticButton>
+        )}
+        <button type="button" className="btn btn-primary" autoFocus onClick={() => dialog.current?.close()}>やったね！</button>
+      </div>
     </dialog>
   );
 }

@@ -917,47 +917,6 @@
   color: #ffe066;
 }
 
-.result-buttons-retreat .btn-big {
-  min-width: 210px;
-}
-
-.is-portrait .result-buttons-retreat {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.is-portrait .result-buttons-retreat .btn-big {
-  min-width: 0;
-  min-height: 76px;
-  padding: 6px 4px;
-  font-size: 24px;
-}
-
-.is-portrait .result-buttons-retreat .btn-big small {
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.result-buttons-wall-retreat .btn-big {
-  min-width: 170px;
-}
-
-.is-portrait .result-buttons-wall-retreat {
-  grid-template-columns: repeat(2, 1fr);
-  row-gap: 6px;
-}
-
-.is-portrait .result-buttons-wall-retreat .btn-big {
-  min-height: 50px;
-  font-size: 20px;
-  line-height: 1.1;
-}
-
-.is-portrait .result-buttons-wall-retreat .btn-big small {
-  margin-top: 2px;
-}
-
 .result-tips p {
   max-width: 430px;
   margin: 12px 0;

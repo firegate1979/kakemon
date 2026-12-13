@@ -300,16 +300,6 @@
 }
 
 /* 「きょうの ガチャを まわす！」が ならぶ時は 3つとも 少し 小さく */
-.result-buttons-daily {
-  gap: 16px;
-}
-
-.result-buttons-daily .btn-big {
-  padding: 10px 22px;
-  font-size: 27px;
-  white-space: nowrap;
-}
-
 .btn-daily-gacha small {
   font-size: 17px;
   color: #b3261a;
@@ -451,15 +441,6 @@
 .is-portrait .result-card:has(.result-stamp) {
   width: 468px;
   padding: 10px 22px 8px;
-}
-
-.is-portrait .result-buttons-daily {
-  gap: 12px;
-}
-
-.is-portrait .result-buttons-daily .btn-big {
-  padding: 6px 20px;
-  font-size: 28px;
 }
 
 .is-portrait .gacha-rateup-box {

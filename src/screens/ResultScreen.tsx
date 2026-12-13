@@ -98,13 +98,22 @@ export function ResultScreen() {
     };
   }, [earned, dropsDone, retreated]);
 
+  const partyButton = (
+    <HapticButton reduced={save.reducedFx} className="btn btn-party btn-big" onClick={() => go('party')}>
+      なかま・へんせい
+    </HapticButton>
+  );
+
   if (!summary) {
     return (
       <div className="screen result-screen">
         <Backdrop variant="day" />
-        <button className="btn btn-primary btn-big result-only" onClick={() => go('home')}>
-          ホームへ
-        </button>
+        <div className="result-buttons">
+          {partyButton}
+          <button className="btn btn-primary btn-big" onClick={() => go('home')}>
+            ホームへ
+          </button>
+        </div>
       </div>
     );
   }
@@ -397,7 +406,8 @@ export function ResultScreen() {
       {notice && <p className={notice.className}>{notice.content}</p>}
 
       {retreated ? (
-        <div className={`result-buttons result-buttons-retreat${wallLost ? ' result-buttons-wall-retreat' : ''}${shopUnlocked ? ' result-buttons-shop' : ''}`}>
+        <div className="result-buttons" inert={!dropsDone || tipsOpen}>
+          {partyButton}
           <button className="btn btn-primary btn-big" onClick={() => setTipsOpen(true)}>
             ヒント
             <small>つぎの いって</small>
@@ -419,13 +429,10 @@ export function ResultScreen() {
           {shopUnlocked && (
             <button className="btn btn-gacha btn-big" onClick={() => go('shop')}>おみせ<small>そうびで つよく</small></button>
           )}
-          <button className="btn btn-party btn-big" onClick={() => go('party')}>
-            なかま
-            <small>❤・🛡を くむ</small>
-          </button>
         </div>
       ) : (
-        <div className={`result-buttons${freeGacha ? ' result-buttons-daily' : ''}`}>
+        <div className="result-buttons" inert={!dropsDone}>
+          {partyButton}
           {freeGacha ? (
             <button className="btn btn-gacha btn-ready btn-big btn-daily-gacha" onClick={() => go('gacha')}>
               デイリーガチャ！
@@ -513,7 +520,8 @@ export function ResultScreen() {
               })}
             </ul>
             <p className="drops-note">{allOpen ? (dupDrop ? 'あまりの子は「がったい」の そざいに なるよ！' : '「なかま」で いっしょに いく子を えらべるよ！') : 'だれが 入っているかな…？'}</p>
-            <div className="dialog-buttons">
+            <div className="dialog-buttons drops-actions">
+              {allOpen && partyButton}
               <button className="btn btn-primary btn-big" onClick={() => setDropsDone(true)} disabled={!allOpen}>
                 やったね！
               </button>
@@ -523,7 +531,12 @@ export function ResultScreen() {
       )}
       {summary.kukuJoined && dropsDone && !kukuShown && <ShinwaBirth id={KUKU_REWARD} close={() => setKukuShown(true)} />}
       {summary.equipmentReward && dropsDone && (!summary.kukuJoined || kukuShown) && !equipmentShown && (
-        <EquipmentRewardDialog boss rewards={[summary.equipmentReward]} close={() => setEquipmentShown(true)} />
+        <EquipmentRewardDialog
+          boss
+          rewards={[summary.equipmentReward]}
+          close={() => setEquipmentShown(true)}
+          openParty={() => go('party')}
+        />
       )}
     </div>
   );
