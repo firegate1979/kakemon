@@ -9,6 +9,7 @@
 import { BOSS_ID, BOSS_IDS, LEGEND_IDS, MYTH_IDS, isMythId, rarityOf, rolesOf, roleValue, typeOf, WILD_IDS, type MonType, type Rarity, type Role, type RoleKind, type WildRarity } from '../data/monsters';
 import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
+import type { PlusLevels } from './fusion';
 import { weightedPick, type Rng } from './rng';
 import { equipmentEffects, type Equipment } from './shop';
 import { BASE_UNIT, monsterPower, scaled } from './scale';
@@ -74,15 +75,26 @@ export interface TeamStats {
 /** なかまなし・しんか前。 */
 export const SOLO_TEAM: TeamStats = { maxHp: BASE_HP, pursuits: [], defense: 0, specialHits: BASE_SPECIAL_HITS };
 
+export const POWER_UP_PERCENT = 8;
+
+export function powerUpMultiplier(plus: number): number {
+  return 1 + plus * POWER_UP_PERCENT / 100;
+}
+
 /** その子の ロールの数字（もっていなければ 0）。 */
-export function roleOf(id: string, kind: RoleKind, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT): number {
+export function roleOf(id: string, kind: RoleKind, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT, plus = 0): number {
   const r = roles(id).find((x) => x.kind === kind);
-  return r ? roleValue(r, unit, monsterPower(id)) : 0;
+  const value = r ? roleValue(r, unit, monsterPower(id)) : 0;
+  if (kind === 'sp') return value;
+  // Small island units can round away a pursuit or defense increase. Every level adds at least one HP.
+  if (kind === 'hp') return Math.max(value + plus, Math.round(value * powerUpMultiplier(plus)));
+  return Math.round(value * powerUpMultiplier(plus));
 }
 
 /** なかま 1体の ついげき（⚔ロールなら +10/+15/+20、ほかは +5。ほかの しまは たんい ぶん）。 */
-export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT): number {
-  return Math.max(scaled(BASE_PURSUIT * monsterPower(id), unit), roleOf(id, 'atk', roles, unit));
+export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf, unit: number = BASE_UNIT, plus = 0): number {
+  const value = Math.max(scaled(BASE_PURSUIT * monsterPower(id), unit), roleOf(id, 'atk', roles, unit));
+  return Math.round(value * powerUpMultiplier(plus));
 }
 
 /**
@@ -96,15 +108,16 @@ export function teamStats(
   partnerType?: MonType,
   unit: number = BASE_UNIT,
   equipment?: Equipment,
+  plus: PlusLevels = {},
 ): TeamStats {
   const evolved = partnerStage === true || partnerStage === 2;
   const awakened = partnerStage === 3;
   const members = party.slice(0, PARTY_SIZE);
   const mythBoost = members.some(isMythId);
-  const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles, unit), 0);
+  const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles, unit, plus[id]), 0);
   const stats: TeamStats = {
     maxHp: scaled(awakened ? 150 : evolved ? EVOLVED_HP : BASE_HP, unit) + sum('hp'),
-    pursuits: members.map((id) => Math.round(pursuitOf(id, roles, unit) * (mythBoost && !isMythId(id) ? 1.5 : 1))),
+    pursuits: members.map((id) => Math.round(pursuitOf(id, roles, unit, plus[id]) * (mythBoost && !isMythId(id) ? 1.5 : 1))),
     defense: sum('def'),
     specialHits: (awakened ? 5 : evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
@@ -151,15 +164,14 @@ export function powerMeters(team: TeamStats): PowerMeter[] {
 }
 
 /** その ロールを もつ なかま（演出で だれが 前に出るか）。強い順。 */
-export function roleOwners(party: readonly string[], kind: RoleKind, roles: (id: string) => Role[] = rolesOf): string[] {
-  return party
-    .filter((id) => roleOf(id, kind, roles) > 0)
-    .sort((x, y) => roleOf(y, kind, roles) - roleOf(x, kind, roles));
+export function roleOwners(party: readonly string[], kind: RoleKind, roles: (id: string) => Role[] = rolesOf, unit = BASE_UNIT, plus: PlusLevels = {}): string[] {
+  const value = (id: string) => roleOf(id, kind, roles, unit, plus[id]);
+  return party.filter((id) => value(id) > 0).sort((x, y) => value(y) - value(x));
 }
 
 /** なかまの つよさ（ロールの レベル合計）。★1=1 / ★2=2 / ★3=4 / ぬし=4 / ★4 でんせつ=7。 */
-export function rolePower(id: string, roles: (id: string) => Role[] = rolesOf): number {
-  return roles(id).reduce((n, r) => n + r.level, 0);
+export function rolePower(id: string, roles: (id: string) => Role[] = rolesOf, plus = 0): number {
+  return roles(id).reduce((n, r) => n + r.level, 0) * powerUpMultiplier(plus);
 }
 
 /* ───── 編成 ───── */

@@ -254,13 +254,25 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     now.stages[2] = { unlocked: true, bossUnlocked: false, bossDefeated: false };
     now.collection = { hitoden: { count: 3, kizuna: 1, shiny: false, seen: true }, tentogo: { count: 0, kizuna: 0, shiny: false, seen: true } };
     now.evoPoints = { hitoden: 60 };
-    now.lastFusion = { baseId: 'hitoden', materials: ['hitoden'], targetId: 'koinobon', pointsBefore: 0, pointsAfter: 60, evolutions: 0, targetWasNew: false };
+    now.plus = { hitoden: 1 };
+    now.lastFusion = { baseId: 'hitoden', materials: ['hitoden'], targetId: 'koinobon', pointsBefore: 0, pointsAfter: 60, plusBefore: 0, plusAfter: 1, evolutions: 0, targetWasNew: false };
     const save = mergeSave(now);
     expect(save.masteryByDan).toEqual(now.masteryByDan);
     expect(save.stages).toEqual(now.stages);
     expect(save.collection).toEqual(now.collection);
     expect(save.evoPoints).toEqual({ hitoden: 60 });
+    expect(save.plus).toEqual(now.plus);
     expect(save.lastFusion).toEqual(now.lastFusion);
+  });
+
+  it.each(['evoPoints', 'fusionPts'])('旧セーブの %s は 1pt も へらさず +値と 端数へ うつす', (key) => {
+    const migrated = mergeSave({ saveVersion: 8, [key]: { hitoden: 99, koinobon: 149, ryusei: 299 },
+      lastFusion: { baseId: 'ryusei', targetId: 'gurenoh', materials: ['ryusei'], pointsBefore: 229,
+        pointsAfter: 299, evolutions: 0, targetWasNew: false } });
+    expect(migrated.plus).toEqual({ hitoden: 1, koinobon: 1, ryusei: 3 });
+    expect(migrated.evoPoints).toEqual({ hitoden: 49, koinobon: 74, ryusei: 59 });
+    expect(migrated.lastFusion).toMatchObject({ plusBefore: 2, plusAfter: 3, pointsBefore: 69, pointsAfter: 59 });
+    expect(mergeSave(migrated)).toEqual(migrated);
   });
 
   it('こわれた 値は きれいにする（しま・だん・ポイント・であった しるし）', () => {
@@ -282,8 +294,8 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(fix({ stages: { 5: { bossDefeated: true } } }).stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
     expect(Object.keys(fix({ stages: null }).stages)).toHaveLength(19);
     expect(Object.keys(fix({ masteryByDan: 'x' }).masteryByDan)).toHaveLength(19);
-    // ポイントは 0〜99・ベースに できる子だけ
-    expect(fix({ evoPoints: { hitoden: 250, koinobon: 40.7, ryusei: 50, gurenoh: 30, gotchi: 10, nazo: 5, hanago: -3 } }).evoPoints).toEqual({ hitoden: 99, koinobon: 40, ryusei: 50 });
+    // ポイントは 0以上の せいすう・ベースに できる子だけ
+    expect(fix({ evoPoints: { hitoden: 250, koinobon: 40.7, ryusei: 50, gurenoh: 30, gotchi: 10, nazo: 5, hanago: -3 } }).evoPoints).toEqual({ hitoden: 250, koinobon: 40, ryusei: 50, gurenoh: 30, gotchi: 10 });
     expect(fix({ evoPoints: null }).evoPoints).toEqual({});
     expect(fix({ lastFusion: { baseId: 1 } }).lastFusion).toBeNull();
     expect(fix({ lastFusion: 'x' }).lastFusion).toBeNull();
@@ -494,6 +506,7 @@ describe('セーブデータの後方互換', () => {
         'dungeonDay',
         'dupStreak',
         'evoPoints',
+        'plus',
         'gachaCount',
         'introDans',
         'introDone',
@@ -574,7 +587,7 @@ describe('ぼうけんマップの すすみ（questBest）の 読みこみ', ()
   it('でんせつ（★4）の なかま・いろちがいは そのまま のこる。さいごの がったいの いろちがいの しるしも', () => {
     const now = freshSave();
     now.collection = { ...now.collection, gurenoh: { count: 2, kizuna: 0, shiny: true, seen: true }, tsukikagerou: { count: 1, kizuna: 0, shiny: false, seen: true } };
-    now.lastFusion = { baseId: 'ryusei', materials: ['ryusei', 'ryusei'], targetId: 'gurenoh', pointsBefore: 0, pointsAfter: 10, evolutions: 1, targetWasNew: true, shinyGained: true };
+    now.lastFusion = { baseId: 'ryusei', materials: ['ryusei', 'ryusei'], targetId: 'gurenoh', pointsBefore: 0, pointsAfter: 10, plusBefore: 5, plusAfter: 5, evolutions: 1, targetWasNew: true, shinyGained: true };
     const merged = mergeSave(now);
     expect(merged.collection.gurenoh).toMatchObject({ count: 2, shiny: true, seen: true });
     expect(merged.collection.tsukikagerou).toMatchObject({ count: 1, shiny: false });

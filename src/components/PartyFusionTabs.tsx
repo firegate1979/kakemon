@@ -11,7 +11,7 @@ export function PartyFusionTabs({ active }: Props) {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const setFusionBase = useGame((s) => s.setFusionBase);
-  const evolveCount = evolvableBases(save.collection, save.evoPoints).length;
+  const evolveCount = evolvableBases(save.collection, save.evoPoints, save.plus).length;
 
   return (
     <div className="pf-switch" role="tablist" aria-label="なかま・がったい">

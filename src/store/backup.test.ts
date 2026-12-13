@@ -24,7 +24,8 @@ function played(): SaveData {
   };
   save.party = ['gotchi', 'koinobon'];
   save.evoPoints = { hitoden: 60 };
-  save.lastFusion = { baseId: 'hitoden', materials: ['hitoden'], targetId: 'koinobon', pointsBefore: 0, pointsAfter: 60, evolutions: 0, targetWasNew: false };
+  save.plus = { hitoden: 1 };
+  save.lastFusion = { baseId: 'hitoden', materials: ['hitoden'], targetId: 'koinobon', pointsBefore: 0, pointsAfter: 60, plusBefore: 0, plusAfter: 1, evolutions: 0, targetWasNew: false };
   save.stamps = 11;
   save.dailyDay = '2026-12-12';
   save.dailyTickets = 1;

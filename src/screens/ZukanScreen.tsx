@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, SkillBox, TypeBadge } from '../components/ui';
 import { isBossId, LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type PartnerStage, type Rarity } from '../data/monsters';
@@ -15,6 +16,7 @@ import {
   type TypeFilter,
 } from '../engine/monsterFilter';
 import { ANNIVERSARY_COUNT, MYTH_HINT, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
+import { unitOf } from '../engine/scale';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
@@ -136,6 +138,7 @@ export function ZukanScreen() {
 
   const entry = allEntries.find((e) => e.key === selected) ?? filteredEntries[0] ?? allEntries[0];
   const mon = MONS[entry.monId];
+  const level = save.plus[entry.monId] ?? 0;
   const showShiny = shiny && entry.hasShiny;
   // みつけた数: あいぼう 1 ＋ やせい ＋ たおした ぬし ＋ でんせつ
   const foundCount = zukanFound(save.collection, beaten.length);
@@ -199,6 +202,7 @@ export function ZukanScreen() {
                   <span className="zukan-no">{`No.${e.no}`}</span>
                   <Mon id={e.monId} size={portrait ? 44 : 64} silhouette={!e.seen} gems={9} className={!e.found && e.seen ? 'mon-seen' : undefined} />
                   <span className="zukan-cell-name">{e.seen ? MONS[e.monId].name : '？？？'}</span>
+                  {e.found && <PlusBadge plus={save.plus[e.monId] ?? 0} />}
                   {e.count > 1 && <span className="zukan-cell-count">×{e.count}</span>}
                   {e.rarity && (
                     <span className="zukan-cell-stars">
@@ -234,14 +238,16 @@ export function ZukanScreen() {
           {entry.found ? (
             <>
               <p className="zukan-name">
-                {mon.name} <TypeBadge type={mon.type} />
+                {mon.name} <PlusBadge plus={level} /> <TypeBadge type={mon.type} />
               </p>
               <p className="zukan-desc">{mon.desc}</p>
               {rolesOf(entry.monId).length > 0 && (
                 <div className="zukan-skill">
                   {/* ぬしは ロールが 4つ: ふだで ならべる */}
-                  {portrait || rolesOf(entry.monId).length > 2 ? (
-                    <RoleChips roles={rolesOf(entry.monId)} size={22} />
+                  {level > 0 ? (
+                    <PowerUpStats id={entry.monId} plus={level} unit={unitOf(save.currentDan)} />
+                  ) : portrait || rolesOf(entry.monId).length > 2 ? (
+                    <RoleChips monId={entry.monId} roles={rolesOf(entry.monId)} size={22} />
                   ) : (
                     <RoleList monId={entry.monId} roles={rolesOf(entry.monId)} size={24} />
                   )}
@@ -268,7 +274,7 @@ export function ZukanScreen() {
               </p>
               <p className="zukan-desc">
                 {entry.rarity === 5 ? MYTH_HINT[entry.monId] : entry.legend
-                  ? `${mon.type}の でんせつの かけモン。${mon.type}の ★3 スーパーレアを ベースに「がったい」で 100ポイント ためると…？`
+                  ? `${mon.type}の でんせつの かけモン。${mon.type}の ★3 スーパーレアを ベースに「がったい」で +5(MAX) まで きたえて しんかさせると…？`
                   : entry.seen
                     ? 'ぼうけんで であった！ モヤを はらすと なかまに なって くれるかも。'
                     : entry.partner
@@ -295,7 +301,7 @@ export function ZukanScreen() {
               </button>
             )}
             {entry.rarity === 5 && <button className="btn btn-small zukan-altar" onClick={() => {
-              setFusionBase(entry.monId);
+              setFusionBase(entry.monId, true);
               go('fusion');
             }}>★5の さいだんへ</button>}
           </div>}

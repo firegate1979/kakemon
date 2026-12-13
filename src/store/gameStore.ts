@@ -39,7 +39,7 @@ import {
   type SugorokuNodeId,
 } from '../engine/quest';
 import type { Rng } from '../engine/rng';
-import { joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommendParty, swapIn, teamStats, type Party } from '../engine/party';
+import { joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommendParty, rolePower, swapIn, teamStats, type Party } from '../engine/party';
 import { unitOf } from '../engine/scale';
 import {
   expectedAccuracy,
@@ -272,6 +272,7 @@ interface GameStore {
   pendingSwapBase: string | null;
   /** なかま画面の「しんか させる」で がったい画面に もっていく ベースの子（保存しない） */
   fusionBase: string | null;
+  fusionAltar: boolean;
   /** とびいしを おえた・もどる時に どこへ かえるか（保存しない）。 */
   introReturnTo: 'home' | 'quest';
   /** この バトルが パワーアップ（ひっさつ まんたん開始）を つかうか（保存しない）。 */
@@ -315,7 +316,7 @@ interface GameStore {
   autoParty: () => void;
   setPendingJoin: (id: string | null, swapBase?: string | null) => void;
   /** なかま画面 → がったい画面: この子を ベースに して ひらく（null で けす） */
-  setFusionBase: (id: string | null) => void;
+  setFusionBase: (id: string | null, altar?: boolean) => void;
   setReducedFx: (on: boolean) => void;
   /** てきの つよさ。かべの スリルは「やりごたえ」で ON・「ふつう」「やさしい」で OFF に そろえる（あとから べつに きりかえられる） */
   setDifficulty: (difficulty: Difficulty) => void;
@@ -365,7 +366,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
   const minions = wallMinions(dan, tile, save.difficulty, losses);
   const mine = partyMine(save);
   const party = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
-  const team = teamStats(party, save.partnerStage, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan), save.shop.equipment);
+  const team = teamStats(party, save.partnerStage, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan), save.shop.equipment, save.plus);
   const forecast = forecastWall(
     team,
     enemy,
@@ -379,7 +380,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
   const revenge = Math.round(revengeCut(losses, save.difficulty) * 100);
   const reason = forecastReason(forecast, enemy.type, {
     emptySlot: party.length < PARTY_SIZE && PARTY_POOL.some((id) => (mine[id]?.count ?? 0) > 0 && !party.includes(id)),
-    canEvolve: evolvableBases(save.collection, save.evoPoints).length > 0,
+    canEvolve: evolvableBases(mine, save.evoPoints, save.plus).length > 0,
     revenge,
   });
   return { tile, enemy, minions, forecast, reason, losses, revenge, won };
@@ -403,13 +404,14 @@ export function recommendFor(save: SaveData): Party {
       evolved: save.partnerStage,
       partnerType,
       equipment: save.shop.equipment,
+      plus: save.plus,
       regen: WALL_DIFFICULTY[save.difficulty].regen,
       accuracy: expectedAccuracy(masteryOf(save, dan)),
       counterRate: expectedCounterRate(masteryOf(save, dan), save.difficulty),
       endless: tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     });
   }
-  return recommendParty(partyMine(save), PARTY_POOL, undefined, undefined, { partnerType });
+  return recommendParty(partyMine(save), PARTY_POOL, (id) => rolePower(id, undefined, save.plus[id]), undefined, { partnerType });
 }
 
 export const useGame = create<GameStore>()(
@@ -425,6 +427,7 @@ export const useGame = create<GameStore>()(
       pendingJoin: null,
       pendingSwapBase: null,
       fusionBase: null,
+      fusionAltar: false,
       introReturnTo: 'home',
       battlePowerUp: false,
       battleRevenge: false,
@@ -473,7 +476,7 @@ export const useGame = create<GameStore>()(
         else set({ screen: 'home' });
       },
 
-      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home', battlePowerUp: false }),
+      startNewGame: () => set({ save: freshSave(), screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
 
       choosePartner: (key) => set((s) => ({ save: { ...s.save, partner: key, partnerStage: 1 }, screen: 'intro', introReturnTo: 'home' })),
 
@@ -1031,13 +1034,13 @@ export const useGame = create<GameStore>()(
       setQuickPace: (pace) => set((s) => ({ save: { ...s.save, quickPace: pace } })),
       setWallThrill: (on) => set((s) => ({ save: { ...s.save, wallThrill: on } })),
 
-      setFusionBase: (id) => set({ fusionBase: id }),
+      setFusionBase: (id, altar = false) => set({ fusionBase: id, fusionAltar: altar }),
 
       fuseMons: (baseId, materials) => {
         const { save } = get();
         try {
-          const { collection, evoPoints, record } = fuse({ collection: save.collection, evoPoints: save.evoPoints }, baseId, materials);
-          set({ save: { ...save, collection, evoPoints, lastFusion: record } });
+          const { collection, evoPoints, plus, record } = fuse(save, baseId, materials, partyMine(save));
+          set({ save: { ...save, collection, evoPoints, plus, lastFusion: record } });
           return record;
         } catch {
           return null;
@@ -1101,21 +1104,21 @@ export const useGame = create<GameStore>()(
         const { save } = get();
         const record = save.lastFusion;
         if (!record) return false;
-        const { collection, evoPoints } = undoFusion({ collection: save.collection, evoPoints: save.evoPoints }, record);
+        const { collection, evoPoints, plus } = undoFusion(save, record);
         const recipe = record.kiwami ? kiwamiRecipe(record.targetId) : undefined;
         const stage = recipe ? stageProgress(save, recipe.dan) : null;
         const stages = recipe && stage
           ? { ...save.stages, [recipe.dan]: { ...stage, bossMarks: (stage.bossMarks ?? 0) + KIWAMI_COST } }
           : save.stages;
-        const next = { ...save, collection, evoPoints, stages, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
+        const next = { ...save, collection, evoPoints, plus, stages, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
         // しんか後の子が いなくなった時は、パーティからも 外れる（ほかの子は そのまま）
         set({ save: { ...next, party: normalizeParty(next.party, partyMine(next), PARTY_POOL) } });
         return true;
       },
 
-      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home', battlePowerUp: false }),
+      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
 
-      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, introReturnTo: 'home', battlePowerUp: false }),
+      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
     }),
     {
       name: 'kakemon-phase0-save',

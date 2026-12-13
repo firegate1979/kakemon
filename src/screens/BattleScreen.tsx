@@ -46,6 +46,7 @@ import { learnedPartnerSkills, PARTNER_GAUGE_MAX, PARTNER_SKILLS, type PartnerSk
 import { SKILL_BADGE_LABEL, skillOf } from '../engine/skills';
 import { needsAutoHint } from '../engine/mastery';
 import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
+import { PlusBadge } from '../components/PowerUpStats';
 import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../engine/wall';
 import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
@@ -201,7 +202,7 @@ export function BattleScreen() {
         ? { ...rawWallPlan, gaugeStart: SPECIAL_GAUGE_MAX }
         : rawWallPlan
       : buildAdventure(mastery, Math.random, opts);
-    const stats = teamStats(allies, save.partnerStage, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment);
+    const stats = teamStats(allies, save.partnerStage, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment, save.plus);
     const scaledPlan = plan.wall ? plan : { ...plan, enemies: plan.enemies.map((enemy) => scaleEnemyForIsland(enemy, dan)) };
     const readyPlan = revenge ? withAdventureRevenge(scaledPlan) : scaledPlan;
     return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(readyPlan), stats, partnerClears) };
@@ -952,7 +953,7 @@ export function BattleScreen() {
     const barrierFull = !!attack.barrierBlocked;
     const barrierHalfUsed = !!attack.barrierHalved;
     const barrierUsed = barrierFull || barrierHalfUsed;
-    const roleGuard = !barrierUsed && attack.blocked > 0 ? roleOwners(allies, 'def')[0] : undefined;
+    const roleGuard = !barrierUsed && attack.blocked > 0 ? roleOwners(allies, 'def', undefined, unit, save.plus)[0] : undefined;
     const guardSlot = barrierUsed ? -1 : attack.guard ? (attack.guardSlot ?? -1) : roleGuard ? allies.indexOf(roleGuard) : -1;
     const guardEl = guardSlot >= 0 ? allyRefs.current[guardSlot] : null;
     const shielded = barrierUsed || attack.guard || !!guardEl;
@@ -1731,6 +1732,7 @@ export function BattleScreen() {
                 className="ally-in"
                 style={{ animationDelay: `${0.15 + i * 0.12}s` }}
               />
+              <PlusBadge plus={save.plus[id] ?? 0} />
               {showQuestion && affinity.allies[i] !== 'even' && (
                 <span className={`affinity-mark affinity-${affinity.allies[i]}`} aria-label={affinity.allies[i] === 'good' ? 'とくい' : 'にがて'}>
                   {MATCHUP_MARK[affinity.allies[i]]}

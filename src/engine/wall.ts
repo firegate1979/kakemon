@@ -28,6 +28,7 @@ import { spilloverHits } from './battle';
 import { ISLAND_MONS, MONS, rarityOf, rolesOf, typeOf, wildRarityOf, type MonType, type Role } from '../data/monsters';
 import { enemyAttackWith, pursuitWith, PARTNER_PURSUIT, teamMatchup, TRIANGLE, weakAgainst } from './affinity';
 import type { Collection } from './gacha';
+import type { PlusLevels } from './fusion';
 import { canPlaceMember, damageTaken, rolePower, teamStats, type Party, type TeamStats } from './party';
 import { makeQuestion } from './questions';
 import { pick, shuffle, type Rng } from './rng';
@@ -533,6 +534,7 @@ export interface WallRecommendContext {
   evolved: boolean | 1 | 2 | 3;
   partnerType?: MonType;
   equipment?: Equipment;
+  plus?: PlusLevels;
   accuracy?: number;
   counterRate?: number;
   regen?: number;
@@ -556,7 +558,7 @@ export function recommendForWall(
   const unit = unitOf(ctx.dan);
   const score = (party: readonly string[]) => {
     const f = forecastWall(
-      teamStats(party, ctx.evolved, roles, ctx.partnerType, unit, ctx.equipment),
+      teamStats(party, ctx.evolved, roles, ctx.partnerType, unit, ctx.equipment, ctx.plus),
       ctx.enemy,
       ctx.dan,
       ctx.accuracy,
@@ -565,7 +567,7 @@ export function recommendForWall(
       ctx.minions,
       ctx.counterRate,
     );
-    return { ratio: f.ratio, downs: f.downs, power: party.reduce((n, id) => n + rolePower(id, roles), 0) };
+    return { ratio: f.ratio, downs: f.downs, power: party.reduce((n, id) => n + rolePower(id, roles, ctx.plus?.[id]), 0) };
   };
   const combos: string[][] = [];
   for (let i = 0; i < mine.length; i++) {
@@ -587,7 +589,7 @@ export function recommendForWall(
     }
   }
   // つよい子を 前に ならべる（同じなら ずかん順の まま）
-  return best.slice().sort((x, y) => rolePower(y, roles) - rolePower(x, roles));
+  return best.slice().sort((x, y) => rolePower(y, roles, ctx.plus?.[y]) - rolePower(x, roles, ctx.plus?.[x]));
 }
 
 /** かべの すすみ（しま 1つぶん）。 */

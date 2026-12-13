@@ -1,15 +1,18 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
+import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
 import { Backdrop, RarityStars, TypeBadge } from '../components/ui';
-import { evolvesTo, LEGEND_IDS, MYTH_IDS, MONS, rarityOf, WILD_IDS } from '../data/monsters';
+import { evolvesTo, isBossId, MONS, rarityOf, WILD_IDS } from '../data/monsters';
 import { isSeen } from '../engine/drops';
 import {
   bestMaterials,
   canBeBase,
   evolvableBases,
-  evoCostOf,
+  fusionNeed,
+  plusOf,
+  powerUpRule,
   fusionError,
   initialFusionBase,
   isSameType,
@@ -33,14 +36,14 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
-import { KIWAMI_RECIPES } from '../engine/kiwami';
-import { KUKU_REWARD, MYTH_RECIPES } from '../engine/shinwa';
 import { ShinwaFusion } from './ShinwaFusion';
-import { hasRoom, isInParty } from '../engine/party';
+import { hasRoom, isInParty, PARTY_POOL } from '../engine/party';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+import { partyMine } from '../store/saveData';
+import { unitOf } from '../engine/scale';
 
 /** ながおしの 長さ（まちがって おしても がったい しない）。 */
 export const HOLD_MS = 1000;
@@ -55,7 +58,7 @@ interface Played {
 /**
  * がったい画面: ベース（しんか させたい子）＋ そざい（あまりの子 1〜2ひき）。
  * - そざいに できるのは「あまり」だけ。どの子も さいごの 1ぴきは ぜったいに へらない。
- * - ゲージ「いま ○○ / 100 pt」が 100 に なると しんか。とどかなくても ポイントは たまる（しっぱいなし）。
+ * - ポイントが たまると +1。MAX の あとは しんかの ゲージに なる。
  * - 「ながおし 1びょう」で がったい。えんしゅつは 無音・タップで スキップ。
  */
 export function FusionScreen() {
@@ -66,16 +69,18 @@ export function FusionScreen() {
   const setFusionBase = useGame((s) => s.setFusionBase);
   const { portrait } = useStage();
   const reduced = save.reducedFx;
-  const [showShinwa, setShowShinwa] = useState(() => fusionBase === KUKU_REWARD || KIWAMI_RECIPES.some((r) => r.base === fusionBase || r.target === fusionBase) || MYTH_RECIPES.some((r) => r.target === fusionBase || r.bases.some((id) => id === fusionBase)));
-  const { collection, evoPoints } = save;
-  const ids = WILD_IDS as readonly string[];
+  const fusionAltar = useGame((s) => s.fusionAltar);
+  const [showShinwa, setShowShinwa] = useState(fusionAltar);
+  const { evoPoints, plus } = save;
+  const collection = partyMine(save);
+  const unit = unitOf(save.currentDan);
 
-  const evolvable = evolvableBases(collection, evoPoints);
+  const evolvable = evolvableBases(collection, evoPoints, plus);
   const evolvableSet = new Set(evolvable);
 
   // さいしょ: なかま画面から えらばれた子（fusionBase）がある時だけ ベースに 入れる。ふつうに ひらいた時は 未選択から
   const [baseId, setBaseId] = useState<string | null>(() => initialFusionBase(collection, fusionBase));
-  const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId) : []));
+  const [materials, setMaterials] = useState<string[]>(() => (baseId ? bestMaterials(collection, evoPoints, baseId, plus) : []));
   useEffect(() => () => setFusionBase(null), [setFusionBase]);
 
   const countOf = (id: string) => collection[id]?.count ?? 0;
@@ -84,14 +89,9 @@ export function FusionScreen() {
   const [sort, setSort] = useState<SortMode>('count');
   const rosterScrollRef = useRef<HTMLDivElement>(null);
 
-  const ownedItems: FilterableMonster[] = [
-    ...ids
-      .filter((id) => countOf(id) > 0)
-      .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id), priority: 0 })),
-    ...[...LEGEND_IDS, ...MYTH_IDS]
-      .filter((id) => countOf(id) > 0)
-      .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id), priority: -1 })),
-  ];
+  const ownedItems: FilterableMonster[] = PARTY_POOL
+    .filter((id) => countOf(id) > 0)
+    .map((id) => ({ id, no: zukanNoOf(id), count: countOf(id) }));
   const filteredItems = filterAndSortMonsters(ownedItems, { rarity, type: typeFilter, sort });
 
   useEffect(() => {
@@ -107,16 +107,24 @@ export function FusionScreen() {
   // そざいが 2ひき えらんである時に ほかの子を おすと、さいごの そざいと 入れかえる
   const kept = materials.length < MAX_MATERIALS ? materials : materials.slice(0, -1);
   const canAdd = (id: string) => spareCount(collection, id) - kept.filter((m) => m === id).length > 0;
-  const anySpare = ids.some((id) => spareCount(collection, id) > 0);
-  const anyBase = ids.some((id) => canBeBase(id) && countOf(id) > 0);
+  const anySpare = WILD_IDS.some((id) => spareCount(collection, id) > 0);
+  const anyBase = PARTY_POOL.some((id) => canBeBase(id) && countOf(id) > 0);
 
-  const preview = baseId ? previewFusion(evoPoints, baseId, materials) : null;
-  const ready = !!baseId && fusionError(collection, baseId, materials) === null;
+  const preview = baseId ? previewFusion(evoPoints, baseId, materials, plus) : null;
+  const ready = !!baseId && fusionError(collection, baseId, materials, plus) === null;
   const willEvolve = !!preview && preview.evolutions > 0;
-  const targetId = baseId ? evolvesTo(baseId) : null;
+  const level = preview?.plusBefore ?? 0;
+  const resultLevel = preview?.plusAfter ?? 0;
+  const max = baseId ? powerUpRule(baseId).max : 0;
+  const maxed = !!baseId && level === max;
+  const evoTarget = baseId && maxed ? evolvesTo(baseId) : null;
+  const targetId = evoTarget ?? baseId;
+  const evoNeed = preview?.need ?? 0;
+  const willPowerUp = resultLevel > level;
+  const nextLabel = evoTarget ? 'しんか' : level + 1 === max ? '+' + max + ' MAX' : '+' + (level + 1);
   // ★3 ベース → ★4 でんせつ への しんか
   const toLegend = !!targetId && rarityOf(targetId) === 4;
-  const before = baseId ? pointsOf(evoPoints, baseId) : 0;
+  const before = preview?.before ?? 0;
   const shownTotal = preview ? preview.total : before;
 
   const stopHold = () => {
@@ -167,7 +175,7 @@ export function FusionScreen() {
       if (canBeBase(id) && countOf(id) > 0) pickBase(id);
       return;
     }
-    if (canAdd(id)) setMaterials([...kept, id]);
+    if (evoNeed && canAdd(id)) setMaterials([...kept, id]);
   };
 
   const removeMaterial = (slot: number) => {
@@ -184,32 +192,30 @@ export function FusionScreen() {
   /** おすすめ: しんか できる子（いなければ ポイントが いちばん 入る子）と そざいを ならべる。 */
   const onAuto = () => {
     stopHold();
-    const base = baseId ?? evolvableBases(collection, evoPoints)[0] ?? ids.find((id) => canBeBase(id) && countOf(id) > 0 && bestMaterials(collection, evoPoints, id).length > 0) ?? null;
+    const base = baseId ?? evolvableBases(collection, evoPoints, plus)[0] ?? PARTY_POOL.find((id) => canBeBase(id) && countOf(id) > 0 && bestMaterials(collection, evoPoints, id, plus).length > 0) ?? null;
     if (!base) return;
     setBaseId(base);
-    setMaterials(bestMaterials(collection, evoPoints, base));
+    setMaterials(bestMaterials(collection, evoPoints, base, plus));
   };
 
   const guide = !anyBase
     ? 'ぼうけんで なかまを あつめよう！'
     : !baseId
-      ? 'だれを しんか させる？ ベースを えらんでね！'
-      : !anySpare
-        ? 'おなじ子が 2ひき いると そざいに できるよ'
-        : materials.length === 0
-          ? toLegend
-            ? '★4 でんせつへ！ ★3・★2の「あまり」が たくさん ポイントに なるよ'
-            : 'あわせる「あまり」の子を えらぼう（2ひきまで）'
+      ? 'パワーアップ させる ベースを えらんでね！'
+      : !evoNeed
+        ? 'MAX！ この子は さいこうまで そだったよ'
+        : !anySpare
+          ? 'おなじ子が 2ひき いると そざいに できるよ'
+          : evoTarget && materials.length === 0
+            ? 'MAX！ そざいを えらんで しんか させよう'
           : willEvolve
-            ? toLegend
-              ? 'ながおしで でんせつに しんか！'
-              : 'ながおしで しんか！'
-            : 'ながおしで ポイントを ためよう';
+            ? 'ながおしで しんか！'
+            : willPowerUp
+              ? 'ながおしで パワーアップ！'
+              : 'あわせる「あまり」の子を えらぼう（2ひきまで）';
 
   const slotSize = portrait ? 60 : 78;
-  const evoNeed = baseId ? evoCostOf(baseId) : 100;
-  const pct = (v: number) => `${Math.min(100, (v / evoNeed) * 100)}%`;
-
+  const pct = (v: number) => evoNeed ? Math.min(100, (v / evoNeed) * 100) + '%' : '100%';
   return (
     <div className="screen fusion-screen">
       <Backdrop variant="night" />
@@ -247,7 +253,7 @@ export function FusionScreen() {
                 </span>
                 <Mon id={baseId} size={slotSize} shiny={!!collection[baseId]?.shiny} bob />
                 <span className="fusion-slot-name">{MONS[baseId].name}</span>
-                <span className="fusion-slot-sub">へらないよ</span>
+                <span className="fusion-slot-sub"><PlusBadge plus={level} /> へらないよ</span>
               </>
             ) : (
               <>
@@ -281,8 +287,8 @@ export function FusionScreen() {
             );
           })}
           <span className="fusion-sign fusion-sign-arrow">▶</span>
-          <div className={`fusion-slot fusion-slot-target${willEvolve ? ' fusion-slot-glow' : ''}${targetId ? '' : ' fusion-slot-empty'}${toLegend ? ' fusion-slot-legend' : ''}`}>
-            <span className="fusion-slot-label">{toLegend ? 'でんせつ' : 'しんか'}</span>
+          <div className={`fusion-slot fusion-slot-target${willEvolve || willPowerUp ? ' fusion-slot-glow' : ''}${targetId ? '' : ' fusion-slot-empty'}${toLegend ? ' fusion-slot-legend' : ''}`}>
+            <span className="fusion-slot-label">{evoTarget ? (toLegend ? 'でんせつ' : 'しんか') : 'パワーアップ'}</span>
             {targetId ? (
               <>
                 <Mon
@@ -293,7 +299,8 @@ export function FusionScreen() {
                   className={isSeen(collection, targetId) && countOf(targetId) === 0 ? 'mon-seen' : undefined}
                 />
                 <span className="fusion-slot-name">{isSeen(collection, targetId) ? MONS[targetId].name : '？？？'}</span>
-                <RarityStars rarity={rarityOf(targetId)} size={portrait ? 12 : 16} />
+                                {evoTarget ? <RarityStars rarity={rarityOf(targetId)} size={portrait ? 12 : 16} /> :
+                  <PowerUpStats id={targetId} plus={willPowerUp ? resultLevel : level} unit={unit} />}
               </>
             ) : (
               <span className="fusion-slot-plus">？</span>
@@ -301,31 +308,18 @@ export function FusionScreen() {
           </div>
         </section>
 
-        {/* ゲージ: いま ○○ / {evoNeed} pt */}
-        <div className={`fusion-gauge${willEvolve ? ' fusion-gauge-full' : ''}`} aria-label={`しんかポイント ${shownTotal} / ${evoNeed}`}>
+        {baseId && <div className={'fusion-gauge' + (willEvolve || willPowerUp ? ' fusion-gauge-full' : '')}>
           <span className="fusion-gauge-text">
-            いま <b>{before}</b> / {evoNeed} pt
+            +{level} / +{max}{maxed && ' MAX'}
           </span>
           <span className="fusion-gauge-bar">
             <span className="fusion-gauge-gain" style={{ width: pct(shownTotal) }} />
             <span className="fusion-gauge-fill" style={{ width: pct(before) }} />
           </span>
           <span className="fusion-gauge-result">
-            {!preview || preview.gain === 0 ? (
-              baseId ? `あと ${evoNeed - before} pt` : `${evoNeed}pt で しんか`
-            ) : willEvolve ? (
-              <b className="fusion-gauge-evolve">
-                +{preview.gain} しんか！
-                {preview.after > 0 && <small> あまり {preview.after}pt</small>}
-              </b>
-            ) : (
-              <b>
-                +{preview.gain} → {preview.total} pt
-              </b>
-            )}
+            {evoNeed > 0 ? <>{nextLabel}・{before}{preview && preview.gain > 0 && ' +' + preview.gain}/{evoNeed}pt</> : 'きょうか かんりょう！'}
           </span>
-        </div>
-
+        </div>}
         <MonsterFilterBar
           rarity={rarity}
           type={typeFilter}
@@ -333,7 +327,7 @@ export function FusionScreen() {
           onRarityChange={setRarity}
           onTypeChange={setTypeFilter}
           onSortToggle={() => setSort((s) => nextSortMode(s, ['count', 'rarity']))}
-          rarityOptions={['all', 5, 4, 3, 2, 1]}
+          rarityOptions={['all', 5, 4, 3, 2, 1, 'boss']}
           count={filteredItems.length}
           total={ownedItems.length}
           className="fusion-filter"
@@ -356,7 +350,7 @@ export function FusionScreen() {
                 const have = countOf(id);
                 const asBase = !baseId;
                 const left = spareLeft(id);
-                const enabled = !played && (asBase ? canBeBase(id) : canAdd(id));
+                const enabled = !played && (asBase ? canBeBase(id) : evoNeed > 0 && canAdd(id));
                 const pts = baseId ? materialPoints(baseId, id) : 0;
                 return (
                   <button
@@ -367,11 +361,12 @@ export function FusionScreen() {
                     aria-label={`${MONS[id].name}（×${have}）`}
                   >
                     <Mon id={id} size={portrait ? 48 : 54} shiny={!!collection[id]?.shiny} />
-                    <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 12} />
+                    {isBossId(id) ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={portrait ? 11 : 12} />}
+                    <PlusBadge plus={plusOf(plus, id)} />
                     <span className="fusion-card-count">×{have}</span>
-                    {!canBeBase(id) && (asBase || left <= 0) && <span className="fusion-card-tag fusion-card-max">さいきょう</span>}
+                    {asBase && !fusionNeed(id, plusOf(plus, id)) && <span className="fusion-card-tag fusion-card-max">MAX</span>}
                     {asBase && canBeBase(id) && evolvableSet.has(id) && <span className="fusion-card-tag fusion-card-evolve">▲しんか</span>}
-                    {asBase && canBeBase(id) && !evolvableSet.has(id) && pointsOf(evoPoints, id) > 0 && (
+                    {asBase && canBeBase(id) && !!fusionNeed(id, plusOf(plus, id)) && !evolvableSet.has(id) && pointsOf(evoPoints, id) > 0 && (
                       <span className="fusion-card-tag fusion-card-pt">{pointsOf(evoPoints, id)}pt</span>
                     )}
                     {!asBase && left > 0 && (
@@ -379,7 +374,7 @@ export function FusionScreen() {
                         {isSameType(baseId, id) ? '◎' : ''}+{pts}
                       </span>
                     )}
-                    {!asBase && canBeBase(id) && left <= 0 && (
+                    {!asBase && left <= 0 && (
                       <span className="fusion-card-tag fusion-card-keep">{used(id) > 0 ? 'えらんだ' : 'のこす'}</span>
                     )}
                   </button>
@@ -399,7 +394,7 @@ export function FusionScreen() {
               えらびなおす
             </button>
           )}
-          <button className="btn btn-big fusion-auto" onClick={onAuto} disabled={!anyBase || !anySpare || !!played}>
+          <button className="btn btn-big fusion-auto" onClick={onAuto} disabled={!anyBase || !anySpare || (!!baseId && !evoNeed) || !!played}>
             おすすめ
           </button>
           <button
@@ -421,19 +416,20 @@ export function FusionScreen() {
         </>}
       </div>
 
-      {played && <FusionAnim played={played} reduced={reduced} portrait={portrait} onClose={() => setPlayed(null)} />}
+      {played && <FusionAnim played={played} reduced={reduced} portrait={portrait} unit={unit} onClose={() => setPlayed(null)} />}
     </div>
   );
 }
 
 /**
  * がったいの えんしゅつ（無音・約3秒・タップで スキップ）。
- * そざいが ベースに すいこまれる → ゲージが のびる → 100pt なら 光って しんか。
+ * そざいが ベースに すいこまれる → ゲージが のびる → だんかいに あわせて パワーアップ または しんか。
  * 「演出ひかえめ」では ゆれ・光・紙ふぶきを 出さない。
  */
-function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; reduced: boolean; portrait: boolean; onClose: () => void }) {
+function FusionAnim({ played, reduced, portrait, unit, onClose }: { played: Played; reduced: boolean; portrait: boolean; unit: number; onClose: () => void }) {
   const { record, preview } = played;
   const evolved = record.evolutions > 0;
+  const powered = preview.plusAfter > preview.plusBefore;
   // ★4 でんせつの たんじょう: おうごんの 光と 大きな きらめき
   const legend = evolved && rarityOf(record.targetId) === 4;
   const baseShiny = useGame((s) => !!s.save.collection[record.baseId]?.shiny);
@@ -472,8 +468,7 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
     const Tx = textRef.current;
     const center = () => stagePoint(B, 0.5, 0.5) ?? [512, 330];
     const proxy = { v: preview.before };
-    const evoNeed = evoCostOf(record.baseId);
-    const goal = evolved ? evoNeed : preview.total;
+    const goal = Math.min(preview.need, preview.total);
     const tl = gsap.timeline({ onComplete: () => setDone(true) });
     tl.set(T, { opacity: 0, scale: 0.4 }, 0).set(Tx, { opacity: 0, y: 14 }, 0).set(F, { opacity: 0 }, 0);
     // そざいが 1ぴきずつ すいこまれる
@@ -517,7 +512,14 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
         .to(Tx, { opacity: 1, y: 0, duration: 0.25, ease: 'back.out(2)' }, 2.35);
     } else {
       tl.call(() => setRevealed(true), [], 1.7)
-        .to(B, { y: -22, duration: 0.14, ease: 'power2.out', yoyo: true, repeat: 1 }, 1.7)
+        .to(B, { y: powered ? -28 : -12, scale: powered ? 1.13 : 1, duration: 0.18, ease: 'power2.out', yoyo: true, repeat: 1 }, 1.7)
+        .call(() => {
+          if (powered && !reduced) {
+            const [x, y] = center();
+            fx()?.ring(x, y, '#ffe066', 190);
+            fx()?.stars(x, y, 20, 1, ['#ffe066', '#ffffff', '#ffb347']);
+          }
+        }, [], 1.75)
         .to(Tx, { opacity: 1, y: 0, duration: 0.25, ease: 'back.out(2)' }, 1.75);
     }
     tl.to({}, { duration: 0.01 }, ANIM_SECONDS - 0.01);
@@ -536,7 +538,7 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
     tlRef.current?.progress(1);
   };
 
-  const finalPt = evolved ? preview.after : preview.total;
+  const finalPt = Math.min(preview.need, preview.total);
   return (
     <div className={`overlay fusion-anim${legend ? ' fusion-anim-legend' : ''}${legend && revealed ? ' fusion-anim-legend-on' : ''}`} onPointerDown={onTap}>
       <div className="fusion-anim-flash" ref={flashRef} aria-hidden="true" />
@@ -560,12 +562,12 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
           {evolved && <Mon id={record.targetId} size={legend ? Math.round(size * 1.12) : size} shiny={targetShiny} aura bob />}
         </div>
       </div>
-      <div className={`fusion-gauge fusion-anim-gauge${evolved && revealed ? ' fusion-gauge-full' : ''}`}>
+      <div className={`fusion-gauge fusion-anim-gauge${(evolved || powered) && revealed ? ' fusion-gauge-full' : ''}`}>
         <span className="fusion-gauge-text">
-          <b>{revealed ? finalPt : shownPt}</b> / {evoCostOf(record.baseId)} pt
+          <b>{revealed ? finalPt : shownPt}</b> / {preview.need} pt
         </span>
         <span className="fusion-gauge-bar">
-          <span className="fusion-gauge-fill" style={{ width: `${Math.min(100, ((revealed ? finalPt : shownPt) / evoCostOf(record.baseId)) * 100)}%` }} />
+          <span className="fusion-gauge-fill" style={{ width: `${Math.min(100, ((revealed ? finalPt : shownPt) / preview.need) * 100)}%` }} />
         </span>
       </div>
       <p className="fusion-anim-text" ref={textRef}>
@@ -580,11 +582,16 @@ function FusionAnim({ played, reduced, portrait, onClose }: { played: Played; re
               <TypeBadge type={MONS[record.targetId].type} /> {MONS[record.baseId].name}も いっしょだよ
             </small>
           </>
+        ) : powered ? (
+          <>
+            パワーアップ！ +{preview.plusBefore} → +{preview.plusAfter}{preview.plusAfter === powerUpRule(record.baseId).max && ' MAX'}
+            <small><PowerUpStats id={record.baseId} plus={preview.plusAfter} from={preview.plusBefore} unit={unit} /></small>
+          </>
         ) : (
           <>
             ポイントが たまった！
             <small>
-              あと {evoCostOf(record.baseId) - preview.total} pt で しんか
+              あと {preview.need - preview.total} pt で {preview.plusBefore === powerUpRule(record.baseId).max ? 'しんか' : 'パワーアップ'}
             </small>
           </>
         )}

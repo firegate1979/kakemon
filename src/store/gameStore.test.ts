@@ -408,14 +408,16 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     expect(save().collection.gotchi).toBeUndefined();
   });
 
-  it('がったい: ポイントが たまり、100pt で しんか。さいごの 1ぴきは へらない', () => {
-    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, tebukuron: 4 }) } });
+  it('がったい: ポイントが たまり、MAX の あとで しんか', () => {
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, tebukuron: 6 }) } });
     const a = useGame.getState().fuseMons('hitoden', ['tebukuron']);
     expect(a).toMatchObject({ evolutions: 0, pointsAfter: 40 });
     expect(save().evoPoints).toEqual({ hitoden: 40 });
     expect(save().lastFusion).toEqual(a);
     const b = useGame.getState().fuseMons('hitoden', ['tebukuron', 'tebukuron']);
-    expect(b).toMatchObject({ evolutions: 1, pointsAfter: 20, targetId: 'koinobon', targetWasNew: true });
+    expect(b).toMatchObject({ evolutions: 0, plusAfter: 1, pointsAfter: 70 });
+    expect(useGame.getState().fuseMons('hitoden', ['tebukuron'])).toMatchObject({ plusAfter: 2, evolutions: 0 });
+    expect(useGame.getState().fuseMons('hitoden', ['tebukuron'])).toMatchObject({ plusAfter: 2, evolutions: 1, targetId: 'koinobon' });
     expect(save().collection).toMatchObject({ hitoden: { count: 1 }, tebukuron: { count: 1 }, koinobon: { count: 1, seen: true } });
     // あまりが ない子は そざいに できない（なにも かわらない）
     const before = save();
@@ -429,7 +431,7 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
   });
 
   it('さいごの がったいを もどす（1回分）: そざい・ポイントが もどり、しんか後の子は パーティからも 外れる', () => {
-    useGame.setState({ save: { ...save(), collection: has({ hitoden: 3, tebukuron: 1 }), party: ['tebukuron'] } });
+    useGame.setState({ save: { ...save(), collection: has({ hitoden: 3, tebukuron: 1 }), plus: { hitoden: 2 }, party: ['tebukuron'] } });
     expect(useGame.getState().undoLastFusion()).toBe(false);
     useGame.getState().fuseMons('hitoden', ['hitoden', 'hitoden']);
     expect(useGame.getState().joinParty('koinobon')).toBe(true);
@@ -442,6 +444,20 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     expect(save().lastFusion).toBeNull();
     // もどせるのは 1回だけ
     expect(useGame.getState().undoLastFusion()).toBe(false);
+  });
+
+  it('たおした ぬしの 限界突破を 保存し、保護者メニューで +値と そざいを もどす', () => {
+    useGame.setState({ save: { ...save(), collection: has({ ryusei: 3 }) } });
+    expect(useGame.getState().fuseMons('gotchi', ['ryusei'])).toBeNull();
+    useGame.setState({ save: bossOpen(save(), true) });
+    expect(useGame.getState().fuseMons('gotchi', ['ryusei', 'ryusei'])).toMatchObject({ plusBefore: 0, plusAfter: 1 });
+    expect(save().collection.gotchi).toBeUndefined();
+    useGame.getState().importSave(save());
+    expect(save().plus.gotchi).toBe(1);
+    expect(useGame.getState().undoLastFusion()).toBe(true);
+    expect(save().plus.gotchi).toBe(0);
+    expect(save().collection.ryusei.count).toBe(3);
+    expect(save().stages[5].bossDefeated).toBe(true);
   });
 
   it('おすすめ へんせい: かべが のこっている しまでは かべに ◎ とくいな子を えらぶ。ぜんぶ こえたら つよい順（あいぼうの ぞくせいも 見る）', () => {
@@ -463,7 +479,7 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     expect(useGame.getState().screen).toBe('title');
     expect(save()).toMatchObject({ partner: 'water', medals: 77 });
     expect(save().collection.ryusei.count).toBe(2);
-    expect(save().evoPoints.hitoden).toBeLessThan(100);
+    expect(save().evoPoints.hitoden).toBe(250);
   });
 });
 
@@ -1485,4 +1501,11 @@ describe('装備のボーナス報酬', () => {
     expect(useGame.getState().summary?.equipmentReward).toBeNull();
     expect(useGame.getState().save.shop.owned).toEqual(['myth-shield', 'moon-shield']);
   });
+});
+
+it('チームの 強化値が かべバトルの 予報に 反映される', () => {
+  const base = { ...freshSave(), partner: 'fire' as const, currentDan: 5, party: ['koinobon', 'ryusei'] };
+  const before = wallOutlook(base, 3).forecast;
+  const after = wallOutlook({ ...base, plus: { koinobon: 4, ryusei: 5 } }, 3).forecast;
+  expect(after.ratio).toBeGreaterThan(before.ratio);
 });

@@ -1,6 +1,6 @@
 import { GEM_COLORS, RARITY_LABEL, ROLE_NAME, roleShort, roleText, TYPE_COLOR, type MonType, type Rarity, type Role, type RoleKind } from '../data/monsters';
 import type { IslandTheme } from '../data/stages';
-import { pursuitOf } from '../engine/party';
+import { pursuitOf, roleOf } from '../engine/party';
 import { monsterPower, unitOf } from '../engine/scale';
 import { skillChargeText, skillOf, skillShortDesc } from '../engine/skills';
 import type { Mastery } from '../engine/types';
@@ -201,17 +201,23 @@ export function RoleIcon({ kind, size = 28 }: { kind: RoleKind; size?: number })
   return <SparkIcon size={size} />;
 }
 
+function memberRoleShort(role: Role, unit: number, monId?: string, plus = 0): string {
+  if (!monId) return roleShort(role, unit);
+  return (role.kind === 'def' ? '−' : '+') + roleOf(monId, role.kind, undefined, unit, plus);
+}
+
 /** ロールの ふだ（アイコン＋「+10」）。full で ロールの名前も出す。 */
-export function RoleChips({ roles, size = 26, full = false }: { roles: Role[]; size?: number; full?: boolean }) {
+export function RoleChips({ roles, size = 26, full = false, monId }: { roles: Role[]; size?: number; full?: boolean; monId?: string }) {
   // 数字は いま いる しまの たんい（5のしまなら +10、2のしまなら +4）
   const unit = useGame((s) => unitOf(s.save.currentDan));
+  const plus = useGame((s) => monId ? s.save.plus[monId] ?? 0 : 0);
   return (
     <span className="skill-chips">
       {roles.map((r) => (
         <span key={r.kind} className={`skill-chip skill-chip-${r.kind}`}>
           <RoleIcon kind={r.kind} size={size} />
           {full && <span className="skill-chip-name">{ROLE_NAME[r.kind]}</span>}
-          <b>{roleShort(r, unit)}</b>
+          <b>{memberRoleShort(r, unit, monId, plus)}</b>
         </span>
       ))}
     </span>
@@ -223,8 +229,9 @@ export function RoleChips({ roles, size = 26, full = false }: { roles: Role[]; s
  * ★3 の 2つめの ロールは 小さい まるで そえる。ぬし（4つ ぜんぶ）は 絵を 4つ ならべる。
  * 色は ロールごとに きまっている（こうげき＝だいだい・たいりょく＝ピンク・ぼうぎょ＝あお・ひっさつ＝きいろ）。
  */
-export function PowerBadge({ roles, size = 18 }: { roles: Role[]; size?: number }) {
+export function PowerBadge({ roles, size = 18, monId }: { roles: Role[]; size?: number; monId?: string }) {
   const unit = useGame((s) => unitOf(s.save.currentDan));
+  const plus = useGame((s) => monId ? s.save.plus[monId] ?? 0 : 0);
   if (roles.length === 0) return null;
   if (roles.length > 2) {
     return (
@@ -236,9 +243,9 @@ export function PowerBadge({ roles, size = 18 }: { roles: Role[]; size?: number 
     );
   }
   const [main, sub] = roles;
-  const text = roleShort(main, unit);
+  const text = memberRoleShort(main, unit, monId, plus);
   return (
-    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}${main.level === 5 ? ' power-badge-myth' : main.level === 4 ? ' power-badge-legend' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${roleShort(sub, unit)}` : ''}`}>
+    <span className={`power-badge power-badge-${main.kind}${text.length >= 4 ? ' power-badge-long' : ''}${main.level === 5 ? ' power-badge-myth' : main.level === 4 ? ' power-badge-legend' : ''}`} aria-label={`${ROLE_NAME[main.kind]} ${text}${sub ? `、${ROLE_NAME[sub.kind]} ${memberRoleShort(sub, unit, monId, plus)}` : ''}`}>
       <RoleIcon kind={main.kind} size={size} />
       <b>{text}</b>
       {sub && (

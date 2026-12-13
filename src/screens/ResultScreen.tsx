@@ -108,7 +108,7 @@ export function ResultScreen() {
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const canGacha = canDrawNext(save);
   const freeGacha = ticketCount(save) > 0;
-  const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
+  const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus).length > 0;
   const isBoss = summary.mode === 'boss';
   const dan = summary.dan;
   const bossId = stageOf(dan).bossId ?? BOSS_ID;

@@ -1,13 +1,14 @@
 import { EquipmentStars } from '../components/EquipmentReward';
 import { SHOP_SLOTS, SLOT_LABELS, shopItem } from '../engine/shop';
 import { useEffect, useRef, useState } from 'react';
+import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
 import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, SkillBox, TypeBadge, TypeDot } from '../components/ui';
-import { evolvesTo, isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, typeOf, type MonType } from '../data/monsters';
+import { isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, stageOf } from '../data/stages';
 import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
-import { bestMaterials, canBeBase, evoCostOf, evolvableBases, pointsOf } from '../engine/fusion';
+import { canBeBase, fusionNeed, evolvableBases, plusOf, pointsOf, powerUpRule } from '../engine/fusion';
 import {
   filterAndSortMonsters,
   isFilterActive,
@@ -84,7 +85,7 @@ export function PartyScreen() {
   const nextSkill = PARTNER_SKILLS.find((skill) => skill.clears > clears);
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ちからの 数字は いま いる しまの たんい（だん × ○）
-  const meters = powerMeters(teamStats(party, save.partnerStage, undefined, undefined, unitOf(save.currentDan), save.shop.equipment));
+  const meters = powerMeters(teamStats(party, save.partnerStage, undefined, undefined, unitOf(save.currentDan), save.shop.equipment, save.plus));
   // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
   const recommended = recommendFor(save);
   // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
@@ -95,17 +96,17 @@ export function PartyScreen() {
   const isRecommended = recommended.length === party.length && recommended.every((id) => party.includes(id));
   const sel = selected ? MONS[selected] : null;
   const selIn = selected ? isInParty(party, selected) : false;
-  const evolvable = new Set(evolvableBases(save.collection, save.evoPoints));
+  const evolvable = new Set(evolvableBases(mine, save.evoPoints, save.plus));
   const swapBaseSlot = swapping && swapBase ? party.indexOf(swapBase) : -1;
   const selCanBase = !!selected && canBeBase(selected);
   const selEvoPt = selCanBase && selected ? pointsOf(save.evoPoints, selected) : 0;
   const selCanEvo = !!selected && evolvable.has(selected);
-  const selHasMat = selCanBase && selected ? bestMaterials(save.collection, save.evoPoints, selected).length > 0 : false;
-  const selEvoTarget = selCanBase && selected ? evolvesTo(selected) : null;
-  const selTargetSeen = !!selEvoTarget && ((save.collection[selEvoTarget]?.count ?? 0) > 0 || save.collection[selEvoTarget]?.seen === true);
+  const level = selected ? plusOf(save.plus, selected) : 0;
+  const max = selected ? powerUpRule(selected).max : 0;
+  const need = selected ? fusionNeed(selected, level) : 0;
   const selCanKiwami = KIWAMI_RECIPES.some((r) => r.base === selected);
   const selCanMyth = selCanKiwami || MYTH_RECIPES.some((r) => r.bases.some((id) => id === selected));
-  const showEvoBtn = selCanEvo || selHasMat || selCanMyth;
+  const showEvoBtn = need > 0 || selCanMyth;
   const nextWall = nextWallOf(save);
 
   const pick = (id: string) => {
@@ -209,7 +210,7 @@ export function PartyScreen() {
                       </div>
                       <div className="party-slot-meta">
                         <span className="party-slot-label">なかま {slot + 1}</span>
-                        <span className="party-slot-name">{MONS[id].name}</span>
+                        <span className="party-slot-name">{MONS[id].name} <PlusBadge plus={plusOf(save.plus, id)} /></span>
                         {rolesOf(id).length > 2 ? (
                           <span className="skill-chips">
                             <span className="skill-chip skill-chip-all">
@@ -219,7 +220,7 @@ export function PartyScreen() {
                             </span>
                           </span>
                         ) : (
-                          <RoleChips roles={rolesOf(id)} size={portrait ? 12 : 14} />
+                          <RoleChips monId={id} roles={rolesOf(id)} size={portrait ? 12 : 14} />
                         )}
                       </div>
                     </>
@@ -325,7 +326,8 @@ export function PartyScreen() {
                       </span>
                       <Mon id={id} size={portrait ? 44 : 46} shiny={!!save.collection[id]?.shiny} gems={boss ? 9 : undefined} />
                       {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={11} />}
-                      <PowerBadge roles={rolesOf(id)} size={portrait ? 15 : 16} />
+                      <PowerBadge monId={id} roles={rolesOf(id)} size={portrait ? 15 : 16} />
+                      <PlusBadge plus={plusOf(save.plus, id)} />
                       {inTeam && <span className="party-card-in">なかま</span>}
                       {evolvable.has(id) && (
                         <span className={`party-card-evolve${inTeam ? ' party-card-evolve-below' : ''}`} aria-label="しんか できる">
@@ -349,7 +351,7 @@ export function PartyScreen() {
               <div className="party-detail-info">
                 <div className="party-detail-head">
                   <p className="party-detail-name">
-                    {sel.name} <TypeBadge type={sel.type} />
+                    {sel.name} <PlusBadge plus={level} /> <TypeBadge type={sel.type} />
                   </p>
                   <p className="party-detail-rank">
                     {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? (isLegendId(selected) ? 14 : 16) : isLegendId(selected) ? 21 : 24} label={!portrait} />}
@@ -370,8 +372,10 @@ export function PartyScreen() {
                   )}
                 </p>
                 <div className="party-detail-stats">
-                  {portrait || rolesOf(selected).length > 2 ? (
-                    <RoleChips roles={rolesOf(selected)} size={portrait ? 14 : 20} />
+                  {level > 0 ? (
+                    <PowerUpStats id={selected} plus={level} unit={unitOf(save.currentDan)} />
+                  ) : portrait || rolesOf(selected).length > 2 ? (
+                    <RoleChips monId={selected} roles={rolesOf(selected)} size={portrait ? 14 : 20} />
                   ) : (
                     <RoleList monId={selected} roles={rolesOf(selected)} size={22} />
                   )}
@@ -381,14 +385,14 @@ export function PartyScreen() {
                   </p>
                 </div>
               </div>
-              {selCanBase && selEvoTarget && (
+              {selCanBase && (
                 <div className={`party-detail-evo${selCanEvo ? ' party-detail-evo-ready' : ''}`}>
                   <div className="party-detail-evo-head">
-                    <span>{selCanEvo ? `▲ しんか できる！ (${selEvoPt}pt)` : `しんか ${selEvoPt}/${evoCostOf(selected)} pt`}</span>
-                    <span>→ {selTargetSeen ? MONS[selEvoTarget].name : '？？？'}</span>
+                    <span>{level === max ? 'MAX' : '+' + level + ' / +' + max}</span>
+                    <span>{selCanEvo ? '▲ しんか できる！' : need > 0 ? (level === max ? 'しんか ' : '') + selEvoPt + '/' + need + 'pt' : 'きょうか かんりょう'}</span>
                   </div>
-                  <div className="party-detail-evo-bar" aria-label={`しんかポイント ${selEvoPt} / ${evoCostOf(selected)}`}>
-                    <span className="party-detail-evo-fill" style={{ width: `${Math.min(100, (selEvoPt / evoCostOf(selected)) * 100)}%` }} />
+                  <div className="party-detail-evo-bar" aria-label={need > 0 ? 'ポイント ' + selEvoPt + ' / ' + need : 'きょうか かんりょう'}>
+                    <span className="party-detail-evo-fill" style={{ width: `${need ? Math.min(100, (selEvoPt / need) * 100) : 100}%` }} />
                   </div>
                 </div>
               )}
@@ -406,11 +410,11 @@ export function PartyScreen() {
                   <button
                     className={`btn party-evo-btn${selCanEvo ? ' party-evo-btn-ready' : ''}`}
                     onClick={() => {
-                      setFusionBase(selected);
+                      setFusionBase(selected, !need && selCanMyth);
                       go('fusion');
                     }}
                   >
-                    {selCanKiwami ? 'きわみへ ▶' : selCanMyth ? 'しんわへ ▶' : selCanEvo ? 'しんか させる ▶' : 'がったい ▶'}
+                    {selCanEvo ? 'しんか させる ▶' : need ? 'がったい ▶' : selCanKiwami ? 'きわみへ ▶' : 'しんわへ ▶'}
                   </button>
                 )}
               </div>

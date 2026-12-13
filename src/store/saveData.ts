@@ -11,7 +11,7 @@ import { CONTINENT_ORDER, isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, 
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import { freshDungeon, type DungeonState } from '../engine/dungeon';
-import { canBeBase, evoCostOf, type EvoPoints, type FusionRecord } from '../engine/fusion';
+import { canBeBase, migrateFusionPoints, plusOf, pointsOf, type EvoPoints, type FusionRecord, type PlusLevels } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
 import {
@@ -85,7 +85,7 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
@@ -126,8 +126,9 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   sinceRare: number;
   /** ガチャ: ★3が 出ていない回数（スーパーレア天井） */
   sinceSuper: number;
-  /** がったい: ベースごとに たまっている しんかポイント（0〜99） */
+  /** がったい: ベースごとに たまっている ポイント */
   evoPoints: EvoPoints;
+  plus: PlusLevels;
   /** がったい: さいごの 1回（保護者メニューの「さいごの がったいを もどす」用） */
   lastFusion: FusionRecord | null;
   /** すごろくの サイコロの こり回数（1ぼうけん クリアで +1 / ノーミスで +2）。 */
@@ -147,6 +148,7 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
 
 /** むかしの セーブ（v1）に あった項目。読みこむ時に 新しい かたちへ うつす。 */
 interface LegacyFields {
+  fusionPts?: EvoPoints;
   mastery?: MasteryMap;
   bossUnlocked?: boolean;
   bossDefeated?: boolean;
@@ -203,6 +205,7 @@ export function freshSave(): SaveData {
     sinceRare: 0,
     sinceSuper: 0,
     evoPoints: {},
+    plus: {},
     lastFusion: null,
     dice: 0,
     powerUp: false,
@@ -319,16 +322,27 @@ function cleanCollection(v: unknown): Collection {
   return out;
 }
 
-function cleanEvoPoints(v: unknown): EvoPoints {
-  const out: EvoPoints = {};
-  if (!isObject(v)) return out;
-  for (const [id, raw] of Object.entries(v)) {
-    const n = Math.min(evoCostOf(id) - 1, count(raw));
-    if (n > 0 && canBeBase(id)) out[id] = n;
+function cleanFusionProgress(rawPoints: unknown, rawPlus: unknown, legacy: boolean) {
+  const evoPoints: EvoPoints = {};
+  const plus: PlusLevels = {};
+  if (isObject(rawPlus)) {
+    for (const id of Object.keys(rawPlus)) {
+      if (!canBeBase(id)) continue;
+      const level = plusOf(rawPlus as PlusLevels, id);
+      if (level > 0) plus[id] = level;
+    }
   }
-  return out;
+  if (isObject(rawPoints)) {
+    for (const id of Object.keys(rawPoints)) {
+      if (!canBeBase(id)) continue;
+      const points = pointsOf(rawPoints as EvoPoints, id);
+      const progress = legacy ? migrateFusionPoints(id, points) : { plus: plus[id] ?? 0, points };
+      if (progress.plus > 0) plus[id] = progress.plus;
+      if (progress.points > 0) evoPoints[id] = progress.points;
+    }
+  }
+  return { evoPoints, plus };
 }
-
 function cleanFusionRecord(v: unknown): FusionRecord | null {
   if (!isObject(v)) return null;
   const { baseId, targetId, materials } = v;
@@ -344,13 +358,20 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     if (materials.length > 0 && (
       'partner' in recipe || materials.length !== 1 || rarityOf(materials[0]) !== 3 || typeOf(materials[0]) !== typeOf(baseId)
     )) return null;
-  } else if (materials.length === 0) return null;
+  } else if (!canBeBase(baseId) || materials.length === 0) return null;
+  const readProgress = (rawPoints: unknown, rawPlus: unknown) => {
+    const points = count(rawPoints);
+    return rawPlus === undefined ? migrateFusionPoints(baseId, points) : { points, plus: plusOf({ [baseId]: count(rawPlus) }, baseId) };
+  };
+  const before = readProgress(v.pointsBefore, v.plusBefore);
+  const after = readProgress(v.pointsAfter, v.plusAfter);
   return {
     baseId,
     targetId,
     materials: materials.slice(),
-    pointsBefore: Math.min(evoCostOf(baseId) - 1, count(v.pointsBefore)),
-    pointsAfter: Math.min(evoCostOf(baseId) - 1, count(v.pointsAfter)),
+    pointsBefore: myth || kiwami ? 0 : before.points,
+    pointsAfter: myth || kiwami ? 0 : after.points,
+    ...(myth || kiwami ? {} : { plusBefore: before.plus, plusAfter: after.plus }),
     evolutions: count(v.evolutions),
     targetWasNew: v.targetWasNew === true,
     ...(v.shinyGained === true ? { shinyGained: true } : {}),
@@ -377,7 +398,7 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
 export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const base = freshSave();
   if (!saved || typeof saved !== 'object') return base;
-  const { mastery: legacyMastery, bossUnlocked: legacyUnlocked, bossDefeated: legacyDefeated, ...rest } = saved;
+  const { mastery: legacyMastery, bossUnlocked: legacyUnlocked, bossDefeated: legacyDefeated, fusionPts: legacyFusionPoints, ...rest } = saved;
   const beforeSansuStages = count(rest.saveVersion) < 7;
   // しまが ふえる まえから あそんでいた セーブ（5のしまが さいしょの しまだった）
   const fromBefore = count(rest.saveVersion) < 3 && typeof rest.partner === 'string';
@@ -485,6 +506,14 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   if (fromBefore && rest.introDone === true && !introDans.includes(LEGACY_DAN)) introDans.push(LEGACY_DAN);
 
   const collection = awardKuku(cleanCollection(rest.collection), stages, masteryByDan);
+  const legacyProgress = cleanFusionProgress(legacyFusionPoints, undefined, true);
+  const progress = cleanFusionProgress(rest.evoPoints, rest.plus, count(rest.saveVersion) < 9);
+  // Prefer the current field for IDs present in both formats.
+  for (const id of new Set([...Object.keys(legacyProgress.evoPoints), ...Object.keys(legacyProgress.plus)])) {
+    if ((isObject(rest.evoPoints) && id in rest.evoPoints) || (isObject(rest.plus) && id in rest.plus)) continue;
+    if (legacyProgress.evoPoints[id]) progress.evoPoints[id] = legacyProgress.evoPoints[id];
+    if (legacyProgress.plus[id]) progress.plus[id] = legacyProgress.plus[id];
+  }
   const mine = partyMine({ collection, stages });
   const party = rest.party === undefined ? recommendParty(mine, PARTY_POOL) : normalizeParty(rest.party, mine, PARTY_POOL);
   const difficulty: Difficulty = rest.difficulty === 'easy' ? 'easy' : rest.difficulty === 'hard' ? 'hard' : 'normal';
@@ -517,7 +546,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     wallThrill: typeof rest.wallThrill === 'boolean' ? rest.wallThrill : defaultWallThrill(difficulty),
     sinceRare: count(rest.sinceRare),
     sinceSuper: count(rest.sinceSuper),
-    evoPoints: cleanEvoPoints(rest.evoPoints),
+    ...progress,
     lastFusion: cleanFusionRecord(rest.lastFusion),
     dice: Math.min(MAX_DICE, count(rest.dice)),
     powerUp: rest.powerUp === true,

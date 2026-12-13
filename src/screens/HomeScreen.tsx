@@ -16,7 +16,7 @@ import { useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
-import { defeatedBossIds } from '../store/saveData';
+import { defeatedBossIds, partyMine } from '../store/saveData';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -46,8 +46,8 @@ export function HomeScreen() {
   const [dungeonOpen, setDungeonOpen] = useState(false);
   const enterDungeon = () => startBattle('adventure', { kind: 'dungeon', theme: theme.id, day: today, practice: dPhase === 'cleared' });
   // がったい: いますぐ しんか できる / ポイントを ためられる
-  const canEvolve = evolvableBases(save.collection, save.evoPoints).length > 0;
-  const canFuse = canFuseAny(save.collection);
+  const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus).length > 0;
+  const canFuse = canFuseAny(partyMine(save), save.plus);
   const mythReady = MYTH_RECIPES.find((recipe) => mythShardsReady(recipe.target, recipe.bases))?.target
     ?? KIWAMI_RECIPES.find((recipe) => kiwamiStatus(save, recipe).ready)?.target;
   function mythShardsReady(target: string, bases: readonly string[]) {
@@ -216,7 +216,7 @@ export function HomeScreen() {
         <button
           className={`btn btn-fusion${canEvolve || mythReady ? ' btn-ready' : ''}`}
           onClick={() => {
-            setFusionBase(mythReady ?? null);
+            setFusionBase(mythReady ?? null, !!mythReady);
             go('fusion');
           }}
         >

@@ -1,40 +1,36 @@
-/**
- * ポイントせいの「がったい しんか」（純粋なロジック。Vitest でテスト）。
- *
- * ■ やくそく:「どの子も さいごの 1ぴきは ぜったいに へらない」
- *   - そざいに できるのは「あまり」（いま いる数 − 1）だけ。おきにいりも パーティの子も きえない・ずかんも うまったまま。
- *   - ベース（しんか させたい子）は へらない。しんか後の子が 1ぴき ふえる。
- *
- * ■ ポイント（ベースの レア度で ひつような ポイントが かわる）
- *   ベース★1 → ★2（100pt）:          そざい ★1 = 40pt / ★2 = 100pt / ★3 = 100pt
- *   ベース★2 → ★3（150pt）:          そざい ★1 = 15pt / ★2 = 50pt  / ★3 = 100pt
- *   ベース★3 → ★4 でんせつ（300pt）: そざい ★1 = 5pt  / ★2 = 20pt  / ★3 = 60pt
- *   ベースと おなじ ぞくせいの そざいは +10pt。
- *   → 星が あがるほど しんかが むずかしくなる。
- *   → ★1 だけを あつめても ★3 には なりにくい（★1 そざいで 10ぴき・おなじ ぞくせいでも 6ぴき）。
- *   → でんせつは ★3 なら 5ひき（おなじ ぞくせいで 5ひき・4ひきと280pt）、★2 なら 15ひき（おなじ ぞくせいで 10ぴき）。
- *
- * ■ いろちがい
- *   いろちがいを もっている子を ベースに して しんかすると、しんか後の子も いろちがいに なる。
- *
- * ■ むだに ならない
- *   100pt に とどかなくても ポイントは ベースに たまる。100pt を こえた ぶんは つぎに もちこす。
- *   しっぱいは ない。
- */
-import { evolvesTo, MONS, rarityOf, typeOf, WILD_IDS, type WildRarity } from '../data/monsters';
+import { evolvesTo, rarityOf, typeOf, wildRarityOf, WILD_IDS, type WildRarity } from '../data/monsters';
 import type { Collection, CollectionEntry } from './gacha';
+import { PARTY_POOL } from './party';
 
-/** ベースの レア度ごとに しんかに ひつような ポイント。 */
-export const EVO_COST: Record<WildRarity, number> = {
-  1: 100,
-  2: 150,
-  3: 300,
+const POWER_UP = {
+  1: { max: 2, step: 50, evolution: 50 },
+  2: { max: 4, step: 75, evolution: 80 },
+  3: { max: 5, step: 80, evolution: 100 },
 };
-/** ベース（または レア度）の しんかに ひつような ポイント。 */
-export function evoCostOf(baseIdOrRarity: string | WildRarity): number {
-  const r = typeof baseIdOrRarity === 'number' ? baseIdOrRarity : rarityOf(baseIdOrRarity);
-  return EVO_COST[r as WildRarity] ?? 100;
+const LIMIT_BREAK = { max: 5, step: 100, evolution: 0 };
+
+export type PlusLevels = Record<string, number>;
+
+export function powerUpRule(id: string) {
+  return evolvesTo(id) ? POWER_UP[wildRarityOf(id)] : LIMIT_BREAK;
 }
+
+export function plusOf(plus: PlusLevels, id: string): number {
+  return Math.min(powerUpRule(id).max, pointsOf(plus, id));
+}
+
+export function fusionNeed(id: string, plus: number): number {
+  const rule = powerUpRule(id);
+  return plus < rule.max ? rule.step : rule.evolution;
+}
+
+/** Convert legacy points at face value. */
+export function migrateFusionPoints(id: string, points: number) {
+  const { max, step } = powerUpRule(id);
+  const plus = Math.min(max, Math.floor(points / step));
+  return { plus, points: points - plus * step };
+}
+
 /** 1かいの がったいで つかえる そざいの数。 */
 export const MAX_MATERIALS = 2;
 /** ベースと おなじ ぞくせいの そざいの ボーナス。 */
@@ -52,16 +48,18 @@ export function sameTypeBonus(_baseId: string): number {
   return SAME_TYPE_BONUS;
 }
 
-/** ベースごとに たまっている しんかポイント（0〜必要ポイント-1）。 */
+/** ベースごとに たまっている ポイント（あまった ポイントも もちこす）。 */
 export type EvoPoints = Record<string, number>;
 
 const EMPTY: CollectionEntry = { count: 0, kizuna: 0, shiny: false };
 const countOf = (c: Collection, id: string) => c[id]?.count ?? 0;
-const isWild = (id: string) => (WILD_IDS as readonly string[]).includes(id);
+const wild = new Set(WILD_IDS);
+const isWild = (id: string) => wild.has(id);
 
-/** ベースに できる子か（★1〜★3 の やせいモンで、しんか先が ある。★3 は ★4 でんせつに しんかする）。 */
+const bases = new Set(PARTY_POOL);
+
 export function canBeBase(id: string): boolean {
-  return isWild(id) && rarityOf(id) <= 3 && evolvesTo(id) !== null;
+  return bases.has(id);
 }
 
 /**
@@ -77,7 +75,7 @@ export function initialFusionBase(collection: Collection, requestedBase: string 
 /** いま たまっている ポイント。 */
 export function pointsOf(evoPoints: EvoPoints, id: string): number {
   const v = evoPoints[id];
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(evoCostOf(id) - 1, Math.floor(v)) : 0;
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(v)) : 0;
 }
 
 /** そざいに できる「あまり」の数（さいごの 1ぴきは のこす）。 */
@@ -91,11 +89,10 @@ export function isSameType(baseId: string, materialId: string): boolean {
 
 /** この そざい 1ぴきで ベースに 入る ポイント。 */
 export function materialPoints(baseId: string, materialId: string): number {
-  const baseRarity = rarityOf(baseId);
+  const baseRarity = evolvesTo(baseId) ? wildRarityOf(baseId) : 3;
   const materialRarity = rarityOf(materialId);
-  // ★4 でんせつは ベースにも そざいにも ならない
-  if (baseRarity > 3 || materialRarity > 3 || !MONS[materialId]) return 0;
-  return MATERIAL_POINTS[baseRarity as WildRarity][materialRarity as WildRarity] + (isSameType(baseId, materialId) ? sameTypeBonus(baseId) : 0);
+  if (!canBeBase(baseId) || materialRarity > 3 || !isWild(materialId)) return 0;
+  return MATERIAL_POINTS[baseRarity][materialRarity as WildRarity] + (isSameType(baseId, materialId) ? sameTypeBonus(baseId) : 0);
 }
 
 /** えらんだ そざいの中で、その子を なんびき つかっているか。 */
@@ -103,12 +100,13 @@ function usage(materials: readonly string[], id: string): number {
   return materials.filter((m) => m === id).length;
 }
 
-export type FusionError = 'no-base' | 'bad-base' | 'no-material' | 'too-many' | 'not-spare';
+export type FusionError = 'no-base' | 'bad-base' | 'no-material' | 'too-many' | 'not-spare' | 'max-power';
 
 /** この がったいが できるか。できる時は null。 */
-export function fusionError(collection: Collection, baseId: string, materials: readonly string[]): FusionError | null {
+export function fusionError(collection: Collection, baseId: string, materials: readonly string[], plus: PlusLevels = {}): FusionError | null {
   if (countOf(collection, baseId) < 1) return 'no-base';
   if (!canBeBase(baseId)) return 'bad-base';
+  if (!fusionNeed(baseId, plusOf(plus, baseId))) return 'max-power';
   if (materials.length < 1) return 'no-material';
   if (materials.length > MAX_MATERIALS) return 'too-many';
   for (const id of new Set(materials)) {
@@ -125,30 +123,32 @@ export interface FusionPreview {
   /** そざい 1ぴきずつの ポイント */
   gains: number[];
   gain: number;
+  plusBefore: number;
+  plusAfter: number;
+  need: number;
   /** before + gain */
   total: number;
-  /** しんかする 回数（0 = ポイントが たまるだけ） */
+  /** しんかする 回数（0 = ポイント または パワーアップ） */
   evolutions: number;
   /** がったいの あとに のこる ポイント（つぎに もちこす） */
   after: number;
 }
 
-/** がったいの みこみ（ゲージ「いま ○○ / 100 pt」）。 */
-export function previewFusion(evoPoints: EvoPoints, baseId: string, materials: readonly string[]): FusionPreview {
+/** Each fusion can raise one level or evolve once. Usable surplus carries forward. */
+export function previewFusion(evoPoints: EvoPoints, baseId: string, materials: readonly string[], plus: PlusLevels = {}): FusionPreview {
+  const plusBefore = plusOf(plus, baseId);
+  const need = fusionNeed(baseId, plusBefore);
+  const target = evolvesTo(baseId);
+  const max = powerUpRule(baseId).max;
   const before = pointsOf(evoPoints, baseId);
   const gains = materials.map((m) => materialPoints(baseId, m));
   const gain = gains.reduce((n, v) => n + v, 0);
-  const total = before + gain;
-  const need = evoCostOf(baseId);
-  return {
-    targetId: evolvesTo(baseId) ?? baseId,
-    before,
-    gains,
-    gain,
-    total,
-    evolutions: Math.floor(total / need),
-    after: total % need,
-  };
+  const total = Math.min(Number.MAX_SAFE_INTEGER, before + gain);
+  const reached = need > 0 && gain > 0 && total >= need;
+  const plusAfter = reached && plusBefore < max ? plusBefore + 1 : plusBefore;
+  const evolutions = reached && plusBefore === max && target ? 1 : 0;
+  const after = !target && plusAfter === max ? 0 : total - (reached ? need : 0);
+  return { targetId: target ?? baseId, before, gains, gain, total, plusBefore, plusAfter, need, evolutions, after };
 }
 
 /** さいごの がったい（保護者メニューの「さいごの がったいを もどす」用・1回分）。 */
@@ -158,6 +158,8 @@ export interface FusionRecord {
   targetId: string;
   pointsBefore: number;
   pointsAfter: number;
+  plusBefore?: number;
+  plusAfter?: number;
   evolutions: number;
   /** この がったいで はじめて なかまに なった */
   targetWasNew: boolean;
@@ -172,16 +174,13 @@ export interface FusionRecord {
 export interface FusionState {
   collection: Collection;
   evoPoints: EvoPoints;
+  plus: PlusLevels;
 }
 
-/**
- * がったいする（もとの状態は 書きかえない）。しっぱいは ない。
- * そざいの「あまり」が へり、ポイントが ベースに たまる。100pt ごとに しんか後の子が 1ぴき ふえる。
- */
-export function fuse(state: FusionState, baseId: string, materials: readonly string[]): FusionState & { record: FusionRecord } {
-  const err = fusionError(state.collection, baseId, materials);
+export function fuse(state: FusionState, baseId: string, materials: readonly string[], owned = state.collection): FusionState & { record: FusionRecord } {
+  const err = fusionError(owned, baseId, materials, state.plus);
   if (err) throw new Error(`cannot fuse: ${err}`);
-  const p = previewFusion(state.evoPoints, baseId, materials);
+  const p = previewFusion(state.evoPoints, baseId, materials, state.plus);
   const collection: Collection = { ...state.collection };
   for (const id of materials) collection[id] = { ...collection[id], count: collection[id].count - 1 };
   const prevTarget = collection[p.targetId] ?? EMPTY;
@@ -193,12 +192,15 @@ export function fuse(state: FusionState, baseId: string, materials: readonly str
   return {
     collection,
     evoPoints: { ...state.evoPoints, [baseId]: p.after },
+    plus: { ...state.plus, [baseId]: p.plusAfter },
     record: {
       baseId,
       materials: materials.slice(),
       targetId: p.targetId,
       pointsBefore: p.before,
       pointsAfter: p.after,
+      plusBefore: p.plusBefore,
+      plusAfter: p.plusAfter,
       evolutions: p.evolutions,
       targetWasNew: p.evolutions > 0 && prevTarget.count === 0,
       ...(shinyGained ? { shinyGained: true } : {}),
@@ -217,7 +219,12 @@ export function undoFusion(state: FusionState, record: FusionRecord): FusionStat
     const t = collection[record.targetId] ?? EMPTY;
     collection[record.targetId] = { ...t, count: Math.max(0, t.count - record.evolutions), ...(record.shinyGained ? { shiny: false } : {}) };
   }
-  return { collection, evoPoints: record.myth || record.kiwami ? state.evoPoints : { ...state.evoPoints, [record.baseId]: record.pointsBefore } };
+  if (record.myth || record.kiwami) return { ...state, collection };
+  return {
+    collection,
+    evoPoints: { ...state.evoPoints, [record.baseId]: record.pointsBefore },
+    plus: { ...state.plus, [record.baseId]: record.plusBefore ?? 0 },
+  };
 }
 
 /** がったい画面の そざい候補 1ぴきぶん。 */
@@ -245,11 +252,15 @@ export function materialChoices(collection: Collection, baseId: string, chosen: 
 }
 
 /**
- * おすすめの そざい: 100pt に とどく中で いちばん もったいなくない 組み合わせ。
+ * おすすめの そざい: つぎの だんかいに とどく中で いちばん もったいなくない 組み合わせ。
  * とどかない時は、いちばん ポイントが 入る 組み合わせ（そざいが ない時は 空）。
  */
-export function bestMaterials(collection: Collection, evoPoints: EvoPoints, baseId: string): string[] {
+export function bestMaterials(collection: Collection, evoPoints: EvoPoints, baseId: string, plus: PlusLevels = {}): string[] {
   if (!canBeBase(baseId) || countOf(collection, baseId) < 1) return [];
+  const level = plusOf(plus, baseId);
+  const need = fusionNeed(baseId, level);
+  if (!need) return [];
+  const finalBreak = !evolvesTo(baseId) && level === powerUpRule(baseId).max - 1;
   const units: string[] = [];
   for (const id of WILD_IDS as readonly string[]) {
     for (let k = 0; k < Math.min(MAX_MATERIALS, spareCount(collection, id)); k++) units.push(id);
@@ -257,7 +268,6 @@ export function bestMaterials(collection: Collection, evoPoints: EvoPoints, base
   const combos: string[][] = units.map((u) => [u]);
   for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) combos.push([units[i], units[j]]);
   const before = pointsOf(evoPoints, baseId);
-  const need = evoCostOf(baseId);
   // ★が ひくい そざいから つかう（★3 を むだに しない）
   const cost = (c: readonly string[]) => c.reduce((n, id) => n + rarityOf(id) * rarityOf(id) * 10 + 1, 0);
   let best: string[] = [];
@@ -266,7 +276,7 @@ export function bestMaterials(collection: Collection, evoPoints: EvoPoints, base
     const total = before + c.reduce((n, id) => n + materialPoints(baseId, id), 0);
     const reach = total >= need ? 1 : 0;
     // とどく: コストが 小さい → もちこしが 多い / とどかない: ポイントが 多い → コストが 小さい
-    const key: [number, number, number] = reach ? [1, -cost(c), total] : [0, total, -cost(c)];
+    const key: [number, number, number] = reach ? [1, -cost(c), finalBreak ? -total : total] : [0, total, -cost(c)];
     if (!bestKey || key[0] > bestKey[0] || (key[0] === bestKey[0] && (key[1] > bestKey[1] || (key[1] === bestKey[1] && key[2] > bestKey[2])))) {
       best = c;
       bestKey = key;
@@ -275,16 +285,15 @@ export function bestMaterials(collection: Collection, evoPoints: EvoPoints, base
   return best;
 }
 
-/** いますぐ しんか できる ベース（そざいを 2ひきまで つかって 100pt に とどく）。 */
-export function evolvableBases(collection: Collection, evoPoints: EvoPoints): string[] {
-  return (WILD_IDS as readonly string[]).filter((id) => {
-    const best = bestMaterials(collection, evoPoints, id);
-    return best.length > 0 && previewFusion(evoPoints, id, best).evolutions > 0;
+export function evolvableBases(collection: Collection, evoPoints: EvoPoints, plus: PlusLevels = {}): string[] {
+  return WILD_IDS.filter((id) => {
+    if (!evolvesTo(id) || plusOf(plus, id) < powerUpRule(id).max) return false;
+    const best = bestMaterials(collection, evoPoints, id, plus);
+    return previewFusion(evoPoints, id, best, plus).evolutions > 0;
   });
 }
 
-/** がったいが 1つでも できるか（ベースに できる子が いて、あまりの子が いる）。 */
-export function canFuseAny(collection: Collection): boolean {
-  const ids = WILD_IDS as readonly string[];
-  return ids.some((id) => canBeBase(id) && countOf(collection, id) > 0) && ids.some((id) => spareCount(collection, id) > 0);
+export function canFuseAny(collection: Collection, plus: PlusLevels = {}): boolean {
+  return PARTY_POOL.some((id) => countOf(collection, id) > 0 && fusionNeed(id, plusOf(plus, id)) > 0)
+    && WILD_IDS.some((id) => spareCount(collection, id) > 0);
 }

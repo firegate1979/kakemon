@@ -430,3 +430,24 @@ describe('おうえん', () => {
     for (const c of CHEERS) expect(c).not.toMatch(/[0-9０-９]/);
   });
 });
+
+it('強化した ぬしの ついげき・げんき・ぼうぎょは 戦闘用の 数字に +8% ずつ のる', () => {
+  const unit = 10;
+  const baseline = teamStats(['gotchi'], false, undefined, undefined, unit);
+  for (let plus = 1; plus <= 5; plus++) {
+    const team = teamStats(['gotchi'], false, undefined, undefined, unit, undefined, { gotchi: plus });
+    const grow = (value: number) => Math.round(value * (1 + 0.08 * plus));
+    const partnerHp = teamStats([], false, undefined, undefined, unit).maxHp;
+    expect(team.pursuits).toEqual([grow(baseline.pursuits[0])]);
+    expect(team.maxHp).toBe(partnerHp + grow(baseline.maxHp - partnerHp));
+    expect(team.defense).toBe(grow(baseline.defense));
+    expect(team.specialHits).toBe(baseline.specialHits);
+  }
+});
+
+it('ついげきが 丸めで 同じでも、+1 で なかまの げんきが 上がる', () => {
+  const base = teamStats(['hitoden'], false, undefined, undefined, 2);
+  const trained = teamStats(['hitoden'], false, undefined, undefined, 2, undefined, { hitoden: 1 });
+  expect(trained.pursuits).toEqual(base.pursuits);
+  expect(trained.maxHp).toBe(base.maxHp + 1);
+});
