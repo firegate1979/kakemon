@@ -2,6 +2,7 @@ import { CONTINENT_DEFS, CONTINENT_EVOLUTIONS, CONTINENT_ISLANDS, CONTINENT_ROST
 
 export type MonType = 'ほのお' | 'みず' | 'くさ' | 'ひかり' | 'やみ';
 export type MonKind = 'partner' | 'wild' | 'boss' | 'legend' | 'myth';
+export type PartnerStage = 1 | 2 | 3;
 export type PartnerKey = 'fire' | 'water' | 'grass';
 
 /** SVGの色変数。a: からだ / b: おなか・かお / c: さし色 / d: アクセント / o: ふちどり線 */
@@ -147,6 +148,21 @@ export const MONS: Record<string, MonDef> = {
   moripan: {
     id: 'moripan', name: 'モリパン', type: 'くさ', kind: 'partner',
     desc: 'あたまに 5まいの はなが さいた。もりの みんなの おにいさん。',
+    palette: grass, shiny: grassShiny,
+  },
+  homuraga: {
+    id: 'homuraga', name: 'ホムラガ', type: 'ほのお', kind: 'partner',
+    desc: 'ほのおの つばさで とび、なかまの みちを てらす。',
+    palette: fire, shiny: fireShiny,
+  },
+  shizurain: {
+    id: 'shizurain', name: 'シズレイン', type: 'みず', kind: 'partner',
+    desc: 'なみの よろいを まとい、うみを こえて なかまを まもる。',
+    palette: water, shiny: waterShiny,
+  },
+  morihana: {
+    id: 'morihana', name: 'モリハナ', type: 'くさ', kind: 'partner',
+    desc: 'おおきな はなと みどりの マントで みんなを つつむ。',
     palette: grass, shiny: grassShiny,
   },
   hitoden: {
@@ -877,14 +893,14 @@ export interface PartnerLine {
   key: PartnerKey;
   type: MonType;
   /** [1ばんめの すがた, しんかした すがた] */
-  forms: [string, string];
+  forms: readonly [string, string, string];
   catchcopy: string;
 }
 
 export const PARTNERS: Record<PartnerKey, PartnerLine> = {
-  fire: { key: 'fire', type: 'ほのお', forms: ['homuri', 'homurao'], catchcopy: 'げんき いっぱい！' },
-  water: { key: 'water', type: 'みず', forms: ['shizupi', 'shizuryu'], catchcopy: 'のんびり やさしい' },
-  grass: { key: 'grass', type: 'くさ', forms: ['happan', 'moripan'], catchcopy: 'ほんわか ちからもち' },
+  fire: { key: 'fire', type: 'ほのお', forms: ['homuri', 'homurao', 'homuraga'], catchcopy: 'げんき いっぱい！' },
+  water: { key: 'water', type: 'みず', forms: ['shizupi', 'shizuryu', 'shizurain'], catchcopy: 'のんびり やさしい' },
+  grass: { key: 'grass', type: 'くさ', forms: ['happan', 'moripan', 'morihana'], catchcopy: 'ほんわか ちからもち' },
 };
 
 export const PARTNER_KEYS: PartnerKey[] = ['fire', 'water', 'grass'];
@@ -978,7 +994,7 @@ export const ZUKAN_TOTAL = WILD_IDS.length + BOSS_IDS.length + LEGEND_IDS.length
 /** ぬしの ほうせき9この色（だん×1〜だん×9）。 */
 export const GEM_COLORS = ['#ff5d5d', '#ff9f43', '#ffd23f', '#7bd86a', '#3fd0c9', '#4dc3ff', '#7d8bff', '#c07bff', '#ff7ad1'];
 
-export function partnerMonId(key: PartnerKey, stage: 1 | 2): string {
+export function partnerMonId(key: PartnerKey, stage: PartnerStage): string {
   return PARTNERS[key].forms[stage - 1];
 }
 

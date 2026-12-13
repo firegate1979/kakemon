@@ -195,7 +195,7 @@ export function BattleScreen() {
         ? { ...rawWallPlan, gaugeStart: SPECIAL_GAUGE_MAX }
         : rawWallPlan
       : buildAdventure(mastery, Math.random, opts);
-    const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment);
+    const stats = teamStats(allies, save.partnerStage, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment);
     const scaledPlan = plan.wall ? plan : { ...plan, enemies: plan.enemies.map((enemy) => scaleEnemyForIsland(enemy, dan)) };
     const readyPlan = revenge ? withAdventureRevenge(scaledPlan) : scaledPlan;
     return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(readyPlan), stats, partnerClears) };

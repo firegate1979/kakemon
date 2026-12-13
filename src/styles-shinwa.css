@@ -376,3 +376,34 @@
 .is-landscape .gacha-buttons-mileage .gacha-daily-btn-head { font-size: 24px; }
 
 .is-portrait .shinwa-panel { margin-bottom: 4px; }
+
+.zukan-complete-badge {
+  margin-inline-start: 6px;
+  background: linear-gradient(115deg, #ffe5a0, #fff6b3 30%, #c3f5e7 64%, #e1cbff);
+  color: #321951;
+}
+.zukan-complete-dialog {
+  width: min(480px, calc(100% - 36px));
+  background: linear-gradient(135deg, #fff0d3, #fff8cd 30%, #d6fbf5 63%, #ecdbff);
+  border-color: #bc8cdc;
+  box-shadow: 0 0 34px #ddaaff, 0 12px 0 #61378a;
+  animation: zukan-complete-enter 450ms ease-out both;
+}
+.zukan-complete-dialog .zukan-anniversary-number {
+  background: linear-gradient(110deg, #c43a66, #a45915 27%, #168477 56%, #6944a8 84%);
+  background-clip: text;
+  color: transparent;
+}
+.continent-finale .evolve-rays { opacity: .85; }
+.continent-finale .evolve-text b:first-child { color: #fff2a9; }
+.is-portrait .zukan-complete-badge { font-size: 13px; padding-inline: 6px; }
+.is-portrait .zukan-complete-dialog h2 { font-size: 24px; }
+@keyframes zukan-complete-enter {
+  from { opacity: 0; transform: scale(.91); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zukan-complete-dialog { animation: none; }
+}
+
+.zukan-complete-dialog.reduced-fx { animation: none; }

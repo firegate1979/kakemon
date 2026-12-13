@@ -87,11 +87,55 @@ export const CONTINENT_MONS = {
       ['dakegoron', 'ダケゴロン', 'おおきな かさに なかまを あつめる。', 'hp'],
     ],
   },
+  18: { type: 'ほのお', bossId: 'ryucchi', legendId: 'yoganryu', kiwamiId: 'karyutei',
+    bossName: 'リュッチ', legendName: 'ヨウガリュウ', kiwamiName: 'カリュウテイ', kiwamiRole: 'atk', kiwamiSupport: 'sp',
+    palette: { a: '#e96534', b: '#fff2cc', c: '#ffb947', d: '#ad2943', o: '#4d2035' },
+    shiny: { a: '#655cd3', b: '#f2eaff', c: '#6af0ea', d: '#c65ff3', o: '#24204c' },
+    wild: [
+      ['hinotama', 'ヒノタマ', 'あたたかい たまを ころがす。', 'atk'],
+      ['pukaryu', 'プカリュウ', 'ゆげに のって ひるねする。', 'hp'],
+      ['urokoro', 'ウロコロ', 'うろこを まるめて みを まもる。', 'def'],
+      ['magutobi', 'マグトビ', 'ようがんの うえを はねて すすむ。', 'atk'],
+      ['hibarion', 'ヒバリオン', 'かざんの うたを うたう。', 'sp'],
+      ['iwayoro', 'イワヨロ', 'かたい うろこは いわの よろい。', 'def'],
+      ['enryuga', 'エンリュガ', 'ひの つばさで けむりを はらう。', 'atk'],
+      ['tamaryu', 'タマリュウ', 'りゅうの たまを たいせつに まもる。', 'hp'],
+    ],
+  },
+  17: { type: 'みず', bossId: 'yukicchi', legendId: 'koyuruka', kiwamiId: 'hyogakuin',
+    bossName: 'ユキッチ', legendName: 'コユルカ', kiwamiName: 'ヒョウガクイ', kiwamiRole: 'def', kiwamiSupport: 'hp',
+    palette: { a: '#66b4ed', b: '#f4ffff', c: '#65e0ec', d: '#3f76b9', o: '#213c67' },
+    shiny: { a: '#b788e1', b: '#fff4fd', c: '#ffc4e0', d: '#7e58bf', o: '#422551' },
+    wild: [
+      ['yukupo', 'ユクポ', 'ゆきの かけらで あそぶ。', 'atk'],
+      ['shiroron', 'シロロン', 'こおりの うえで まるくなる。', 'hp'],
+      ['tsururun', 'ツルルン', 'つららが とけない ように みはる。', 'def'],
+      ['hyotobi', 'ヒョウトビ', 'こおりを けって とびあがる。', 'atk'],
+      ['sekka', 'セッカ', 'ゆきの けっしょうを ならべる。', 'sp'],
+      ['shimoteto', 'シモテト', 'しもの たてで なかまを まもる。', 'def'],
+      ['ginfubuki', 'ギンフブキ', 'はねを ふると こなゆきが まう。', 'atk'],
+      ['reigyo', 'レイギョ', 'こおった みずうみを すいすい およぐ。', 'hp'],
+    ],
+  },
+  19: { type: 'やみ', bossId: 'yorucchi', legendId: 'seitenra', kiwamiId: 'seirakuou',
+    bossName: 'ヨルッチ', legendName: 'セイテンラ', kiwamiName: 'セイラクオウ', kiwamiRole: 'sp', kiwamiSupport: 'def',
+    palette: { a: '#7665cf', b: '#f0e7ff', c: '#f8cc74', d: '#a782ea', o: '#291c4e' },
+    shiny: { a: '#348f95', b: '#e2fff6', c: '#fca9d8', d: '#65dfba', o: '#183c46' },
+    wild: [
+      ['yorupiko', 'ヨルピコ', 'ながれぼしを みると ぴょんと はねる。', 'atk'],
+      ['hoshimofu', 'ホシモフ', 'ほしの ひかりを あつめて ねむる。', 'hp'],
+      ['kageishi', 'カゲイシ', 'よるの いわに かくれるのが とくい。', 'def'],
+      ['sorakoma', 'ソラコマ', 'よぞらを こまの ように まわる。', 'atk'],
+      ['suiseon', 'スイセオン', 'すいせいの しっぽに のって とぶ。', 'sp'],
+      ['ruritate', 'ルリタテ', 'るりいろの いしを たてに する。', 'def'],
+      ['meteoha', 'メテオハ', 'りゅうせいを おって やまを こえる。', 'atk'],
+      ['yomihoshi', 'ヨミホシ', 'くらい よぞらでも ほしの みちが わかる。', 'hp'],
+    ],
+  },
 } as const;
 
 export const CONTINENT_ORDER = [11, 12, 15, 13, 14, 16, 18, 17, 19] as const;
-const PLAYABLE_CONTINENT = CONTINENT_ORDER.filter((dan): dan is keyof typeof CONTINENT_MONS => Object.hasOwn(CONTINENT_MONS, dan));
-export const CONTINENT_ENTRIES = PLAYABLE_CONTINENT.map((dan) => [dan, CONTINENT_MONS[dan]] as const);
+export const CONTINENT_ENTRIES = CONTINENT_ORDER.map((dan) => [dan, CONTINENT_MONS[dan]] as const);
 export const CONTINENT_ISLANDS = CONTINENT_ENTRIES.map(([, island]) => island);
 
 const rarity = [1, 1, 1, 2, 2, 2, 3, 3] as const;

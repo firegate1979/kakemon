@@ -14,7 +14,7 @@ export const BODY_KINDS: readonly BodyKind[] = ['maru', 'futa', 'shizuku', 'tama
 
 export type CrestKind = 'tsuno' | 'happa' | 'honoo' | 'toge' | 'hane' | 'tama' | 'hoshi' | 'sugi' | 'shikaku' | 'rokkaku' | 'hana' | 'shizuku';
 export type TailKind = 'maru' | 'happa' | 'honoo' | 'hire' | 'naga' | 'fusa' | 'ribbon' | 'ashi' | 'kitsune';
-export type BundleKind = 'ten' | 'hoshi' | 'shikaku' | 'takenoko' | 'shinju' | 'kasagata';
+export type BundleKind = 'ten' | 'hoshi' | 'shikaku' | 'takenoko' | 'shinju' | 'kasagata' | 'uroko' | 'kessho' | 'ryuseki';
 export type MarkKind = BundleKind | 'rokkaku' | 'hana' | 'awa';
 export type OrbitKind = 'awa' | 'hoshi' | 'hinoko' | 'shikaku' | 'rokkaku' | 'hanabira' | 'magatama';
 export type ManeKind = 'hanabira' | 'honoo' | 'clover' | 'hachinosu';

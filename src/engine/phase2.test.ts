@@ -73,7 +73,8 @@ describe('だん × ○ の つよさ（しまの たんい）', () => {
       const t = teamStats(party, false, undefined, undefined, unit);
       const base = teamStats(party, false);
       expect(Math.abs(t.maxHp - (base.maxHp / 5) * unit)).toBeLessThanOrEqual(2);
-      t.pursuits.forEach((v, i) => expect(Math.abs(v - (base.pursuits[i] / 5) * unit)).toBeLessThanOrEqual(2));
+      // それぞれの たんいで 四捨五入するため、元の誤差も たんいに 比例する。
+      t.pursuits.forEach((v, i) => expect(Math.abs(v - (base.pursuits[i] / 5) * unit)).toBeLessThanOrEqual(0.5 + 0.5 * unit / 5));
       expect(Math.abs(t.defense - (base.defense / 5) * unit)).toBeLessThanOrEqual(2);
       expect(t.specialHits).toBe(base.specialHits);
       for (const v of [t.maxHp, ...t.pursuits, t.defense]) expect(Number.isInteger(v)).toBe(true);

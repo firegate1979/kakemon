@@ -91,20 +91,22 @@ export function pursuitOf(id: string, roles: (id: string) => Role[] = rolesOf, u
  */
 export function teamStats(
   party: readonly string[],
-  evolved = false,
+  partnerStage: boolean | 1 | 2 | 3 = false,
   roles: (id: string) => Role[] = rolesOf,
   partnerType?: MonType,
   unit: number = BASE_UNIT,
   equipment?: Equipment,
 ): TeamStats {
+  const evolved = partnerStage === true || partnerStage === 2;
+  const awakened = partnerStage === 3;
   const members = party.slice(0, PARTY_SIZE);
   const mythBoost = members.some(isMythId);
   const sum = (kind: RoleKind) => members.reduce((n, id) => n + roleOf(id, kind, roles, unit), 0);
   const stats: TeamStats = {
-    maxHp: scaled(evolved ? EVOLVED_HP : BASE_HP, unit) + sum('hp'),
+    maxHp: scaled(awakened ? 150 : evolved ? EVOLVED_HP : BASE_HP, unit) + sum('hp'),
     pursuits: members.map((id) => Math.round(pursuitOf(id, roles, unit) * (mythBoost && !isMythId(id) ? 1.5 : 1))),
     defense: sum('def'),
-    specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
+    specialHits: (awakened ? 5 : evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
   if (equipment) {
     const gear = equipmentEffects(equipment);

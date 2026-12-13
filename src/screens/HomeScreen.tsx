@@ -236,7 +236,8 @@ export function HomeScreen() {
           <span className="home-dock-text">
             <span className="btn-main">ずかん</span>
             <span className="btn-sub">
-              {found >= ANNIVERSARY_COUNT && !save.zukanAnniversary ? '100たい きねん！' : `${found}/${ZUKAN_TOTAL} ひき`}
+              {save.zukanComplete ? '🏅 ずかんマスター' : found === ZUKAN_TOTAL ? '200たい きねん！'
+                : found >= ANNIVERSARY_COUNT && !save.zukanAnniversary ? '100たい きねん！' : `${found}/${ZUKAN_TOTAL} ひき`}
             </span>
           </span>
         </button>

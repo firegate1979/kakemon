@@ -1,6 +1,6 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { BOSS_ID, MONS, PARTNERS } from '../data/monsters';
+import { BOSS_ID, MONS, partnerMonId } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { fx } from '../fx/particles';
 import { useStage } from '../layout/StageContext';
@@ -17,10 +17,11 @@ export function EvolveScreen() {
   const summary = useGame((s) => s.summary);
   const go = useGame((s) => s.go);
   const reduced = save.reducedFx;
-  const line = PARTNERS[save.partner ?? 'fire'];
-  // あいぼうが しんかするのは はじめて ぬしを たおした時だけ。2ひきめの ぬしからは「なかまに なった！」だけ
-  const evolves = summary?.partnerEvolved ?? true;
-  const [from, to] = evolves ? line.forms : [line.forms[1], line.forms[1]];
+  const partner = save.partner ?? 'fire';
+  const evolves = summary?.partnerEvolved ?? false;
+  const from = partnerMonId(partner, summary?.partnerStageBefore ?? save.partnerStage);
+  const to = partnerMonId(partner, save.partnerStage);
+  const continentVictory = summary?.dan === 19 && summary.bossFirstDefeat;
   const bossId = (summary ? stageOf(summary.dan).bossId : null) ?? BOSS_ID;
 
   const fit = useStage();
@@ -95,7 +96,7 @@ export function EvolveScreen() {
 
   return (
     <div
-      className={`screen evolve-screen evolve-${stage}`}
+      className={`screen evolve-screen evolve-${stage}${continentVictory && stage === 'friend' ? ' continent-finale' : ''}`}
       ref={rootRef}
       style={fit.portrait ? ({ '--cy': `${CENTER[1]}px` } as CSSProperties) : undefined}
       onPointerDown={onSkip}
@@ -113,16 +114,17 @@ export function EvolveScreen() {
         )}
         {stage === 'friend' && (
           <>
+            {continentVictory && <><b>でんせつの たいりく せいは！</b><br /></>}
             ぬしの <b>{MONS[bossId].name}</b>が なかまに なった！
           </>
         )}
       </p>
 
       <div className={`evolve-mon evolve-old${stage === 'morph' ? ' evolve-white' : ''}`}>
-        <Mon id={from} size={300} />
+        <Mon id={from} size={300} equipment={save.shop.equipment} />
       </div>
       <div className={`evolve-mon evolve-new${stage === 'morph' ? ' evolve-white' : ''}${stage === 'friend' ? ' evolve-side' : ''}`}>
-        <Mon id={to} size={300} bob={stage === 'after' || stage === 'friend'} />
+        <Mon id={to} size={300} equipment={save.shop.equipment} bob={stage === 'after' || stage === 'friend'} />
       </div>
       {stage === 'friend' && (
         <div className="evolve-buddy">

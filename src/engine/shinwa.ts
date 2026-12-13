@@ -7,6 +7,7 @@ import type { MasteryMap } from './types';
 
 export const MYTH_COST = 5;
 export const ANNIVERSARY_COUNT = 100;
+export const ZUKAN_COMPLETE_MEDALS = 200;
 export const KUKU_REWARD = 'kukunokami';
 
 export const MYTH_RECIPES = [

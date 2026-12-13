@@ -1,10 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BOSS_IDS, evolvesTo, ISLAND_MONS, LEGEND_IDS, MYTH_IDS, typeOf, MONS, rarityOf, ROLE_KINDS, rolesOf, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
+import { BOSS_IDS, evolvesTo, ISLAND_MONS, LEGEND_IDS, MYTH_IDS, typeOf, MONS, PARTNER_KEYS, partnerMonId, rarityOf, ROLE_KINDS, rolesOf, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { homeDanOf, PLAYABLE_DANS, stageOf } from '../data/stages';
 import { CONTINENT_MONS } from '../data/continentMons';
 import { KIWAMI_RECIPES } from '../engine/kiwami';
+import { SHOP_ITEMS } from '../engine/shop';
 import { Mon } from './Mon';
 import { bellyLayout, BODIES, BODY_KINDS, crestLayout, maneLayout, orbitLayout, silhouetteKey, slotClashes, slotsOf, specProblems, tailLayout, VIEW_MAX, VIEW_MIN } from './parts';
 import { BOSS_SPECS, CONTINENT_SPECIAL_SPECS, hasArt, HAND_DRAWN_IDS, MON_SPECS, viewOf } from './specs';
@@ -14,22 +15,22 @@ const BUILT_DANS = [1, 2, 10, 3, 4, 6, 7, 8, 9];
 const render = (id: string, shiny = false) => renderToStaticMarkup(createElement(Mon, { id, size: 120, shiny, gems: 9 }));
 
 describe('モンビルダー: 全員に 絵が ある（2A）', () => {
-  it('ずかんの 167ぴき ぜんいんに 絵が ある（手がき か ビルダー）', () => {
+  it('ずかんの 200ぴき ぜんいんに 絵が ある（手がき か ビルダー）', () => {
     const all = Object.keys(MONS);
     expect(new Set(all.map((id) => MONS[id].name)).size).toBe(all.length);
     for (const id of all) expect(hasArt(id), id).toBe(true);
     // 設計図は かならず 図鑑の だれかの もの（あまりが ない）
     for (const id of [...Object.keys(MON_SPECS), ...Object.keys(BOSS_SPECS), ...HAND_DRAWN_IDS]) expect(MONS[id], id).toBeDefined();
     expect(WILD_IDS.length + BOSS_IDS.length + LEGEND_IDS.length + MYTH_IDS.length + 1).toBe(ZUKAN_TOTAL);
-    expect(ZUKAN_TOTAL).toBe(167);
+    expect(ZUKAN_TOTAL).toBe(200);
     // ★4・★5 は 専用の 絵（240×240・ぬしと 同じ 大きさ）
     for (const id of [...LEGEND_IDS, ...MYTH_IDS]) {
       expect([...HAND_DRAWN_IDS, ...Object.keys(CONTINENT_SPECIAL_SPECS)], id).toContain(id);
       expect(viewOf(id), id).toBe(240);
     }
     // ビルダーで つくる やせいと ぬし
-    expect(Object.keys(MON_SPECS)).toHaveLength(111);
-    expect(Object.keys(BOSS_SPECS)).toHaveLength(15);
+    expect(Object.keys(MON_SPECS)).toHaveLength(135);
+    expect(Object.keys(BOSS_SPECS)).toHaveLength(18);
     for (const dan of BUILT_DANS) {
       for (const id of ISLAND_MONS[dan].wildIds) expect(MON_SPECS[id], id).toBeDefined();
       expect(BOSS_SPECS[ISLAND_MONS[dan].bossId]).toBeDefined();
@@ -58,7 +59,7 @@ describe('モンビルダー: 全員に 絵が ある（2A）', () => {
       const island = CONTINENT_MONS[dan as keyof typeof CONTINENT_MONS];
       expect(stage.bossId).toBe(island.bossId);
       expect(stage.wildIds.map(rarityOf)).toEqual([1, 1, 1, 2, 2, 2, 3, 3]);
-      const specs = [...stage.wildIds.map((id) => MON_SPECS[id]), CONTINENT_SPECIAL_SPECS[base], CONTINENT_SPECIAL_SPECS[target]];
+      const specs = [...stage.wildIds.map((id) => MON_SPECS[id]), CONTINENT_SPECIAL_SPECS[base]];
       expect(new Set(specs.slice(0, 8).map((spec) => spec.body)).size).toBe(8);
       for (const spec of specs) {
         expect(spec.motif).toMatchObject({ on: 'bundle', count: dan });
@@ -66,6 +67,11 @@ describe('モンビルダー: 全員に 絵が ある（2A）', () => {
       }
       expect(BOSS_SPECS[island.bossId].crown.count).toBe(dan);
       expect([rarityOf(base), rarityOf(target)]).toEqual([4, 5]);
+      for (const id of stage.wildIds) {
+        const next = evolvesTo(id)!;
+        expect(rarityOf(next)).toBe(rarityOf(id) + 1);
+        expect(typeOf(next)).toBe(stage.type);
+      }
       expect(stage.wildIds.filter((id) => rarityOf(id) === 3).map(evolvesTo)).toEqual([base, base]);
     }
   });
@@ -91,6 +97,20 @@ describe('モンビルダー: 全員に 絵が ある（2A）', () => {
         // かいた 部品が ちゃんと ある
         expect(svg.length, id).toBeGreaterThan(600);
         expect(svg, id).toContain(`viewBox="0 0 ${viewOf(id)} ${viewOf(id)}"`);
+      }
+    }
+  });
+
+  it('3系統の あいぼうの 第3形態で 30品の そうびが 描ける', () => {
+    for (const key of PARTNER_KEYS) {
+      const id = partnerMonId(key, 3);
+      expect(HAND_DRAWN_IDS).toContain(id);
+      expect(viewOf(id)).toBe(200);
+      expect(MONS[id].kind).toBe('partner');
+      for (const item of SHOP_ITEMS) {
+        const svg = renderToStaticMarkup(createElement(Mon, { id, equipment: { [item.slot]: item.id } }));
+        expect(svg).toContain(`data-equipment="${item.id}"`);
+        expect(svg).not.toMatch(/NaN|undefined|Infinity/);
       }
     }
   });
@@ -135,7 +155,7 @@ describe('モンビルダー: なまえ・かぶり チェック（2A）', () =>
     expect(specProblems({ body: 'maru', motif: { on: 'mane', kind: 'hanabira', count: 5 }, ears: 'neko' })).toContain('slot-clash:ears');
   });
 
-  it('見た目の 骨組み（土台 × モチーフ）は 111ひき ぜんぶ ちがう。同じ しまの 中では 土台も かぶらない', () => {
+  it('見た目の 骨組み（土台 × モチーフ）は 135ひき ぜんぶ ちがう。同じ しまの 中では 土台も かぶらない', () => {
     const keys = Object.values(MON_SPECS).map(silhouetteKey);
     expect(new Set(keys).size).toBe(keys.length);
     for (const dan of BUILT_DANS) {

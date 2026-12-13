@@ -3,6 +3,7 @@
  * 数字モチーフの count は その しまの だん（1のしま = 1、2のしま = 2、10のしま = 10、3のしま = 3）。
  * しまが ふえたら ここに 足すだけで 絵が できる（テストが「絵あり・かぶりなし」を 見張る）。
  */
+import { AWAKENED_ART } from './awakenedArt';
 import { SHINWA_ART } from './shinwaArt';
 import type { BossSpec, MonSpec } from './parts';
 
@@ -60,6 +61,31 @@ export const MON_SPECS: Readonly<Record<string, MonSpec>> = {
   mushikasa: { body: 'tokeiban', motif: { on: 'bundle', kind: 'kasagata', count: 16 }, ears: 'happa', pattern: 'uroko', face: 'utouto' },
   kasabane: { body: 'tori', motif: { on: 'bundle', kind: 'kasagata', count: 16 }, ears: 'maru', pattern: 'wa', face: 'kiri', extras: ['wa'] },
   dakegoron: { body: 'yoake', motif: { on: 'bundle', kind: 'kasagata', count: 16 }, ears: 'usagi', pattern: 'shizuku', face: 'pakkun', extras: ['kirakira'] },
+
+  hinotama: { body: 'tamago', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'hibana', pattern: 'suji', face: 'wink' },
+  pukaryu: { body: 'yoko', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'hire', pattern: 'uroko', face: 'hoho' },
+  urokoro: { body: 'maru', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'maru', pattern: 'wa', face: 'muku' },
+  magutobi: { body: 'kagaridai', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'hibana', pattern: 'shizuku', face: 'niko' },
+  hibarion: { body: 'tori', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'kagi', pattern: 'suji', face: 'kuchibashi' },
+  iwayoro: { body: 'hako', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'neko', pattern: 'uroko', face: 'utouto' },
+  enryuga: { body: 'yoake', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'hibana', pattern: 'wa', face: 'kiri', extras: ['wa'] },
+  tamaryu: { body: 'futa', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'tsuki', pattern: 'shizuku', face: 'pakkun', extras: ['kirakira'] },
+  yukupo: { body: 'shizuku', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'hire', pattern: 'suji', face: 'wink' },
+  shiroron: { body: 'obake', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'usagi', pattern: 'uroko', face: 'hoho' },
+  tsururun: { body: 'tokeiban', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'kagi', pattern: 'wa', face: 'muku' },
+  hyotobi: { body: 'futa', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'hire', pattern: 'shizuku', face: 'niko' },
+  sekka: { body: 'mikazuki', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'tsuki', pattern: 'suji', face: 'kuchibashi' },
+  shimoteto: { body: 'hako', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'maru', pattern: 'uroko', face: 'utouto' },
+  ginfubuki: { body: 'tori', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'happa', pattern: 'wa', face: 'kiri', extras: ['wa'] },
+  reigyo: { body: 'yoko', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'hire', pattern: 'shizuku', face: 'pakkun', extras: ['kirakira'] },
+  yorupiko: { body: 'maru', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'tsuki', pattern: 'suji', face: 'wink' },
+  hoshimofu: { body: 'kumogata', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'neko', pattern: 'uroko', face: 'hoho' },
+  kageishi: { body: 'hako', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'kagi', pattern: 'wa', face: 'muku' },
+  sorakoma: { body: 'tokeiban', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'maru', pattern: 'shizuku', face: 'niko' },
+  suiseon: { body: 'yoake', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'usagi', pattern: 'suji', face: 'kuchibashi' },
+  ruritate: { body: 'kinoko', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'happa', pattern: 'uroko', face: 'utouto' },
+  meteoha: { body: 'mikazuki', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'tsuki', pattern: 'wa', face: 'kiri', extras: ['wa'] },
+  yomihoshi: { body: 'obake', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'hire', pattern: 'shizuku', face: 'pakkun', extras: ['kirakira'] },
 
   /* ───── 1のしま（1）───── */
   hitotsume: { body: 'maru', motif: { on: 'eye', kind: 'hitotsume', count: 1 }, tail: 'maru' },
@@ -144,6 +170,9 @@ export const MON_SPECS: Readonly<Record<string, MonSpec>> = {
 };
 
 export const CONTINENT_SPECIAL_SPECS: Readonly<Record<string, MonSpec>> = {
+  yoganryu: { body: 'mikazuki', motif: { on: 'bundle', kind: 'uroko', count: 18 }, ears: 'hibana', face: 'kiri', extras: ['kanmuri', 'kirakira'] },
+  koyuruka: { body: 'kumogata', motif: { on: 'bundle', kind: 'kessho', count: 17 }, ears: 'hire', face: 'kiri', extras: ['kanmuri', 'kirakira'] },
+  seitenra: { body: 'futa', motif: { on: 'bundle', kind: 'ryuseki', count: 19 }, ears: 'tsuki', face: 'kiri', extras: ['kanmuri', 'kirakira'] },
   zoroen: { body: 'kagaridai', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'hibana', pattern: 'uroko', face: 'wink', extras: ['kanmuri', 'kirakira'] },
   goukarei: { body: 'tokeiban', motif: { on: 'bundle', kind: 'ten', count: 11 }, ears: 'hibana', pattern: 'shizuku', face: 'kiri', extras: ['tsubasa', 'kirakira'] },
   yoruguru: { body: 'mikazuki', motif: { on: 'bundle', kind: 'shikaku', count: 12 }, ears: 'kagi', pattern: 'shizuku', face: 'wink', extras: ['kanmuri', 'kirakira'] },
@@ -159,6 +188,9 @@ export const CONTINENT_SPECIAL_SPECS: Readonly<Record<string, MonSpec>> = {
 };
 
 export const BOSS_SPECS: Readonly<Record<string, BossSpec>> = {
+  ryucchi: { crown: { kind: 'uroko', count: 18 }, horns: 'tsuno', tail: 'honoo' },
+  yukicchi: { crown: { kind: 'kessho', count: 17 }, horns: 'crystal', tail: 'hire' },
+  yorucchi: { crown: { kind: 'ryuseki', count: 19 }, horns: 'kitsune', tail: 'kyubi' },
   enzunk: { crown: { kind: 'ten', count: 11 }, horns: 'tsuno', tail: 'honoo' },
   tokicchi: { crown: { kind: 'shikaku', count: 12 }, horns: 'iwa', tail: 'rokkaku' },
   mochicchi: { crown: { kind: 'hoshi', count: 15 }, horns: 'hanabira', tail: 'hana' },
@@ -186,6 +218,7 @@ export const HAND_DRAWN_IDS: readonly string[] = [
   // ★4 でんせつ（legends.tsx）
   'gurenoh', 'uzumaking', 'daijuoh', 'sunraio', 'tsukikagerou',
   ...Object.keys(SHINWA_ART),
+  ...Object.keys(AWAKENED_ART),
 ];
 
 /** その子の 絵が あるか（手がき・モンビルダー・ぬしビルダーの どれか）。 */

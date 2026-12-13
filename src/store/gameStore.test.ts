@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
 import { LEGEND_IDS, MYTH_IDS, WILD_IDS } from '../data/monsters';
 import { dayKey } from '../engine/daily';
-import { FIRST_ISLAND_ORDER, stageOf } from '../data/stages';
+import { FIRST_ISLAND_ORDER, STAGE_ORDER, stageOf } from '../data/stages';
 import { DUNGEON_CHEST, DUNGEON_CHEST_BIG, DUNGEON_RECORD_BONUS, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
@@ -566,7 +566,7 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(useGame.getState().introReturnTo).toBe('home');
   });
 
-  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）。あいぼうの しんかは さいしょの 1回だけ', () => {
+  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）。あいぼうは はじまりと たいりくで しんかする', () => {
     const beat = (dan: number) => {
       useGame.setState({ save: { ...save(), currentDan: dan, stages: { ...save().stages, [dan]: { ...stageProgress(save(), dan), unlocked: true, bossUnlocked: true } } } });
       useGame.getState().completeBattle(clearedBattle(20, 'boss', { questions: MULTIPLIERS.map((b) => q(dan, b)), results: MULTIPLIERS.map((b) => result(b)) }), 60);
@@ -596,14 +596,21 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(beat(7).unlockedDan).toBe(8);
     expect(beat(8).unlockedDan).toBe(9);
     expect(beat(9).unlockedDan).toBe(11);
-    expect(beat(11)).toMatchObject({ unlockedDan: 12, bossMarksEarned: 1 });
+    expect(beat(11)).toMatchObject({ unlockedDan: 12, bossMarksEarned: 1, partnerEvolved: true, partnerStageBefore: 2 });
+    expect(save().partnerStage).toBe(3);
     expect(beat(12)).toMatchObject({ unlockedDan: 15, bossMarksEarned: 1 });
     expect(beat(15)).toMatchObject({ unlockedDan: 13, bossMarksEarned: 1 });
     expect(beat(13)).toMatchObject({ unlockedDan: 14, bossMarksEarned: 1 });
     expect(beat(14)).toMatchObject({ unlockedDan: 16, bossMarksEarned: 1 });
-    expect(beat(16)).toMatchObject({ unlockedDan: null, bossMarksEarned: 1 });
-    expect(openDans(save())).toEqual([...FIRST_ISLAND_ORDER, 11, 12, 15, 13, 14, 16]);
-    expect(gachaPool(save())).toHaveLength(123);
+    expect(beat(16)).toMatchObject({ unlockedDan: 18, bossMarksEarned: 1 });
+    expect(beat(18)).toMatchObject({ unlockedDan: 17, bossMarksEarned: 1 });
+    expect(beat(17)).toMatchObject({ unlockedDan: 19, bossMarksEarned: 1 });
+    expect(beat(19)).toMatchObject({ bossFirstDefeat: true, unlockedDan: null, partnerEvolved: false });
+    expect(screen()).toBe('evolve');
+    expect(beat(19)).toMatchObject({ bossFirstDefeat: false, unlockedDan: null });
+    expect(screen()).toBe('result');
+    expect(openDans(save())).toEqual(STAGE_ORDER);
+    expect(gachaPool(save())).toHaveLength(147);
     // もういちど たおしても なにも ひらかない・しんかも しない
     const again = beat(1);
     expect(again).toMatchObject({ bossFirstDefeat: false, unlockedDan: null, partnerEvolved: false });
@@ -1324,6 +1331,24 @@ describe('Phase 4A の ごほうび（ストア）', () => {
     expect(useGame.getState().undoLastFusion()).toBe(true);
     expect(useGame.getState().save).toMatchObject({ mythShards: 10, collection: { sunraio: { count: 1 }, tsukikagerou: { count: 1 }, akebono: { count: 0 } } });
     expect(useGame.getState().undoLastFusion()).toBe(false);
+  });
+
+  it('ずかん 200たいの ごほうびと しょうごうは セーブしても 1回だけ', () => {
+    const initial = fresh5();
+    const stages = Object.fromEntries(STAGE_ORDER.map((dan) => [dan, { unlocked: true, bossUnlocked: true, bossDefeated: true }]));
+    const targets = [...WILD_IDS, ...LEGEND_IDS, ...MYTH_IDS];
+    const last = targets.pop()!;
+    const collection = Object.fromEntries(targets.map((id) => [id, { count: 1, kizuna: 0, shiny: false, seen: true }]));
+    useGame.setState({ save: { ...initial, stages, collection } });
+    const claim = useGame.getState().claimZukanComplete;
+    expect(claim()).toBe(false);
+    useGame.setState({ save: { ...initial, stages, collection: { ...collection, [last]: collection.hitoden } } });
+    expect(claim()).toBe(true);
+    expect(claim()).toBe(false);
+    const restored = mergeSave(useGame.getState().save);
+    expect(restored).toMatchObject({ zukanComplete: true, medals: initial.medals + 200, totalMedals: initial.totalMedals + 200 });
+    useGame.setState({ save: restored });
+    expect(claim()).toBe(false);
   });
 
   it('100たい きねんは 1回だけ。チケット・かけら・旧★4が 復元できる', () => {

@@ -92,7 +92,7 @@ describe('Phase 4A: しんわ', () => {
       return skill.kind;
     });
     expect(new Set(kinds).size).toBe(5);
-    expect(new Set(MYTH_IDS.map((id) => skillOf(id)?.name)).size).toBe(11);
+    expect(new Set(MYTH_IDS.map((id) => skillOf(id)?.name)).size).toBe(14);
     expect(MYTH_IDS.every((id) => typeof SHINWA_ART[id] === 'function')).toBe(true);
     expect(teamStats(['honootori', 'ryusei']).pursuits).toEqual([pursuitOf('honootori'), Math.round(pursuitOf('ryusei') * 1.5)]);
   });

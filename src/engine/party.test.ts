@@ -35,17 +35,17 @@ const byRarity = (r: Rarity) => WILD_5.filter((id) => rarityOf(id) === r);
 const mainRole = (id: string) => rolesOf(id)[0];
 
 describe('レア度と ロール（★が高いほど 強い）', () => {
-  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 167（やせい123＋ぬし16＋でんせつ16＋★5が11＋あいぼう）', () => {
+  it('5のしまの やせい12ひき: ★1 が5・★2 が4・★3 が3。ずかんは ぜんぶで 200（やせい147＋ぬし19＋でんせつ19＋★5が14＋あいぼう）', () => {
     expect(WILD_5).toHaveLength(12);
     expect(new Set(WILD_5).size).toBe(12);
     expect(byRarity(1)).toHaveLength(5);
     expect(byRarity(2)).toHaveLength(4);
     expect(byRarity(3)).toHaveLength(3);
-    expect(WILD_IDS).toHaveLength(123);
-    expect(BOSS_IDS).toHaveLength(16);
-    expect(LEGEND_IDS).toHaveLength(16);
-    expect(MYTH_IDS).toHaveLength(11);
-    expect(ZUKAN_TOTAL).toBe(167);
+    expect(WILD_IDS).toHaveLength(147);
+    expect(BOSS_IDS).toHaveLength(19);
+    expect(LEGEND_IDS).toHaveLength(19);
+    expect(MYTH_IDS).toHaveLength(14);
+    expect(ZUKAN_TOTAL).toBe(200);
     expect(RARITY_LABEL).toEqual({ 1: 'ノーマル', 2: 'レア', 3: 'スーパーレア', 4: 'でんせつ', 5: 'しんわ' });
   });
 
@@ -136,6 +136,7 @@ describe('パーティの ちから（ロールは たし算）', () => {
   it('なかまなし: HP100・ついげきなし・ぼうぎょ0・ひっさつ3ヒット。しんか後は HP120・4ヒット', () => {
     expect(teamStats([])).toEqual({ maxHp: 100, pursuits: [], defense: 0, specialHits: 3 });
     expect(teamStats([])).toEqual(SOLO_TEAM);
+    expect(teamStats([], 3)).toMatchObject({ maxHp: 150, specialHits: 5 });
     expect(teamStats([], true)).toEqual({ maxHp: 120, pursuits: [], defense: 0, specialHits: 4 });
   });
 
@@ -219,7 +220,7 @@ describe('ぬし ゴッチを なかまに（たおした あとだけ）', () =
   it('なかまに できるのは やせいモン ぜんぶ ＋ しまの ぬし ＋ ★4 でんせつ', () => {
     expect(PARTY_POOL).toEqual([...WILD_IDS, ...BOSS_IDS, ...LEGEND_IDS, ...MYTH_IDS]);
     expect(PARTY_POOL.slice(0, 12)).toEqual(WILD_5);
-    expect(new Set(PARTY_POOL).size).toBe(166);
+    expect(new Set(PARTY_POOL).size).toBe(199);
   });
 
   it('たおした ぬしだけ なかまに できる（しまごと）', () => {

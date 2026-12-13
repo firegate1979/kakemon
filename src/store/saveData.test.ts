@@ -462,6 +462,7 @@ describe('セーブデータの後方互換', () => {
         'mythRematchDay',
         'mythShards',
         'zukanAnniversary',
+        'zukanComplete',
         'currentDan',
         'dailyDay',
         'dailyTickets',

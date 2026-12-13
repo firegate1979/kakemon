@@ -25,6 +25,7 @@ import {
 } from './art';
 import { BuiltBoss, BuiltMon } from './builder';
 import { Daijuoh, Gurenoh, Sunraio, Tsukikagerou, Uzumaking } from './legends';
+import { AWAKENED_ART } from './awakenedArt';
 import { SHINWA_ART } from './shinwaArt';
 import { BOSS_SPECS, CONTINENT_SPECIAL_SPECS, MON_SPECS, viewOf } from './specs';
 
@@ -77,7 +78,7 @@ const ART: Record<string, (gems?: number | boolean[]) => ReactNode> = {
 
 /** 絵を かく: 手がき（art.tsx）→ モンビルダー → ぬしビルダー の じゅんに さがす。 */
 function drawMon(id: string, gems?: number | boolean[]): ReactNode {
-  const special = SHINWA_ART[id];
+  const special = SHINWA_ART[id] ?? AWAKENED_ART[id];
   if (special) return special();
   const hand = ART[id];
   if (hand) return hand(gems);

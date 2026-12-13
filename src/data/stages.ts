@@ -6,7 +6,7 @@ import { CONTINENT_ORDER } from './continentMons';
 import { ISLAND_MONS, type MonType } from './monsters';
 
 /** しまの 背景テーマ（Backdrop が 絵と 色を かえる）。moya = まだ モヤの 中。 */
-export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'kaen' | 'tokei' | 'tsukimi' | 'take' | 'shinju' | 'kinoko' | 'moya';
+export type IslandTheme = 'oka' | 'hoshi' | 'hama' | 'kazan' | 'mori' | 'mizuumi' | 'doukutsu' | 'hanazono' | 'umi' | 'touge' | 'kaen' | 'tokei' | 'tsukimi' | 'take' | 'shinju' | 'kinoko' | 'ryukazan' | 'hyoga' | 'yozora' | 'moya';
 
 export interface StageDef {
   /** この しまの だん（1〜19） */
@@ -46,6 +46,9 @@ const INFO: Record<number, Pick<StageDef, 'place' | 'type' | 'theme'>> = {
   15: { place: 'じゅうごやの つきみだい', type: 'ひかり', theme: 'tsukimi' },
   13: { place: 'じゅうさんの たけやぶ', type: 'くさ', theme: 'take' },
   14: { place: 'しんじゅの いりえ', type: 'みず', theme: 'shinju' },
+  18: { place: 'りゅうじんの かざん', type: 'ほのお', theme: 'ryukazan' },
+  17: { place: 'ひょうがの みずうみ', type: 'みず', theme: 'hyoga' },
+  19: { place: 'よぞらの てっぺん', type: 'やみ', theme: 'yozora' },
   16: { place: 'じゅうろくの きのこもり', type: 'くさ', theme: 'kinoko' },
 };
 

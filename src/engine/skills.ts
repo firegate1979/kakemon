@@ -47,6 +47,9 @@ const MYTH_SKILL_NAMES: Readonly<Record<string, string>> = {
   tsukishiro: 'つきの しずく',
   takeougi: 'たけの おうぎだて',
   shinjuou: 'しんじゅの いやしなみ',
+  karyutei: 'ようがんの りゅうせん',
+  hyogakuin: 'ひょうがの けっしょう',
+  seirakuou: 'ほしくずの だいりゅうせい',
   kasamori: 'ほうしの にじまつり',
 };
 

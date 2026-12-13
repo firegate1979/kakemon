@@ -139,3 +139,19 @@
 .calculation-equation { font-size: 38px; font-weight: 900; margin: 0; }
 .calculation-choices { display: flex; justify-content: center; gap: 8px; }
 .calculation-choices .btn { min-width: 76px; font-size: 24px; }
+
+.map-theme-ryukazan { background: linear-gradient(#ffe0ab, #f19a7a); }
+.map-theme-hyoga { background: linear-gradient(#f3fdff, #a0dfe9); }
+.map-theme-yozora { background: linear-gradient(#ede2ff, #ada0e1); }
+.bd-theme-ryukazan { background: linear-gradient(#573458, #ed846a); }
+.bd-theme-hyoga { background: linear-gradient(#618bbd, #c3f7fd); }
+.bd-theme-yozora { background: linear-gradient(#211a44, #52417b); }
+.bd-theme-ryukazan .bd-hill-far { fill: #83506a; }
+.bd-theme-ryukazan .bd-hill-near { fill: #663c5c; }
+.bd-theme-ryukazan .bd-ground { fill: #a96272; }
+.bd-theme-hyoga .bd-hill-far { fill: #8fc8ec; }
+.bd-theme-hyoga .bd-hill-near { fill: #77adc9; }
+.bd-theme-hyoga .bd-ground { fill: #a1cfde; }
+.bd-theme-yozora .bd-hill-far { fill: #675684; }
+.bd-theme-yozora .bd-hill-near { fill: #51436b; }
+.bd-theme-yozora .bd-ground { fill: #716493; }

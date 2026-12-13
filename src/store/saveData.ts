@@ -5,8 +5,8 @@ import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type
  * セーブデータの形と、読みこみ時の後方互換（Vitest でテスト）。
  * zustand や localStorage には さわらない純粋なロジック。
  */
-import { rarityOf, typeOf, type PartnerKey } from '../data/monsters';
-import { isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
+import { rarityOf, typeOf, type PartnerKey, type PartnerStage } from '../data/monsters';
+import { CONTINENT_ORDER, isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import { freshDungeon, type DungeonState } from '../engine/dungeon';
@@ -89,7 +89,8 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   shop: ShopState;
   saveVersion: number;
   partner: PartnerKey | null;
-  partnerStage: 1 | 2;
+  partnerStage: PartnerStage;
+  zukanComplete: boolean;
   introDone: boolean;
   /** とびいし（しまの はじめの れんしゅう）を おえた しま（だん）。むかしのセーブの introDone は 5のしま */
   introDans: number[];
@@ -175,6 +176,7 @@ export function freshSave(): SaveData {
     shop: freshShop(),
     partner: null,
     partnerStage: 1,
+    zukanComplete: false,
     introDone: false,
     introDans: [],
     currentDan: START_DAN,
@@ -472,6 +474,9 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     ...base,
     ...rest,
     saveVersion: SAVE_VERSION,
+    partnerStage: rest.partnerStage === 3 || (rest.partner && CONTINENT_ORDER.some((dan) => stages[dan].bossDefeated))
+      ? 3 : rest.partnerStage === 2 ? 2 : 1,
+    zukanComplete: rest.zukanComplete === true,
     shop,
     introDone: rest.introDone === true || introDans.length > 0,
     introDans,

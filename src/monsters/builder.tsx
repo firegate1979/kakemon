@@ -494,6 +494,9 @@ function ArmPart({ kind }: { kind: ArmKind }) {
 /* ───── おなかの もよう・うかぶ部品 ───── */
 
 function MarkPart({ kind, r }: { kind: MarkKind; r: number }) {
+  if (kind === 'uroko') return <path d="M-4-2Q0-5 4-2Q3 2 0 4Q-3 2-4-2Z" fill={C} />;
+  if (kind === 'kessho') return <path d="M0-5 L1-2 4-3 3 0 4 3 1 2 0 5-1 2-4 3-3 0-4-3-1-2Z" fill={C} />;
+  if (kind === 'ryuseki') return <path d="M0-5 L4-1 2 4-2 4-4-1Z M0-5 V4" fill={C} />;
   if (kind === 'takenoko') return <path d="M-4 3Q-3-1 0-5Q2-3 4 3ZM-2 0l4 1" fill={C} />;
   if (kind === 'shinju') return <><circle r={r} fill={C} /><circle cx={-1} cy={-1} r={1} fill="#fff" {...flat} /></>;
   if (kind === 'kasagata') return <path d="M-4 0Q0-7 4 0Q2 1 1 1v3h-2V1q-2 0-3-1Z" fill={C} />;
@@ -856,7 +859,8 @@ const GEM_Y = [156, 178, 200];
 function BossCrown({ crown }: { crown: BossSpec['crown'] }) {
   const n = crown.count;
   if (crown.kind === 'ten' || crown.kind === 'hoshi' || crown.kind === 'shikaku' ||
-      crown.kind === 'takenoko' || crown.kind === 'shinju' || crown.kind === 'kasagata') {
+      crown.kind === 'takenoko' || crown.kind === 'shinju' || crown.kind === 'kasagata' ||
+      crown.kind === 'uroko' || crown.kind === 'kessho' || crown.kind === 'ryuseki') {
     return <g transform="translate(120 57) scale(1.45)"><rect x={-41} y={-15} width={82} height={30} rx={11} fill={B} strokeWidth={3} /><TenAndOnes count={n} kind={crown.kind} /></g>;
   }
   // かんむりの 土台（きんの わ）の 上に、だんの 数だけ かざりを ならべる

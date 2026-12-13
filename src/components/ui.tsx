@@ -338,6 +338,35 @@ function Crystal({ x, y, w = 26, h = 76 }: { x: number; y: number; w?: number; h
 
 /** しまごとの けしき（とおくの 山の うしろ）。 */
 function SceneBack({ theme }: { theme: IslandTheme }) {
+  if (theme === 'ryukazan') return (
+    <g>
+      <circle cx="520" cy="178" r="94" fill="#ffd18d" />
+      <path d="M0 436L177 338 303 367 453 222 490 229 531 217 573 232 685 362 827 333 1024 423V535H0Z" fill="#572f53" />
+      <path d="M449 224L477 247 492 235 514 265 532 231 554 244 575 231 549 281 567 321 542 352 565 385 533 433 482 442 520 390 505 353 532 313 511 288 485 280Z" fill="#ff9c56" />
+      <path d="M0 433Q201 442 337 397Q421 368 508 424Q637 468 813 405Q899 380 1024 420" fill="none" stroke="#ff6c54" strokeWidth="12" />
+      {[210, 326, 405, 466, 559, 625, 733, 857].map((x, i) => <circle key={x} cx={x} cy={103 + (i * 41) % 141} r={4 + i % 3} fill="#ffda8f" />)}
+    </g>
+  );
+  if (theme === 'hyoga') return (
+    <g>
+      <path d="M0 341L131 169 225 309 381 92 548 341 713 161 832 305 946 140 1024 258V488H0Z" fill="#80a6ce" />
+      <path d="M65 257L131 169 179 240 143 227 128 245 113 222ZM291 223L381 92 469 223 402 192 382 205 349 181ZM646 231L713 161 782 245 728 224 704 233 692 210ZM891 213L946 140 1007 228 958 208 946 219 930 193Z" fill="#f0fdff" />
+      <path d="M0 365Q289 323 489 362T1024 351V475H0Z" fill="#9fe5ef" />
+      <path d="M28 397L243 383 289 412 496 392 448 365M289 412L252 446M615 410L716 384 916 405 997 361" fill="none" stroke="#effdff" strokeWidth="5" />
+    </g>
+  );
+  if (theme === 'yozora') return (
+    <g>
+      <circle cx="509" cy="148" r="70" fill="#ece4ff" opacity=".85" />
+      <circle cx="539" cy="123" r="64" fill="#30265f" />
+      {[79, 183, 294, 398, 628, 701, 808, 914, 978].map((x, i) => (
+        <path key={x} transform={`translate(${x} ${73 + (i * 59) % 158})`} d="M0-9L2-2 9 0 2 2 0 9-2 2-9 0-2-2Z" fill="#ffe6ab" />
+      ))}
+      <path d="M790 115L952 65M239 153L354 113" stroke="#c9b9f6" strokeWidth="4" strokeLinecap="round" />
+      <path d="M0 466L187 352 261 382 409 271 455 278 512 230 587 310 640 293 779 408 873 370 1024 444V530H0Z" fill="#352954" />
+      <path d="M433 306L512 230 587 310 539 298 520 282 495 298 476 282Z" fill="#bbabd9" />
+    </g>
+  );
   if (theme === 'kaen') return (
     <g>
       <circle cx={541} cy={190} r={87} fill="#ffd496" opacity=".7" />

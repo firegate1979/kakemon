@@ -185,6 +185,9 @@ const anchors: Record<string, { head: number; eyes: number; chest: number; sides
   shizupi: { head: 46, eyes: 99, chest: 154, sides: 143 },
   shizuryu: { head: 34, eyes: 92, chest: 150, sides: 141 },
   happan: { head: 43, eyes: 91, chest: 149, sides: 141 },
+  homuraga: { head: 50, eyes: 83, chest: 138, sides: 132 },
+  shizurain: { head: 43, eyes: 86, chest: 140, sides: 135 },
+  morihana: { head: 51, eyes: 92, chest: 145, sides: 140 },
   moripan: { head: 31, eyes: 94, chest: 153, sides: 143 },
 };
 

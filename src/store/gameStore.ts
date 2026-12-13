@@ -4,8 +4,8 @@ import { recordSansu, type SansuMode } from '../engine/sansu';
 import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battleBonuses';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { MONS, PARTNERS, rarityOf, wildRarityOf, type PartnerKey } from '../data/monsters';
-import { isStageDan, nextPlayableDan, stageOf } from '../data/stages';
+import { MONS, PARTNERS, rarityOf, wildRarityOf, ZUKAN_TOTAL, type PartnerStage, type PartnerKey } from '../data/monsters';
+import { CONTINENT_ORDER, isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { isEndless, waveRemainingHp } from '../engine/battle';
 import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
@@ -61,7 +61,7 @@ import {
   type WallTile,
 } from '../engine/wall';
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
-import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, zukanFound } from '../engine/shinwa';
+import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import type { MasteryMap, QuestionResult } from '../engine/types';
 import {
@@ -178,6 +178,7 @@ export interface SessionSummary {
   bossMarksEarned?: number;
   /** この ぬしバトルで あいぼうが しんかした（はじめて ぬしを たおした時 だけ） */
   partnerEvolved: boolean;
+  partnerStageBefore?: PartnerStage;
   /** おさらい（まえの しまの 3問）: どの だんで、いくつ いっぱつで できたか。おさらいなしは null */
   review: { dan: number; total: number; firstTry: number } | null;
   /** きょうの ダンジョンの まとめ（ぼうけん・ぬしバトルは null） */
@@ -325,6 +326,7 @@ interface GameStore {
   evolveKiwamiMon: (target: string) => boolean;
   fuseMythMons: (base: string, target: string) => boolean;
   claimZukanAnniversary: () => boolean;
+  claimZukanComplete: () => boolean;
   /** 保護者メニュー: さいごの がったいを もどす（1回分）。もどせたら true */
   undoLastFusion: () => boolean;
   /** 保護者メニュー: バックアップを 読みこんで いまの セーブと 入れかえる */
@@ -361,7 +363,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
   const minions = wallMinions(dan, tile, save.difficulty, losses);
   const mine = partyMine(save);
   const party = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
-  const team = teamStats(party, save.partnerStage === 2, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan), save.shop.equipment);
+  const team = teamStats(party, save.partnerStage, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan), save.shop.equipment);
   const forecast = forecastWall(
     team,
     enemy,
@@ -396,7 +398,7 @@ export function recommendFor(save: SaveData): Party {
       dan,
       enemy: wallEnemy(dan, tile, save.difficulty, losses),
       minions: wallMinions(dan, tile, save.difficulty, losses),
-      evolved: save.partnerStage === 2,
+      evolved: save.partnerStage,
       partnerType,
       equipment: save.shop.equipment,
       regen: WALL_DIFFICULTY[save.difficulty].regen,
@@ -691,8 +693,10 @@ export const useGame = create<GameStore>()(
         const isBoss = wallTile === NUSHI_TILE && won;
         const noDrops = battle.mode === 'boss';
         const bossFirstDefeat = isBoss && !stage.bossDefeated;
-        // あいぼうの しんかは はじめて ぬしを たおした時（1回だけ）
-        const partnerEvolved = bossFirstDefeat && save.partnerStage === 1;
+        const onContinent = CONTINENT_ORDER.some((island) => island === dan);
+        const partnerStage = bossFirstDefeat && onContinent ? 3
+          : bossFirstDefeat && save.partnerStage === 1 ? 2 : save.partnerStage;
+        const partnerEvolved = partnerStage !== save.partnerStage;
         // ぬしを たおすと、順番で 次の「あそべる」しまの モヤが はれる
         const next = isBoss ? nextPlayableDan(dan) : null;
         const unlockedDan = next !== null && !stageProgress(save, next).unlocked ? next : null;
@@ -842,6 +846,7 @@ export const useGame = create<GameStore>()(
           unlockedDan,
           ...(marksEarned ? { bossMarksEarned: marksEarned } : {}),
           partnerEvolved,
+          ...(partnerEvolved ? { partnerStageBefore: save.partnerStage } : {}),
           review,
           dungeon,
           mythShardsEarned: shinwa.mythShards - save.mythShards,
@@ -880,7 +885,7 @@ export const useGame = create<GameStore>()(
             stamps: daily.stamps,
             shinyBoost: daily.shinyBoost,
             ...(dungeonDone ? dungeonDone.state : {}),
-            partnerStage: partnerEvolved ? 2 : save.partnerStage,
+            partnerStage,
             log: [...save.log, record].slice(-LOG_LIMIT),
           },
         });
@@ -1058,6 +1063,17 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
+      claimZukanComplete: () => {
+        const { save } = get();
+        if (save.zukanComplete || zukanFound(save.collection, defeatedBossIds(save).length) !== ZUKAN_TOTAL) return false;
+        set({ save: {
+          ...save,
+          zukanComplete: true,
+          medals: save.medals + ZUKAN_COMPLETE_MEDALS,
+          totalMedals: save.totalMedals + ZUKAN_COMPLETE_MEDALS,
+        } });
+        return true;
+      },
       claimZukanAnniversary: () => {
         const { save } = get();
         if (save.zukanAnniversary || zukanFound(save.collection, defeatedBossIds(save).length) < ANNIVERSARY_COUNT) return false;

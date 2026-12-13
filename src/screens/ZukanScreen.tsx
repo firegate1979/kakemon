@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { Backdrop, Hearts, RarityStars, RoleChips, RoleList, SkillBox, TypeBadge } from '../components/ui';
-import { isBossId, LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type Rarity } from '../data/monsters';
+import { isBossId, LEGEND_IDS, MYTH_IDS, MONS, PARTNERS, rarityOf, RARITY_LABEL, rolesOf, ZUKAN_TOTAL, type PartnerStage, type Rarity } from '../data/monsters';
 import { STAGE_ORDER, stageOf } from '../data/stages';
 import { isSeen } from '../engine/drops';
 import { kiwamiRecipe } from '../engine/kiwami';
@@ -14,7 +14,7 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
-import { ANNIVERSARY_COUNT, MYTH_HINT, zukanFound } from '../engine/shinwa';
+import { ANNIVERSARY_COUNT, MYTH_HINT, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
@@ -54,9 +54,11 @@ export function ZukanScreen() {
   const go = useGame((s) => s.go);
   const setFusionBase = useGame((s) => s.setFusionBase);
   const claimAnniversary = useGame((s) => s.claimZukanAnniversary);
+  const claimComplete = useGame((s) => s.claimZukanComplete);
   const [anniversaryOpen, setAnniversaryOpen] = useState(false);
+  const [completionOpen, setCompletionOpen] = useState<boolean | null>(null);
   const line = PARTNERS[save.partner ?? 'fire'];
-  const [partnerForm, setPartnerForm] = useState<1 | 2>(save.partnerStage);
+  const [partnerForm, setPartnerForm] = useState<PartnerStage>(save.partnerStage);
   const { portrait } = useStage();
 
   const beaten = defeatedBossIds(save);
@@ -137,6 +139,8 @@ export function ZukanScreen() {
   const showShiny = shiny && entry.hasShiny;
   // みつけた数: あいぼう 1 ＋ やせい ＋ たおした ぬし ＋ でんせつ
   const foundCount = zukanFound(save.collection, beaten.length);
+  const complete = foundCount === ZUKAN_TOTAL;
+  const showCompletion = completionOpen ?? (complete && !save.zukanComplete);
 
   const select = (key: string) => {
     setSelected(key);
@@ -152,6 +156,11 @@ export function ZukanScreen() {
           みつけた <b>{foundCount}</b> / {ZUKAN_TOTAL}
           {foundCount >= ANNIVERSARY_COUNT && !save.zukanAnniversary && (
             <button className="btn btn-small zukan-anniversary" onClick={() => setAnniversaryOpen(true)}>100たい きねん！</button>
+          )}
+          {(complete || save.zukanComplete) && (
+            <button className="btn btn-small zukan-complete-badge" onClick={() => setCompletionOpen(true)}>
+              {save.zukanComplete ? '🏅 ずかんマスター' : '200たい きねん！'}
+            </button>
           )}
         </span>
       </header>
@@ -213,6 +222,7 @@ export function ZukanScreen() {
               key={`${entry.monId}-${showShiny}`}
               id={entry.monId}
               size={portrait ? 104 : 182}
+              equipment={entry.partner ? save.shop.equipment : undefined}
               silhouette={!entry.seen}
               shiny={showShiny}
               bob={entry.found}
@@ -274,9 +284,9 @@ export function ZukanScreen() {
             </>
           )}
           {(entry.found || entry.rarity === 5) && <div className="zukan-toggles">
-            {entry.partner && save.partnerStage === 2 && (
-              <button className="btn btn-small" onClick={() => setPartnerForm((form) => form === 1 ? 2 : 1)}>
-                {partnerForm === 1 ? 'しんかごを みる' : 'しんかまえを みる'}
+            {entry.partner && save.partnerStage > 1 && (
+              <button className="btn btn-small" onClick={() => setPartnerForm((form) => form === save.partnerStage ? 1 : form === 1 ? 2 : 3)}>
+                すがた {partnerForm}/{save.partnerStage} を きりかえ
               </button>
             )}
             {entry.hasShiny && (
@@ -295,6 +305,20 @@ export function ZukanScreen() {
           ホームへ
         </button>
       </div>
+      {showCompletion && (
+        <div className="shinwa-dialog-back">
+          <section className={`shinwa-dialog zukan-complete-dialog${save.reducedFx ? " reduced-fx" : ""}`} role="dialog" aria-modal="true" aria-labelledby="zukan-complete-title">
+            <div className="zukan-anniversary-number" aria-hidden="true">200</div>
+            <h2 id="zukan-complete-title">ずかん 200たい コンプリート！</h2>
+            <p>🏅 しょうごう「ずかんマスター」</p>
+            {!save.zukanComplete && <p>メダル ×{ZUKAN_COMPLETE_MEDALS}</p>}
+            <button className="btn btn-primary" autoFocus onClick={() => {
+              if (!save.zukanComplete && claimComplete()) setCompletionOpen(true);
+              else setCompletionOpen(false);
+            }}>{save.zukanComplete ? 'やったね！' : 'ごほうびを もらう'}</button>
+          </section>
+        </div>
+      )}
       {anniversaryOpen && (
         <div className="shinwa-dialog-back">
           <section className="shinwa-dialog" role="dialog" aria-modal="true" aria-label="ずかん 100たい きねん">

@@ -51,7 +51,7 @@ describe('モンスター フィルター・ソート（monsterFilter）', () =>
     expect(matchesMonsterFilter('koinobon', { rarity: 2, type: 'みず' })).toBe(true);
     expect(matchesMonsterFilter('koinobon', { rarity: 1, type: 'みず' })).toBe(false);
     expect(matchesMonsterFilter('koinobon', { rarity: 2, type: 'ほのお' })).toBe(false);
-    expect(BOSS_IDS.filter((id) => matchesMonsterFilter(id, { rarity: 'boss', type: 'やみ' }))).toEqual(['tokicchi']);
+    expect(BOSS_IDS.filter((id) => matchesMonsterFilter(id, { rarity: 'boss', type: 'やみ' }))).toEqual(['tokicchi', 'yorucchi']);
     expect(matchesMonsterFilter('gotchi', { rarity: 'boss', type: 'ひかり' })).toBe(true);
     expect(matchesMonsterFilter('gotchi', { rarity: 1, type: 'ひかり' })).toBe(false);
     expect(matchesMonsterFilter('homuri', { rarity: 'partner', type: 'ほのお' })).toBe(true);
