@@ -1873,7 +1873,7 @@ export function BattleScreen() {
                     if (eCanTap) onSelectEnemy(i);
                   }}
                   disabled={!eCanTap}
-                  aria-label={`${eMon.name} モヤ ${eHp}`}
+                  aria-label={`${eMon.name} モヤ ${eHp}、モヤつよさ ★${e.stars ?? 1}`}
                 >
                   <span className="mini-orbs" aria-hidden="true">
                     {Array.from({ length: eEvery }, (_, k) => (

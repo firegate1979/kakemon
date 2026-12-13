@@ -46,6 +46,7 @@
 .battle-screen .moya-row .hp-text { display: flex; justify-content: center; align-items: center; gap: 5px; }
 .battle-screen .mini-moya-row { gap: 3px; padding-inline: 4px; }
 .battle-screen .mini-moya-row .enemy-star { font-size: 11px; padding-inline: 2px; }
+.battle-screen .mini-moya-row .enemy-star-mark { display: none; }
 .battle-screen .mini-moya-row .mini-orb { width: 6px; height: 6px; }
 .battle-screen .mini-moya-row .mini-hp-bar { min-width: 29px; }
 .is-portrait .fighter-right .fighter-name { padding-inline: 6px; font-size: 17px; }

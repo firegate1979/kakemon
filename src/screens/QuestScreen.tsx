@@ -543,7 +543,8 @@ export function QuestScreen() {
                     className={`quest-tile${tile ? ' quest-tile-calculation' : ''} quest-tile-${node.kind} quest-tile-${state}${here ? ' quest-tile-here' : ''}${claimed ? ' quest-tile-claimed' : ''}`}
                     style={box(b)}
                     onClick={() => onTile(node)}
-                    aria-label={nodeAriaLabel(tile ? { ...node, label: CALCULATION_TILE_LABELS[tile] } : node, state, MONS[bossId].name)}
+                    aria-label={nodeAriaLabel(tile ? { ...node, label: CALCULATION_TILE_LABELS[tile] } : node, state, MONS[bossId].name)
+                      + (rank ? `、モヤつよさ ★${rank.stars}` : '')}
                   >
                     {state === 'now' && !busy && (
                       <span

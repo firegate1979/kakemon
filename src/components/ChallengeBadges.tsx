@@ -4,7 +4,10 @@ import type { TeamPower } from '../engine/party';
 
 export function EnemyStarBadge({ stars, compact = false }: { stars: EnemyStars; compact?: boolean }) {
   return <span className="enemy-star" data-stars={stars} data-compact={compact} aria-label={`モヤつよさ ★${stars}`}>
-    <span aria-hidden="true">{!compact && 'モヤ '}★{stars}{!compact && (stars === 3 ? ' ⚡' : stars === 5 ? ' 👑' : '')}</span>
+    <span aria-hidden="true">
+      {!compact && 'モヤ '}★{stars}
+      {(stars === 3 || stars === 5) && <span className="enemy-star-mark">{stars === 3 ? ' ⚡' : ' 👑'}</span>}
+    </span>
   </span>;
 }
 
