@@ -1,3 +1,4 @@
+import type { Equipment } from './shop';
 import { spilloverHits } from './battle';
 /**
  * 「かべバトル」（おおモヤ③・おおモヤ⑥・ぬし）の 純粋なロジック（Vitest でテスト）。
@@ -271,6 +272,14 @@ export function expectedAccuracy(mastery: MasteryMap): number {
   return sum / MULTIPLIERS.length;
 }
 
+export function expectedCounterRate(mastery: MasteryMap, difficulty: Difficulty): number {
+  if (difficulty === 'easy') return 0;
+  return MULTIPLIERS.reduce((sum, b) => {
+    const level = mastery[b]?.level ?? 0;
+    return sum + (level === 0 ? 0 : level === 1 ? 0.2 : 0.05);
+  }, 0) / MULTIPLIERS.length;
+}
+
 /**
  * かべの 予報: いまの パーティが 9問で へらせる モヤの みこみ と、かべの モヤを くらべる。
  * team・enemy は しまの たんいの 数字（teamStats に unitOf(dan) を わたした もの・wallEnemy）。
@@ -285,12 +294,42 @@ export function forecastWall(
   endless: { rage: number } | null = null,
   /** おとも（わたした時は 複数敵＋スキル込みで みこむ） */
   minions: readonly Pick<EnemyPlan, 'hp' | 'attack' | 'type' | 'attackEvery'>[] = [],
+  counterRate = 0,
 ): WallForecast {
   const unit = team.unit ?? BASE_UNIT;
   const acc = Math.max(0, Math.min(1, accuracy));
   const total = MULTIPLIERS.length;
   const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], enemy.type);
-  const perAnswer =
+  const gear = team.gear;
+  const quickShare = gear?.quickMs ? 0.35 : 0.25;
+  const weaponPursuit = (gear?.pursuit ?? 0) + quickShare * (gear?.quickPursuit ?? 0);
+  const quickExtra = gear?.quickMs ? dan * 5 * 0.1 * 0.5 * acc : 0;
+  // Sample expected first misses; new facts and easy difficulty do not counter.
+  let counterPressure = 0.5;
+  let counterGuard = gear?.counterGuard === true;
+  const counterDamage = () => {
+    counterPressure += counterRate;
+    if (counterPressure < 1) return 0;
+    counterPressure -= 1;
+    if (counterGuard) {
+      counterGuard = false;
+      return 0;
+    }
+    return damageTaken(unit * 2, team.defense, unit);
+  };
+  let openingBarrier = gear?.openBarrier === true;
+  let feather = gear?.revive === true;
+  const useFeather = (hp: number) => {
+    if (hp > 0 || !feather) return hp;
+    feather = false;
+    return team.maxHp;
+  };
+  const openBlock = (damage: number) => {
+    if (damage <= 0 || !openingBarrier) return damage;
+    openingBarrier = false;
+    return toUnit(damage / 2, unit);
+  };
+  const perAnswer = weaponPursuit +
     team.pursuits.reduce((n, v, i) => n + pursuitWith(v, affinity.allies[i] ?? 'even'), 0) + (affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
   const hitWith = (attack: number) => damageTaken(enemyAttackWith(attack, affinity.guard, affinity.exposed, unit), team.defense, unit);
   const hit = hitWith(enemy.attack);
@@ -323,7 +362,7 @@ export function forecastWall(
         barrierHalf -= 1;
         return toUnit(rawDmg / 2, unit);
       }
-      return rawDmg;
+      return openBlock(rawDmg);
     };
     const limit = endless ? 200 : total;
     for (let n = 1; n <= limit && (endless ? partyHp > 0 : true); n++) {
@@ -332,7 +371,7 @@ export function forecastWall(
       const targetAffinity = target === 0 ? affinity : minionAff[target - 1];
       const pursuit = team.pursuits.reduce((sum, value, idx) => sum + pursuitWith(value, targetAffinity.allies[idx] ?? 'even'), 0)
         + (targetAffinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
-      let dmg = dan * 5 + pursuit * acc;
+      let dmg = dan * 5 + (pursuit + weaponPursuit) * acc + quickExtra;
       let aoeBonus = 0;
       if (Math.floor(firstTries / 5) > specials) {
         specials += 1;
@@ -366,12 +405,15 @@ export function forecastWall(
       firstTries += acc;
       if (hps.every((hp) => hp === 0)) break;
 
-      if (!endless && n === total) continue;
+      partyHp -= applyBlock(counterDamage());
+      if (!endless && n === total && partyHp > 0) continue;
       for (let idx = 0; idx < hps.length; idx++) {
         const every = idx === 0 ? WALL_ATTACK_EVERY : minions[idx - 1].attackEvery ?? 4;
-        if (hps[idx] <= 0 || n % every !== 0) continue;
+        const due = hps[idx] > 0 && n % every === 0 && (endless || n < total);
+        if (!due && !(idx === 0 && partyHp <= 0)) continue;
         const bossAtk = enemy.attack + (endless ? Math.floor((n - 1) / total) * endless.rage : 0);
-        partyHp -= applyBlock(idx === 0 ? hitWith(bossAtk) : minionHitWith(idx - 1));
+        if (due && partyHp > 0) partyHp -= applyBlock(idx === 0 ? hitWith(bossAtk) : minionHitWith(idx - 1));
+        if (endless || downs > 0) partyHp = useFeather(partyHp);
         if (partyHp > 0) continue;
         downs += 1;
         if (endless) break;
@@ -400,14 +442,15 @@ export function forecastWall(
     let firstTries = 0;
     let specials = 0;
     for (let n = 1; n <= 200 && partyHp > 0; n++) {
-      expected += dan * 5 + perAnswer * acc;
+      expected += dan * 5 + perAnswer * acc + quickExtra;
       // ひっさつ: いっぱつ せいかい 5回ごとに 1回
       if (Math.floor(firstTries / 5) > specials) {
         specials += 1;
         expected += (team.specialHits - 1) * dan * 5;
       }
       firstTries += acc;
-      if (n % WALL_ATTACK_EVERY === 0) partyHp -= hitWith(enemy.attack + Math.floor((n - 1) / MULTIPLIERS.length) * endless.rage);
+      partyHp = useFeather(partyHp - openBlock(counterDamage()));
+      if (partyHp > 0 && n % WALL_ATTACK_EVERY === 0) partyHp = useFeather(partyHp - openBlock(hitWith(enemy.attack + Math.floor((n - 1) / MULTIPLIERS.length) * endless.rage)));
     }
     const ratio = enemy.hp > 0 ? expected / enemy.hp : 9;
     return {
@@ -428,14 +471,16 @@ export function forecastWall(
   // モヤモヤだま: 2問ごと（さいごの 問題の あとは とんでこない）
   let hp = team.maxHp;
   let downs = 0;
-  for (let i = 0; i < Math.floor((total - 1) / WALL_ATTACK_EVERY); i++) {
-    hp -= hit;
+  for (let n = 1; n <= total; n++) {
+    hp -= openBlock(counterDamage());
+    if (hp > 0 && n < total && n % WALL_ATTACK_EVERY === 0) hp -= openBlock(hit);
+    if (downs > 0) hp = useFeather(hp);
     if (hp <= 0) {
       downs += 1;
       hp = Math.ceil(team.maxHp / 2);
     }
   }
-  const expected = answers + pursuit + special + finish - downs * Math.round(enemy.hp * regen);
+  const expected = answers + pursuit + special + finish + quickExtra * total - downs * Math.round(enemy.hp * regen);
   const ratio = enemy.hp > 0 ? expected / enemy.hp : 9;
   return {
     level: ratio >= FORECAST_GOOD ? 'good' : ratio >= FORECAST_EVEN ? 'even' : 'hard',
@@ -484,7 +529,9 @@ export interface WallRecommendContext {
   /** あいぼうが しんか している */
   evolved: boolean;
   partnerType?: MonType;
+  equipment?: Equipment;
   accuracy?: number;
+  counterRate?: number;
   regen?: number;
   /** ぬし（たおせるまで つづく）の時: 1しゅうごとに ふえる こうげき */
   endless?: { rage: number } | null;
@@ -506,13 +553,14 @@ export function recommendForWall(
   const unit = unitOf(ctx.dan);
   const score = (party: readonly string[]) => {
     const f = forecastWall(
-      teamStats(party, ctx.evolved, roles, ctx.partnerType, unit),
+      teamStats(party, ctx.evolved, roles, ctx.partnerType, unit, ctx.equipment),
       ctx.enemy,
       ctx.dan,
       ctx.accuracy,
       ctx.regen ?? WALL_REGEN,
       ctx.endless ?? null,
       ctx.minions,
+      ctx.counterRate,
     );
     return { ratio: f.ratio, downs: f.downs, power: party.reduce((n, id) => n + rolePower(id, roles), 0) };
   };

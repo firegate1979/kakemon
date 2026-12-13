@@ -2,7 +2,9 @@ import gsap from 'gsap';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StampCard } from '../components/daily';
 import { ChestIcon, DiceIcon } from '../components/icons';
-import { Backdrop, BagIcon, CrownIcon, HeartIcon, MedalCounter, MedalIcon, RarityStars } from '../components/ui';
+import { ShopMedals } from '../components/ShopNavigation';
+import { shopOpen } from '../engine/shop';
+import { Backdrop, BagIcon, CrownIcon, HeartIcon, MedalIcon, RarityStars } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, nextDrawShiny, STAMP_CARD_SIZE, ticketCount } from '../engine/daily';
@@ -71,6 +73,7 @@ export function ResultScreen() {
   const wall = summary?.wall ?? null;
   const wallLost = !!wall && !wall.won;
   const retreated = summary?.retreated === true;
+  const shopUnlocked = shopOpen(save.stages, save.shop);
   const wallWonHere = !!wall && wall.won;
 
   useEffect(() => {
@@ -225,7 +228,7 @@ export function ResultScreen() {
         ) : (
           <span />
         )}
-        <MedalCounter value={save.medals - earned - (stamped ? 0 : stampBonus) + shownMedals} />
+        <ShopMedals value={save.medals - earned - (stamped ? 0 : stampBonus) + shownMedals} />
       </header>
 
       <h1 className="screen-title result-title outlined">
@@ -246,7 +249,7 @@ export function ResultScreen() {
 
       <div className="result-main">
         <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>
-          <Mon id={partnerId} size={portrait ? monSize : 230} bob />
+          <Mon id={partnerId} equipment={save.shop.equipment} size={portrait ? monSize : 230} bob />
           {summary.party.map((id, i) => (
             <span key={id} className={`home-ally home-ally-${i}`}>
               <Mon id={id} size={Math.round((portrait ? monSize : 230) * 0.36)} shiny={!!save.collection[id]?.shiny} aura bob style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
@@ -391,7 +394,7 @@ export function ResultScreen() {
       {notice && <p className={notice.className}>{notice.content}</p>}
 
       {retreated ? (
-        <div className={`result-buttons result-buttons-retreat${wallLost ? ' result-buttons-wall-retreat' : ''}`}>
+        <div className={`result-buttons result-buttons-retreat${wallLost ? ' result-buttons-wall-retreat' : ''}${shopUnlocked ? ' result-buttons-shop' : ''}`}>
           <button className="btn btn-primary btn-big" onClick={() => setTipsOpen(true)}>
             ヒント
             <small>つぎの いって</small>
@@ -410,6 +413,9 @@ export function ResultScreen() {
             ガチャ
             <small>{freeGacha ? 'デイリー かくりつ2ばい！' : canGacha ? 'まわせるよ！' : `あと ${GACHA_COST - save.medals}メダル`}</small>
           </button>
+          {shopUnlocked && (
+            <button className="btn btn-gacha btn-big" onClick={() => go('shop')}>おみせ<small>そうびで つよく</small></button>
+          )}
           <button className="btn btn-party btn-big" onClick={() => go('party')}>
             なかま
             <small>❤・🛡を くむ</small>

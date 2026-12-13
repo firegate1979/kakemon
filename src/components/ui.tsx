@@ -19,10 +19,10 @@ export function MedalIcon({ size = 36 }: { size?: number }) {
 
 export function MedalCounter({ value, id }: { value: number; id?: string }) {
   return (
-    <div className="medal-counter" id={id}>
+    <span className="medal-counter" id={id}>
       <MedalIcon size={40} />
       <span className="medal-value">{value}</span>
-    </div>
+    </span>
   );
 }
 

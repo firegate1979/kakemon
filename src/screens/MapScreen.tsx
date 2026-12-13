@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CrownIcon, MedalCounter, TypeBadge } from '../components/ui';
+import { ShopMedals } from '../components/ShopNavigation';
+import { CrownIcon, TypeBadge } from '../components/ui';
 import { CONTINENT_MONS } from '../data/continentMons';
 import { MONS } from '../data/monsters';
 import { CONTINENT_ORDER, FIRST_ISLAND_ORDER, prevDan, stageOf, STAGE_ORDER, type StageDef } from '../data/stages';
@@ -50,7 +51,7 @@ export function MapScreen() {
       <div className="map-sea" aria-hidden="true" />
       <header className="home-head">
         <h1 className="home-title outlined">しまえらび</h1>
-        <MedalCounter value={save.medals} />
+        <ShopMedals value={save.medals} />
       </header>
 
       <div className="map-pages" role="group" aria-label="ちずの ページ">

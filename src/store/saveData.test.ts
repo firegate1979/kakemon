@@ -108,7 +108,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
   it('まっさらな データ: 10この しまが 順番どおり あり、1のしまだけ ひらいている', () => {
     const save = freshSave();
     expect(save.saveVersion).toBe(SAVE_VERSION);
-    expect(save.saveVersion).toBe(5);
+    expect(save.saveVersion).toBe(SAVE_VERSION);
     expect(save.dice).toBe(0);
     expect(save.powerUp).toBe(false);
     expect(save.currentDan).toBe(1);
@@ -154,7 +154,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(openDans(v1)).toEqual([1, 5]);
     expect(v1.currentDan).toBe(5);
     expect(v1.introDans).toEqual([5]);
-    expect(v1.saveVersion).toBe(5);
+    expect(v1.saveVersion).toBe(SAVE_VERSION);
     // v2: しまごとの かたち（5のしまだけ ひらいていた）
     const v2base = freshSave();
     const v2 = mergeSave({
@@ -491,6 +491,7 @@ describe('セーブデータの後方互換', () => {
         'saveVersion',
         'sessionCount',
         'shinyBoost',
+        'shop',
         'sinceRare',
         'sinceSuper',
         'stages',
@@ -577,7 +578,7 @@ describe('かべバトルの セーブ（v4）: むかしのセーブは とお�
 
   it('ぬしを たおした しま: ぜんぶ かっている（しるしは ふやさない）', () => {
     const s = mergeSave(v3({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 }));
-    expect(s.saveVersion).toBe(5);
+    expect(s.saveVersion).toBe(SAVE_VERSION);
     expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 });
     expect(questWalls(s.stages[5])).toEqual({ wall3: true, wall6: true });
     expect(bossOpen(s.stages[5])).toBe(true);
@@ -663,7 +664,7 @@ describe('すごろくマップの セーブ（v5）: 後方互換と こわれ�
     } as SavedData;
 
     const migrated = mergeSave(v4);
-    expect(migrated.saveVersion).toBe(5);
+    expect(migrated.saveVersion).toBe(SAVE_VERSION);
     expect(sugorokuNodeOf(migrated.stages[1])).toBe('n14');
     expect(migrated.stages[1].sugorokuNode).toBeUndefined();
     expect(sugorokuNodeOf(migrated.stages[5])).toBe('n9');

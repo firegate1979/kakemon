@@ -82,7 +82,7 @@ export function PartyScreen() {
   const nextSkill = PARTNER_SKILLS.find((skill) => skill.clears > clears);
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ちからの 数字は いま いる しまの たんい（だん × ○）
-  const meters = powerMeters(teamStats(party, save.partnerStage === 2, undefined, undefined, unitOf(save.currentDan)));
+  const meters = powerMeters(teamStats(party, save.partnerStage === 2, undefined, undefined, unitOf(save.currentDan), save.shop.equipment));
   // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
   const recommended = recommendFor(save);
   // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
@@ -172,7 +172,7 @@ export function PartyScreen() {
           <section className="party-team">
             <div className="party-slot party-slot-partner">
               <div className="party-slot-art">
-                <Mon id={partnerId} size={portrait ? 44 : 58} bob />
+                <Mon id={partnerId} equipment={save.shop.equipment} size={portrait ? 44 : 58} bob />
               </div>
               <div className="party-slot-meta">
                 <span className="party-slot-label">あいぼう</span>

@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
+import { equipmentEffects } from '../engine/shop';
 import { quickThreshold } from '../engine/battleBonuses';
 import { questionSymbol } from '../engine/sansu';
 import { isMultiplication } from '../engine/types';
@@ -157,6 +158,7 @@ export function BattleScreen() {
   const review = !isBoss && reviewDan !== null && stageOf(reviewDan).playable && stageProgress(save, reviewDan).unlocked ? { dan: reviewDan, mastery: masteryOf(save, reviewDan) } : undefined;
   // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
   // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう。ミックス出題の時は 問題の だんの 平均に そろえる
+  const [equipment] = useState(() => save.shop.equipment);
   const [{ enemyIds, team, initial }] = useState(() => {
     // おさらいデー: もう あそんだ ことの ある しま（ひらいている しま）の 問題を まぜる
     const mixSources = dungeonDef?.mix
@@ -175,7 +177,7 @@ export function BattleScreen() {
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review,
       ...(!dungeon || dungeon.theme === 'calculation' ? { sansu: { mode: save.sansuMode, progress: save.sansu, calcDay: !!dungeon } } : {}),
-      prey: { history: save.missedFacts, limit: dungeon ? 3 : 2 },
+      prey: { history: save.missedFacts, limit: (dungeon ? 3 : 2) + Number(equipmentEffects(equipment).preyBoost ?? false) },
       // ダンジョンは はらすたびに 1かい おりて つよく なる。ぼうけんマップは マスの つよさ
       tier: dungeon ? DUNGEON_TIERS : tier,
       ...(mixed ? { mix: mixSources } : {}),
@@ -193,7 +195,7 @@ export function BattleScreen() {
         ? { ...rawWallPlan, gaugeStart: SPECIAL_GAUGE_MAX }
         : rawWallPlan
       : buildAdventure(mastery, Math.random, opts);
-    const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)));
+    const stats = teamStats(allies, save.partnerStage === 2, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment);
     const scaledPlan = plan.wall ? plan : { ...plan, enemies: plan.enemies.map((enemy) => scaleEnemyForIsland(enemy, dan)) };
     const readyPlan = revenge ? withAdventureRevenge(scaledPlan) : scaledPlan;
     return { enemyIds: ids, team: stats, initial: createBattle(mode, devAttack(readyPlan), stats, partnerClears) };
@@ -1027,7 +1029,7 @@ export function BattleScreen() {
 
   /* ───── げんきが 0:「みんなの げんきを わけた！」で はんぶん ふっかつ ───── */
   const playRevive = (attack: AttackEvent, onDone: () => void, state: BattleState) => {
-    setBanner('みんなの げんきを わけた！');
+    setBanner(attack.featherRevived ? 'ふっかつの はねで げんき まんたん！' : 'みんなの げんきを わけた！');
     setRegen(attack.regen);
     const P = partnerRef.current;
     const Bn = bannerRef.current;
@@ -1669,7 +1671,7 @@ export function BattleScreen() {
         </div>
 
         <div className={`battle-partner${armed ? ' is-armed' : ''}${hasBarrier ? ' has-barrier' : ''}`} ref={partnerRef} style={L.partnerBox}>
-          <Mon id={partnerId} size={L.partnerSize} bob={phase === 'ask'} />
+          <Mon id={partnerId} equipment={equipment} size={L.partnerSize} bob={phase === 'ask'} />
           {showQuestion && affinity.partner !== 'even' && (
             <span className={`affinity-mark affinity-${affinity.partner} affinity-partner`} aria-label={affinity.partner === 'good' ? 'とくい' : 'にがて'}>
               {MATCHUP_MARK[affinity.partner]}
@@ -1999,7 +2001,7 @@ export function BattleScreen() {
         {/* ひっさつ・パワーチャージの カットイン */}
         <div className="special-dim" ref={dimRef} aria-hidden="true" />
         <div className={`special-cutin special-cutin-${cutin}`} ref={cutinRef} style={{ top: pv ? Math.max(150, L.partnerBox.top - 20) : 236 }}>
-          <Mon id={cutin === 'skill' && cutinAllyId ? cutinAllyId : partnerId} size={pv ? 120 : 160} shiny={cutin === 'skill' && cutinAllyId ? !!save.collection[cutinAllyId]?.shiny : false} />
+          <Mon id={cutin === 'skill' && cutinAllyId ? cutinAllyId : partnerId} equipment={cutin === 'skill' && cutinAllyId ? undefined : equipment} size={pv ? 120 : 160} shiny={cutin === 'skill' && cutinAllyId ? !!save.collection[cutinAllyId]?.shiny : false} />
           <span className="special-cutin-text">
             {cutin === 'quick' || cutin === 'burst' ? (
               <span>{PARTNER_SKILLS.find((skill) => skill.id === cutin)?.name}！</span>

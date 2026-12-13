@@ -1,3 +1,4 @@
+import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engine/shop';
 import { cleanSansu, DEFAULT_SANSU, type SansuMode, type SansuProgress } from '../engine/sansu';
 import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type QuickPace } from '../engine/battleBonuses';
 /**
@@ -81,10 +82,11 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
+  shop: ShopState;
   saveVersion: number;
   partner: PartnerKey | null;
   partnerStage: 1 | 2;
@@ -170,6 +172,7 @@ function freshMasteryByDan(): Record<number, MasteryMap> {
 export function freshSave(): SaveData {
   return {
     saveVersion: SAVE_VERSION,
+    shop: freshShop(),
     partner: null,
     partnerStage: 1,
     introDone: false,
@@ -463,10 +466,13 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const currentDan = fromBefore ? LEGACY_DAN : canStay(rest.currentDan) ? rest.currentDan : START_DAN;
 
   const bossGift = bossShardGift(stages, rest.mythBossGift === true);
+  const shop = cleanShop(rest.shop);
+  if (count(rest.saveVersion) < 6 && legacyShopAccess(stages)) shop.legacyAccess = true;
   return {
     ...base,
     ...rest,
     saveVersion: SAVE_VERSION,
+    shop,
     introDone: rest.introDone === true || introDans.length > 0,
     introDans,
     currentDan,

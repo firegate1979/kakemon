@@ -3,6 +3,7 @@ import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchu
 import { isQuickAnswer, QUICK_MEDAL_CAP } from './battleBonuses';
 import { rollsDrop } from './drops';
 import { BASE_UNIT, hpUnitOf, scaled, toUnit } from './scale';
+import { luckyMedals } from './shop';
 import { damageTaken, SOLO_TEAM, type TeamStats } from './party';
 import type { BattlePlan, Difficulty, EnemyPlan, WallRules } from './session';
 import { learnedPartnerSkills, PARTNER_GAUGE_MAX, type PartnerSkillId } from './partnerSkills';
@@ -108,6 +109,9 @@ export interface BattleState {
   feverLeft: number;
   /** あつめた メダル（げんきボーナスも ふくむ） */
   medalsEarned: number;
+  gearMedalBonus?: number;
+  gearCounterUsed?: boolean;
+  gearReviveUsed?: boolean;
   results: QuestionResult[];
   finished: boolean;
   /** パーティの つよさ（HP・ついげき・ぼうぎょ・ひっさつ）。出題と おぼえ度には 関係しない */
@@ -206,6 +210,7 @@ export interface AttackEvent {
   barrierBlocked?: boolean;
   /** 🛡 てっぺきバリアで ダメージを はんぶんに ふせいだ */
   barrierHalved?: boolean;
+  featherRevived?: boolean;
 }
 
 export interface HitEvent {
@@ -401,7 +406,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     partnerGauge: Math.min(PARTNER_GAUGE_MAX, (plan.gaugeStart ?? 0) + mythBonus),
     partnerArmed: null,
     barrier: 0,
-    barrierHalf: 0,
+    barrierHalf: Number(team.gear?.openBarrier ?? false),
     skillsUsed: 0,
     ...(plan.dan === undefined ? {} : { dan: plan.dan }),
     ...(plan.dropMul !== undefined && plan.dropMul !== 1 ? { dropMul: plan.dropMul } : {}),
@@ -677,18 +682,21 @@ function questionResult(q: Question, firstTryCorrect: boolean, usedHint: boolean
 }
 
 function takeEnemyDamage(
-  s: Pick<BattleState, 'team' | 'difficulty' | 'partyHp' | 'downs' | 'barrier' | 'barrierHalf'>,
+  s: Pick<BattleState, 'team' | 'difficulty' | 'partyHp' | 'downs' | 'barrier' | 'barrierHalf' | 'gearCounterUsed' | 'gearReviveUsed'>,
   baseDamage: number,
   counter = false,
 ) {
-  const barrierBlocked = (s.barrier ?? 0) > 0 && baseDamage > 0;
-  const barrierHalved = !barrierBlocked && (s.barrierHalf ?? 0) > 0 && baseDamage > 0;
+  const charmBlocked = counter && !!s.team.gear?.counterGuard && !s.gearCounterUsed && baseDamage > 0;
+  const barrierBlocked = !charmBlocked && (s.barrier ?? 0) > 0 && baseDamage > 0;
+  const barrierHalved = !charmBlocked && !barrierBlocked && (s.barrierHalf ?? 0) > 0 && baseDamage > 0;
   const halfDamage = counter ? Math.ceil(baseDamage / 2) : toUnit(baseDamage / 2, s.team.unit ?? BASE_UNIT);
-  const damage = barrierBlocked ? 0 : barrierHalved ? halfDamage : baseDamage;
+  const damage = charmBlocked || barrierBlocked ? 0 : barrierHalved ? halfDamage : baseDamage;
   const hpAfter = Math.max(0, s.partyHp - damage);
   const down = hpAfter === 0;
-  const retreat = down && (s.difficulty === 'hard' || (s.difficulty === 'normal' && s.downs >= 1));
-  const hpRevived = down && !retreat ? Math.ceil(s.team.maxHp / 2) : hpAfter;
+  const wouldRetreat = down && (s.difficulty === 'hard' || (s.difficulty === 'normal' && s.downs >= 1));
+  const featherRevived = wouldRetreat && !!s.team.gear?.revive && !s.gearReviveUsed;
+  const retreat = wouldRetreat && !featherRevived;
+  const hpRevived = featherRevived ? s.team.maxHp : down && !retreat ? Math.ceil(s.team.maxHp / 2) : hpAfter;
   return {
     attack: {
       damage,
@@ -696,12 +704,15 @@ function takeEnemyDamage(
       down,
       hpRevived,
       retreat,
-      ...(barrierBlocked ? { barrierBlocked: true } : {}),
+      ...(barrierBlocked || charmBlocked ? { barrierBlocked: true } : {}),
+      ...(featherRevived ? { featherRevived: true } : {}),
       ...(barrierHalved ? { barrierHalved: true } : {}),
     },
     barrier: (s.barrier ?? 0) - Number(barrierBlocked),
     barrierHalf: (s.barrierHalf ?? 0) - Number(barrierHalved),
     downs: s.downs + Number(down),
+    gearCounterUsed: s.gearCounterUsed || charmBlocked,
+    gearReviveUsed: s.gearReviveUsed || featherRevived,
   };
 }
 
@@ -740,7 +751,7 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
   const reduced = damageTaken(raw, s.team.defense, unit);
   const impact = takeEnemyDamage(s, usedHint ? Math.ceil(reduced / 2) : reduced, true);
   const attackerIndex = firstAliveIndex(field);
-  const { regen, enemyHpAfter } = wallRegen(s, field, attackerIndex, impact.attack.down, impact.attack.retreat);
+  const { regen, enemyHpAfter } = wallRegen(s, field, attackerIndex, impact.attack.down && !impact.attack.featherRevived, impact.attack.retreat);
   const counter: AttackEvent = {
     ...impact.attack,
     raw,
@@ -763,6 +774,8 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
       downs: impact.downs,
       barrier: impact.barrier,
       barrierHalf: impact.barrierHalf,
+      gearCounterUsed: impact.gearCounterUsed,
+      gearReviveUsed: impact.gearReviveUsed,
       ...(regen > 0 ? {
         enemies: s.enemies.map((enemy, i) => i === s.enemyIndex ? { ...enemy, hp: field[0].hp } : enemy),
         regens: (s.regens ?? 0) + 1,
@@ -802,7 +815,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const endless = isEndless(s);
   let finished = last;
   const unit = s.team.unit ?? BASE_UNIT;
-  const quick = opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs, retry, usedHint);
+  const quick = opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs + (s.team.gear?.quickMs ?? 0), retry, usedHint);
   const preyCleared = !retry && q.prey === true;
   const calculation = q.op === 'add' || q.op === 'sub' ? q.op : undefined;
   const answerDamage = Math.round(damageOf(q, s.dan ?? unit) * (quick ? 1.5 : 1));
@@ -859,7 +872,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     const affinity = teamMatchup(s.team.partnerType, s.team.allyTypes ?? [], enemy.type);
     const pursuitMatchups = retry ? [] : s.team.pursuits.map((_, i) => affinity.allies[i] ?? 'even');
     const pursuit = retry ? [] : s.team.pursuits.map((v, i) => pursuitWith(v, pursuitMatchups[i]));
-    const partnerPursuit = !retry && affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0;
+    const weaponPursuit = !retry && idx === targetIdx ? (s.team.gear?.pursuit ?? 0) + (quick ? s.team.gear?.quickPursuit ?? 0 : 0) : 0;
+    const partnerPursuit = weaponPursuit + (!retry && affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
     const pursuitSum = pursuit.reduce((n, v) => n + v, 0) + partnerPursuit;
 
     const hpBefore = enemy.hp;
@@ -928,7 +942,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     if (fever) medals *= 2;
   }
   if (quick && s.results.filter((r) => r.quick).length < QUICK_MEDAL_CAP) medals += 1;
-  if (preyCleared) medals += 3;
+  if (preyCleared) medals += s.team.gear?.preyBoost ? 5 : 3;
   // はらした ごほうび: おともは 1、ウェーブ撃破時は リーダーの ボーナス（やり直しの 正解は いつもの数）
   for (const idx of defeatedIndices) {
     if (idx > 0 && !retry) medals += field[idx].defeatBonus ?? DEFEAT_BONUS.adventure;
@@ -964,6 +978,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   let barrierHalf = s.barrierHalf ?? 0;
   let partyHp = s.partyHp;
   let downs = s.downs;
+  let gearReviveUsed = s.gearReviveUsed;
   let regensAdded = 0;
   let prevented = false;
   const attacks: AttackEvent[] = [];
@@ -977,11 +992,11 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     const raw = e.attack + chargeBonus + rage * (wall?.rage ?? 0);
     const scaledAttack = enemyAttackWith(raw, af.guard, af.exposed, unit);
     const { attack, ...impact } = takeEnemyDamage(
-      { ...s, barrier, barrierHalf, partyHp, downs },
+      { ...s, barrier, barrierHalf, partyHp, downs, gearReviveUsed },
       damageTaken(scaledAttack, s.team.defense, unit),
     );
-    ({ barrier, barrierHalf, downs } = impact);
-    const { regen, enemyHpAfter } = wallRegen(s, field, idx, attack.down, attack.retreat);
+    ({ barrier, barrierHalf, downs, gearReviveUsed } = impact);
+    const { regen, enemyHpAfter } = wallRegen(s, field, idx, attack.down && !attack.featherRevived, attack.retreat);
     if (regen > 0) regensAdded += 1;
     if (attack.retreat) finished = true;
     attacks.push({
@@ -1067,6 +1082,9 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   }
 
   const bonus = finished && !lost && !retreated ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
+  const previousGearBonus = s.gearMedalBonus ?? 0;
+  const gearMedalBonus = s.team.gear?.lucky ? luckyMedals(s.medalsEarned - previousGearBonus + medals + bonus) : 0;
+  medals += gearMedalBonus - previousGearBonus;
   const enemies = s.enemies.map((e, i) => (i === s.enemyIndex ? { ...e, hp: field[0].hp } : e));
   const cleared = s.cleared + (enemyDefeated ? 1 : 0);
   const nextEnemy = enemyDefeated && !finished;
@@ -1095,6 +1113,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     maxCombo: Math.max(s.maxCombo, combo),
     feverLeft,
     medalsEarned: s.medalsEarned + medals + bonus,
+    gearMedalBonus,
     results: [...s.results, {
       ...questionResult(q, !retry, usedHint, opts.elapsedMs),
       ...(quick ? { quick: true } : {}),
@@ -1116,6 +1135,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     partnerGauge: retry ? s.partnerGauge : Math.min(PARTNER_GAUGE_MAX, s.partnerGauge + gaugeGain),
     barrier,
     barrierHalf,
+    gearReviveUsed,
     skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length,
     ...wallState,
     orbCount: field.length > 1 && nextEnemy ? 0 : leaderOrbsAfter,

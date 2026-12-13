@@ -1,3 +1,4 @@
+import { buyItem, itemAvailable, SHOP_SLOTS, shopItem, undoPurchase, type ShopItemId, type ShopSlot } from '../engine/shop';
 import { recordSansu, type SansuMode } from '../engine/sansu';
 import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battleBonuses';
 import { create } from 'zustand';
@@ -40,6 +41,7 @@ import { joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommen
 import { unitOf } from '../engine/scale';
 import {
   expectedAccuracy,
+  expectedCounterRate,
   forecastReason,
   forecastWall,
   isWallTile,
@@ -83,7 +85,7 @@ import {
 
 export { freshSave, type PlayRecord, type SaveData };
 
-export type Screen = 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
+export type Screen = 'shop' | 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
 
 /**
  * バトルの ばしょ（保存しない）。出題・おぼえ度の 判定は どこでも 同じ。かわるのは てきの つよさと ごほうび だけ。
@@ -249,6 +251,12 @@ interface GameStore {
   save: SaveData;
 
   go: (screen: Screen) => void;
+  shopReturnTo: Screen;
+  leaveShop: () => void;
+  buyEquipment: (id: ShopItemId) => boolean;
+  equipItem: (slot: ShopSlot, id: ShopItemId | null) => void;
+  setShopWish: (id: ShopItemId | null) => void;
+  undoShopPurchase: () => boolean;
   startFromTitle: () => void;
   startNewGame: () => void;
   choosePartner: (key: PartnerKey) => void;
@@ -326,7 +334,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
   const minions = wallMinions(dan, tile, save.difficulty, losses);
   const mine = partyMine(save);
   const party = save.party.filter((id) => MONS[id]).slice(0, PARTY_SIZE);
-  const team = teamStats(party, save.partnerStage === 2, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan));
+  const team = teamStats(party, save.partnerStage === 2, undefined, save.partner ? PARTNERS[save.partner].type : undefined, unitOf(dan), save.shop.equipment);
   const forecast = forecastWall(
     team,
     enemy,
@@ -335,6 +343,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
     WALL_DIFFICULTY[save.difficulty].regen,
     tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     minions,
+    expectedCounterRate(masteryOf(save, dan), save.difficulty),
   );
   const revenge = Math.round(revengeCut(losses, save.difficulty) * 100);
   const reason = forecastReason(forecast, enemy.type, {
@@ -362,8 +371,10 @@ export function recommendFor(save: SaveData): Party {
       minions: wallMinions(dan, tile, save.difficulty, losses),
       evolved: save.partnerStage === 2,
       partnerType,
+      equipment: save.shop.equipment,
       regen: WALL_DIFFICULTY[save.difficulty].regen,
       accuracy: expectedAccuracy(masteryOf(save, dan)),
+      counterRate: expectedCounterRate(masteryOf(save, dan), save.difficulty),
       endless: tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     });
   }
@@ -374,6 +385,8 @@ export const useGame = create<GameStore>()(
   persist(
     (set, get) => ({
       screen: 'title',
+      shopReturnTo: 'home',
+      leaveShop: () => set((s) => ({ screen: s.shopReturnTo })),
       battleMode: 'adventure',
       battleVenue: DEFAULT_VENUE,
       battleKey: 0,
@@ -389,8 +402,38 @@ export const useGame = create<GameStore>()(
       go: (screen) =>
         set((s) => ({
           screen,
+          ...(screen === 'shop' && s.screen !== 'shop' ? { shopReturnTo: s.screen } : {}),
           ...(screen === 'intro' ? { introReturnTo: s.screen === 'quest' ? 'quest' : 'home' } : {}),
         })),
+
+      buyEquipment: (id) => {
+        const { save } = get();
+        const item = shopItem(id);
+        if (!item || !itemAvailable(item, save.stages, save.shop) || save.shop.owned.includes(id) || save.medals < item.price) return false;
+        set({ save: { ...save, medals: save.medals - item.price, shop: buyItem(save.shop, item) } });
+        return true;
+      },
+
+      equipItem: (slot, id) => set(({ save }) => {
+        if (!SHOP_SLOTS.includes(slot) || (id !== null && (shopItem(id)?.slot !== slot || !save.shop.owned.includes(id)))) return {};
+        const equipment = { ...save.shop.equipment };
+        if (id === null) delete equipment[slot];
+        else equipment[slot] = id;
+        return { save: { ...save, shop: { ...save.shop, equipment } } };
+      }),
+
+      setShopWish: (id) => set(({ save }) => {
+        if (id !== null && (!shopItem(id) || save.shop.owned.includes(id))) return {};
+        return { save: { ...save, shop: { ...save.shop, wish: id } } };
+      }),
+
+      undoShopPurchase: () => {
+        const { save } = get();
+        const purchase = save.shop.lastPurchase;
+        if (!purchase) return false;
+        set({ save: { ...save, medals: save.medals + purchase.price, shop: undoPurchase(save.shop) } });
+        return true;
+      },
 
       startFromTitle: () => {
         const { save } = get();

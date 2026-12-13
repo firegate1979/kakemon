@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
+import type { Equipment } from '../engine/shop';
+import { EquipmentArt } from './EquipmentArt';
 import { MONS } from '../data/monsters';
 import {
   Chikutan,
@@ -29,6 +31,7 @@ import { BOSS_SPECS, CONTINENT_SPECIAL_SPECS, MON_SPECS, viewOf } from './specs'
 interface MonProps {
   id: string;
   size?: number;
+  equipment?: Equipment;
   shiny?: boolean;
   /** まだ出会っていない子（黒いシルエット） */
   silhouette?: boolean;
@@ -92,7 +95,7 @@ function drawMon(id: string, gems?: number | boolean[]): ReactNode {
   return null;
 }
 
-export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = false, bob = false, gems, aura = false, className, style }: MonProps) {
+export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = false, bob = false, gems, aura = false, equipment, className, style }: MonProps) {
   const def = MONS[id];
   const pal = shiny ? def.shiny : def.palette;
   const view = viewOf(id);
@@ -135,7 +138,11 @@ export function Mon({ id, size = 200, shiny = false, silhouette = false, flip = 
         aria-label={silhouette ? '？？？' : def.name}
       >
         <ellipse className="mon-shadow" cx={view / 2} cy={view * 0.955} rx={view * 0.3} ry={view * 0.045} fill="#000" opacity={0.18} />
-        <g className="mon-body">{drawMon(id, gems)}</g>
+        <g className="mon-body">
+          {equipment && !silhouette && <EquipmentArt equipment={equipment} partnerId={id} behind />}
+          {drawMon(id, gems)}
+          {equipment && !silhouette && <EquipmentArt equipment={equipment} partnerId={id} />}
+        </g>
       </svg>
     </div>
   );

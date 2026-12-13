@@ -1,9 +1,6 @@
-import { ticketCount } from '../engine/daily';
+import { ShopMedals } from './ShopNavigation';
 import { evolvableBases } from '../engine/fusion';
-import { GACHA_COST } from '../engine/gacha';
-import { useStage } from '../layout/StageContext';
 import { useGame } from '../store/gameStore';
-import { MedalIcon } from './ui';
 
 interface Props {
   active: 'party' | 'fusion';
@@ -48,31 +45,8 @@ export function PartyFusionTabs({ active }: Props) {
   );
 }
 
-/** なかま・がったい画面のヘッダーに置く所持コイン（メダル）ボタン。タップでガチャ画面へ遷移。 */
+/** なかま・がったい画面のヘッダーから おみせへ。 */
 export function HeaderMedalButton() {
   const medals = useGame((s) => s.save.medals);
-  const tickets = useGame((s) => ticketCount(s.save));
-  const go = useGame((s) => s.go);
-  const { portrait } = useStage();
-  const ready = medals >= GACHA_COST || tickets > 0;
-
-  return (
-    <button
-      type="button"
-      className={`pf-medal-btn${ready ? ' pf-medal-btn-ready' : ''}${tickets > 0 ? ' pf-medal-btn-ticket' : ''}`}
-      onClick={() => go('gacha')}
-      aria-label={`メダル ${medals}まい・ガチャへ`}
-    >
-      <MedalIcon size={portrait ? 22 : 32} />
-      <span className="pf-medal-value">{medals}</span>
-      {portrait ? (
-        <span className="pf-medal-arrow" aria-hidden="true">
-          ▶
-        </span>
-      ) : (
-        <span className="pf-medal-gacha">ガチャ</span>
-      )}
-      {tickets > 0 && <span className="pf-medal-dot" aria-hidden="true" />}
-    </button>
-  );
+  return <ShopMedals value={medals} />;
 }

@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, useId, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
+import { ShopMedals, ShopTabs } from '../components/ShopNavigation';
 import { Backdrop, Hearts, MedalCounter, RarityStars, RoleChips, TypeBadge } from '../components/ui';
 import { MONS, RARITY_LABEL, rolesOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
@@ -551,8 +552,8 @@ export function GachaScreen() {
       <div className="gacha-flash" aria-hidden="true" />
 
       <header className="home-head">
-        <h1 className="home-title outlined">{dailyMode ? 'デイリーガチャ' : 'メダルガチャ'}</h1>
-        <MedalCounter value={save.medals} />
+        {stage === 'idle' ? <ShopTabs active="gacha" /> : <h1 className="home-title outlined">{dailyMode ? 'デイリーガチャ' : 'メダルガチャ'}</h1>}
+        {stage === 'idle' ? <ShopMedals value={save.medals} /> : <MedalCounter value={save.medals} />}
       </header>
 
       {stage === 'idle' && (

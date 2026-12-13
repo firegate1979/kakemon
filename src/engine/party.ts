@@ -10,6 +10,7 @@ import { BOSS_ID, BOSS_IDS, LEGEND_IDS, MYTH_IDS, isMythId, rarityOf, rolesOf, r
 import { TRIANGLE } from './affinity';
 import type { Collection } from './gacha';
 import { weightedPick, type Rng } from './rng';
+import { equipmentEffects, type Equipment } from './shop';
 import { BASE_UNIT, monsterPower, scaled } from './scale';
 
 /** いっしょに行ける なかまの数（あいぼうは べつ）。 */
@@ -67,6 +68,7 @@ export interface TeamStats {
   allyIds?: string[];
   /** しまの「つよさの たんい」（わたさない時は 5 ＝ 5のしま） */
   unit?: number;
+  gear?: ReturnType<typeof equipmentEffects>;
 }
 
 /** なかまなし・しんか前。 */
@@ -93,6 +95,7 @@ export function teamStats(
   roles: (id: string) => Role[] = rolesOf,
   partnerType?: MonType,
   unit: number = BASE_UNIT,
+  equipment?: Equipment,
 ): TeamStats {
   const members = party.slice(0, PARTY_SIZE);
   const mythBoost = members.some(isMythId);
@@ -103,6 +106,12 @@ export function teamStats(
     defense: sum('def'),
     specialHits: (evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
+  if (equipment) {
+    const gear = equipmentEffects(equipment);
+    stats.gear = gear;
+    stats.defense += gear.defense ?? 0;
+    if (gear.hpBoost) stats.maxHp = Math.ceil(stats.maxHp * 1.2);
+  }
   if (unit !== BASE_UNIT) stats.unit = unit;
   return partnerType ? { ...stats, partnerType, allyTypes: members.map((id) => typeOf(id)), allyIds: members.slice() } : stats;
 }
@@ -126,15 +135,15 @@ export interface PowerMeter {
 export const POWER_MAX: Record<RoleKind, number> = { atk: 60, hp: 300, def: 40, sp: 12 };
 
 export function powerMeters(team: TeamStats): PowerMeter[] {
-  const pursuit = team.pursuits.reduce((n, v) => n + v, 0);
+  const pursuit = team.pursuits.reduce((n, v) => n + v, 0) + (team.gear?.pursuit ?? 0);
   const unit = team.unit ?? BASE_UNIT;
   // ヒット数の ほかは しまの たんいで 大きさが かわるので、メーターの まんたんも 合わせる
   const max = (kind: RoleKind) => (kind === 'sp' ? POWER_MAX[kind] : scaled(POWER_MAX[kind], unit));
   const ratio = (v: number, kind: RoleKind) => Math.max(0, Math.min(1, v / max(kind)));
   return [
-    { kind: 'atk', text: `+${pursuit}`, ratio: ratio(pursuit, 'atk') },
+    { kind: 'atk', text: `+${pursuit}${team.gear?.quickPursuit ? ` ⚡+${team.gear.quickPursuit}` : ''}`, ratio: ratio(pursuit, 'atk') },
     { kind: 'hp', text: `${team.maxHp}`, ratio: ratio(team.maxHp, 'hp') },
-    { kind: 'def', text: `−${team.defense}`, ratio: ratio(team.defense, 'def') },
+    { kind: 'def', text: `−${team.defense}${team.gear?.openBarrier ? ' ◐' : ''}`, ratio: ratio(team.defense, 'def') },
     { kind: 'sp', text: `×${team.specialHits}`, ratio: ratio(team.specialHits, 'sp') },
   ];
 }

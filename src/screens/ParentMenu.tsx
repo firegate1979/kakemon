@@ -1,3 +1,4 @@
+import { shopItem } from '../engine/shop';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
 import { PLAYABLE_DANS, stageOf } from '../data/stages';
@@ -24,6 +25,8 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const setQuickPace = useGame((s) => s.setQuickPace);
   const setWallThrill = useGame((s) => s.setWallThrill);
   const resetAll = useGame((s) => s.resetAll);
+  const undoShopPurchase = useGame((s) => s.undoShopPurchase);
+  const [confirmShopUndo, setConfirmShopUndo] = useState(false);
   const undoLastFusion = useGame((s) => s.undoLastFusion);
   const importSave = useGame((s) => s.importSave);
   const unlockIsland = useGame((s) => s.unlockIsland);
@@ -41,6 +44,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const mastery = masteryOf(save, dan);
   const progress = stageProgress(save, dan);
   const lastFusion = save.lastFusion;
+  const purchase = save.shop.lastPurchase;
 
   /** 書き出し: JSON ファイルを ダウンロード（できない端末のために 文字でも 出す）。どこにも 送信しない。 */
   const onExport = () => {
@@ -317,6 +321,21 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                   もどす
                 </button>
               )}
+            </div>
+            <div className="parent-row">
+              <div>
+                <b>さいごの かいものを もどす</b>
+                <p>{purchase ? `${shopItem(purchase.id)?.name}・${purchase.price}メダルを へんきゃく` : 'もどせる かいものは ありません。'}</p>
+              </div>
+              {confirmShopUndo && purchase ? (
+                <span className="parent-confirm">
+                  <button className="btn btn-small btn-danger" onClick={() => {
+                    undoShopPurchase();
+                    setConfirmShopUndo(false);
+                  }}>戻す</button>
+                  <button className="btn btn-small" onClick={() => setConfirmShopUndo(false)}>やめる</button>
+                </span>
+              ) : <button className="btn btn-small" disabled={!purchase} onClick={() => setConfirmShopUndo(true)}>もどす</button>}
             </div>
             <div className="parent-row parent-row-backup">
               <div>

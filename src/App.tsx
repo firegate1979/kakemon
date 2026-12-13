@@ -11,6 +11,7 @@ import { IntroScreen } from './screens/IntroScreen';
 import { MapScreen } from './screens/MapScreen';
 import { PartyScreen } from './screens/PartyScreen';
 import { QuestScreen } from './screens/QuestScreen';
+import { ShopScreen } from './screens/ShopScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { TitleScreen } from './screens/TitleScreen';
 import { ZukanScreen } from './screens/ZukanScreen';
@@ -36,6 +37,8 @@ function CurrentScreen() {
       return <BattleScreen key={battleKey} />;
     case 'result':
       return <ResultScreen />;
+    case 'shop':
+      return <ShopScreen />;
     case 'gacha':
       return <GachaScreen />;
     case 'evolve':

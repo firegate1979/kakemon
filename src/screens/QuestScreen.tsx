@@ -18,7 +18,9 @@ import {
   StormMoyaIcon,
   SwirlIcon,
 } from '../components/icons';
-import { Backdrop, CrownIcon, MedalCounter, MedalIcon, RarityStars, TypeBadge } from '../components/ui';
+import { ShopMedals } from '../components/ShopNavigation';
+import { shopOpen } from '../engine/shop';
+import { Backdrop, CrownIcon, MedalIcon, RarityStars, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, typeOf } from '../data/monsters';
 import { nextPlayableDan, stageOf } from '../data/stages';
 import { matchup, MATCHUP_MARK } from '../engine/affinity';
@@ -447,7 +449,7 @@ export function QuestScreen() {
               ホーム
             </button>
           </div>
-          <MedalCounter value={save.medals - medalsHold} />
+          <ShopMedals value={save.medals - medalsHold} />
         </header>
 
         {/* スクロール可能な すごろく盤面（data-scroll で タッチスクロールを 許可） */}
@@ -611,7 +613,7 @@ export function QuestScreen() {
               style={{ left: initialPt.x - layout.pieceSize / 2, top: initialPt.y - layout.pieceSize, width: layout.pieceSize, height: layout.pieceSize }}
             >
               <span className="quest-piece-body" ref={pieceBodyRef}>
-                <Mon id={partnerId} size={layout.pieceSize} bob={!busy} />
+                <Mon id={partnerId} equipment={save.shop.equipment} size={layout.pieceSize} bob={!busy} />
               </span>
               {stepping !== null && stepping > 0 && <span className="quest-step-bubble">あと {stepping}</span>}
               {!busy && !progress.bossDefeated && (
@@ -1030,7 +1032,7 @@ export function QuestScreen() {
               <p className="wall-forecast-reason">{outlook.reason}</p>
               <div className="wall-party-strip" aria-label="いまの パーティ">
                 <div className="wall-party-mon">
-                  <Mon id={partnerId} size={stage.portrait ? 48 : 56} />
+                  <Mon id={partnerId} equipment={save.shop.equipment} size={stage.portrait ? 48 : 56} />
                   {matchup(partnerType, outlook.enemy.type) !== 'even' && (
                     <span className={`wall-party-mark wall-party-mark-${matchup(partnerType, outlook.enemy.type)}`}>
                       {MATCHUP_MARK[matchup(partnerType, outlook.enemy.type)]}
@@ -1077,6 +1079,7 @@ export function QuestScreen() {
               >
                 なかま・がったい
               </button>
+              {shopOpen(save.stages, save.shop) && <button className="btn btn-party btn-big" onClick={() => go('shop')}>おみせ</button>}
               <button className="btn btn-small wall-dialog-back" onClick={() => setWallModal(null)}>
                 もどる
               </button>

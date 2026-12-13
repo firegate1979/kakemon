@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
 import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, ThemeIcon } from '../components/icons';
-import { Backdrop, MedalIcon, MedalCounter } from '../components/ui';
+import { ShopMedals } from '../components/ShopNavigation';
+import { Backdrop, MedalIcon } from '../components/ui';
 import { MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { clearedToday, dailyPhase, MAX_DAILY_TICKETS, nextDrawShiny, ticketCount } from '../engine/daily';
@@ -71,7 +72,7 @@ export function HomeScreen() {
           {island.name}
         </button>
         <div className="home-currencies">
-          <MedalCounter value={save.medals} />
+          <ShopMedals value={save.medals} />
           <span className="home-shards">🌈 しんわの かけら <b>{save.mythShards}</b></span>
         </div>
       </header>
@@ -129,7 +130,7 @@ export function HomeScreen() {
       <section className="home-play" aria-label="あそぶ">
         <div className="home-partner">
           <div className="home-team" style={{ width: partnerSize, height: partnerSize }}>
-            <Mon id={partnerId} size={partnerSize} bob />
+            <Mon id={partnerId} equipment={save.shop.equipment} size={partnerSize} bob />
             {/* なかまは あいぼうの 足もとに ならぶ（タップで なかま画面） */}
             {party.map((id, i) => (
               <button key={id} className={`home-ally home-ally-${i}`} onClick={() => go('party')} aria-label={`なかまの ${MONS[id].name}`}>
