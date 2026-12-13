@@ -175,42 +175,6 @@
 .shop-product-meta svg { vertical-align: middle; }
 .shop-product[aria-pressed="true"] { outline: 2px solid #594398; outline-offset: -4px; }
 
-.party-equipment {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-height: 24px;
-  padding: 2px 8px;
-  border: 2px solid #c3a7ed;
-  border-radius: 999px;
-  background: #fff6ff;
-  color: #513b8d;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.2;
-  white-space: nowrap;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
-  cursor: pointer;
-}
-.party-equipment-badge {
-  padding: 0 3px;
-  border-radius: 999px;
-  background: #ffe8a0;
-  box-shadow: 0 0 6px #f6be5a;
-  font-size: 11px;
-}
-.is-portrait .party-equipment {
-  top: 4px;
-  right: 4px;
-  min-height: 22px;
-  padding: 2px 6px;
-  font-size: 11px;
-}
-
 .equipment-reward-dialog {
   position: fixed;
   inset: 0;
@@ -270,56 +234,3 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-
-.party-gear-dialog {
-  inset: 0;
-  width: min(560px, calc(100vw - 20px));
-  height: min(660px, calc(100dvh - 24px));
-  max-width: none;
-  max-height: none;
-  margin: auto;
-  padding: 12px;
-  border: 2px solid #b793e2;
-  border-radius: 22px;
-  background: #fff7ff;
-  color: #3d315d;
-  overflow: hidden;
-}
-.party-gear-dialog[open] {
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-  gap: 8px;
-}
-.party-gear-dialog::backdrop { background: #211834a0; }
-.party-gear-header, .party-gear-preview {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.party-gear-header { justify-content: space-between; }
-.party-gear-header h2 { font-size: clamp(17px, 4.8vw, 24px); }
-.party-gear-header .btn, .party-gear-footer .btn { min-height: 44px; font-size: 16px; }
-.party-gear-preview { justify-content: center; }
-.party-gear-preview > .mon { flex: none; }
-.party-gear-preview .team-power-panel { flex: 1; min-width: 0; }
-.party-gear-preview .team-power-stats { flex-wrap: wrap; }
-.party-gear-slots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  margin: 0;
-}
-.party-gear-slots > div {
-  padding: 4px 8px;
-  background: #efe4ff;
-  border-radius: 8px;
-  font-size: 13px;
-}
-.party-gear-slots dt { color: #614185; }
-.party-gear-slots dd { margin: 0; overflow-wrap: anywhere; }
-.party-gear-list { display: grid; align-content: start; gap: 6px; padding: 3px 3px 16px; }
-.party-gear-list .shop-product { min-height: 56px; padding: 6px 8px; }
-.party-gear-list .shop-product b { font-size: 16px; }
-.party-gear-list .shop-product-meta, .party-gear-list small { font-size: 12px; }
-.party-gear-list .equipment-icon { width: 40px; }
-.party-gear-footer { text-align: center; }

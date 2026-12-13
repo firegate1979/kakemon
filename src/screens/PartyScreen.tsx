@@ -1,46 +1,33 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { TeamPowerPanel } from '../components/ChallengeBadges';
-import { PartyEquipment } from '../components/PartyEquipment';
-import { useEffect, useRef, useState } from 'react';
-import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
-import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
-import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, SkillBox, TypeBadge, TypeDot } from '../components/ui';
-import { isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, rolesOf, typeOf, type MonType } from '../data/monsters';
-import { homeDanOf, stageOf } from '../data/stages';
-import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
-import { canBeBase, fusionNeed, evolvableBases, plusOf, pointsOf, powerUpRule } from '../engine/fusion';
-import {
-  filterAndSortMonsters,
-  isFilterActive,
-  nextSortMode,
-  zukanNoOf,
-  type FilterableMonster,
-  type RarityFilter,
-  type SortMode,
-  type TypeFilter,
-} from '../engine/monsterFilter';
-import { canPlaceMember, hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, teamPower, teamStats } from '../engine/party';
+import { PartyEquipment, PartyEquipmentButton } from '../components/PartyEquipment';
+import { PartyFusionTabs } from '../components/PartyFusionTabs';
+import { PartyMonsterStatus } from '../components/PartyMonsterStatus';
+import { PlusBadge } from '../components/PowerUpStats';
+import { Backdrop, MedalCounter, RarityStars, TypeBadge, TypeDot } from '../components/ui';
+import { isBossId, MONS, PARTNERS, partnerMonId, rarityOf, typeOf } from '../data/monsters';
+import { stageOf } from '../data/stages';
+import { coverage, matchup, MATCHUP_MARK } from '../engine/affinity';
+import { evolvableBases, fusionNeed, plusOf } from '../engine/fusion';
+import { KIWAMI_RECIPES } from '../engine/kiwami';
+import { filterAndSortMonsters, isFilterActive, nextSortMode, zukanNoOf, type RarityFilter, type SortMode, type TypeFilter } from '../engine/monsterFilter';
+import { canPlaceMember, hasRoom, PARTY_POOL, PARTY_SIZE, teamPower, teamStats } from '../engine/party';
 import { learnedPartnerSkills, PARTNER_SKILLS } from '../engine/partnerSkills';
-import { defeatedBossIds } from '../store/saveData';
 import { unitOf } from '../engine/scale';
+import { MYTH_RECIPES } from '../engine/shinwa';
 import { wallName } from '../engine/wall';
 import { fx } from '../fx/particles';
-import { KIWAMI_RECIPES } from '../engine/kiwami';
-import { MYTH_RECIPES } from '../engine/shinwa';
 import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { nextWallOf, recommendFor, useGame } from '../store/gameStore';
-import { partyMine } from '../store/saveData';
+import { defeatedBossIds, partyMine } from '../store/saveData';
+import './PartyScreen.css';
 
-/**
- * なかま画面: あいぼう（固定）＋ なかま2体を えらぶ。
- * まよわないように「おすすめ」1タップで つよい子が ならぶ。
- * 「パーティの ちから」4本メーター（⚔ついげき・❤げんき・🛡まもり・✨ひっさつ）で 編成の つよさが 見える。
- * ぬしは たおした あとに なかまに できる。★×ぞくせい フィルターと 並びかえで すぐ さがせる。
- */
-const sel0Type = (id: string | null): MonType | null => (id ? typeOf(id) : null);
+type SubView = 'roster' | 'status' | 'gear';
 
 export function PartyScreen() {
+  const { portrait } = useStage();
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const pendingJoin = useGame((s) => s.pendingJoin);
@@ -51,40 +38,44 @@ export function PartyScreen() {
   const swapParty = useGame((s) => s.swapParty);
   const leaveParty = useGame((s) => s.leaveParty);
   const autoParty = useGame((s) => s.autoParty);
-  const { portrait } = useStage();
-  // いま いる しまの あいて（やせいモンの 多くと ぬし）の ぞくせい。カードの ◎ / △ は これに たいする あいしょう
-  const here = stageOf(save.currentDan);
-
-  const party = save.party;
-  // なかまに できる子: やせいモン ＋ たおした あとの ぬし ＋ ★4 でんせつ
-  const mine = partyMine(save);
-  const [chartOpen, setChartOpen] = useState(false);
-  const ownedItems: FilterableMonster[] = PARTY_POOL
-    .filter((id) => (mine[id]?.count ?? 0) > 0)
-    .map((id) => ({ id, no: zukanNoOf(id), count: mine[id]?.count ?? 1 }));
-
+  const [subView, setSubView] = useState<SubView>('roster');
+  const [selected, setSelected] = useState<string | null>(pendingJoin);
+  const [statusId, setStatusId] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState<string | null>(pendingJoin);
+  const [swapBase, setSwapBase] = useState<string | null>(pendingSwapBase);
   const [rarity, setRarity] = useState<RarityFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [sort, setSort] = useState<SortMode>('rarity');
-  const rosterScrollRef = useRef<HTMLDivElement>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const rosterRef = useRef<HTMLDivElement>(null);
+  const subScrollRef = useRef<HTMLDivElement>(null);
+  const rosterPosition = useRef(0);
 
-  const filteredItems = filterAndSortMonsters(ownedItems, { rarity, type: typeFilter, sort });
-  useEffect(() => {
-    if (rosterScrollRef.current) rosterScrollRef.current.scrollTop = 0;
-  }, [rarity, typeFilter, sort]);
+  useLayoutEffect(() => () => setPendingJoin(null), [setPendingJoin]);
+  useLayoutEffect(() => {
+    if (subView === 'roster' && rosterRef.current) rosterRef.current.scrollTop = rosterPosition.current;
+  }, [subView, rarity, sort, typeFilter]);
+  useLayoutEffect(() => {
+    if (subView === 'status' && subScrollRef.current) subScrollRef.current.scrollTop = 0;
+  }, [statusId, subView]);
 
-  const [selected, setSelected] = useState<string | null>(pendingJoin ?? party[0] ?? filteredItems[0]?.id ?? null);
-  // こうたい相手を えらんでいる子（ガチャの「いっしょに いく！」や がったいの「なかまに いれる」から来た時は 最初から）
-  const [swapping, setSwapping] = useState<string | null>(pendingJoin);
-  const [swapBase, setSwapBase] = useState<string | null>(pendingSwapBase);
-
-  useEffect(() => () => setPendingJoin(null), [setPendingJoin]);
-
+  const { party } = save;
+  const here = stageOf(save.currentDan);
+  const mine = partyMine(save);
+  const owned = PARTY_POOL.filter((id) => (mine[id]?.count ?? 0) > 0)
+    .map((id) => ({ id, no: zukanNoOf(id), count: mine[id]?.count ?? 1 }));
+  const filters = { rarity, type: typeFilter, sort };
+  const filtered = filterAndSortMonsters(owned, filters);
+  const evolvable = new Set(evolvableBases(mine, save.evoPoints, save.plus));
+  const partner = save.partner ?? 'fire';
+  const partnerId = partnerMonId(partner, save.partnerStage);
   const clears = defeatedBossIds(save).length;
   const partnerSkills = learnedPartnerSkills(clears);
   const nextSkill = PARTNER_SKILLS.find((skill) => skill.clears > clears);
-  const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
-  // ちからの 数字は いま いる しまの たんい（だん × ○）
+  const recommended = recommendFor(save);
+  const isRecommended = recommended.length === party.length && recommended.every((id) => party.includes(id));
+  const nextWall = nextWallOf(save);
+
   const powerWith = (plus: typeof save.plus) => teamPower(teamStats(
     party, save.partnerStage, undefined, undefined, unitOf(save.currentDan), save.shop.equipment, plus));
   const power = powerWith(save.plus);
@@ -97,394 +88,278 @@ export function PartyScreen() {
     return { current: power, previous };
   });
   if (comparison.current.total !== power.total || comparison.current.attack !== power.attack ||
-    comparison.current.hp !== power.hp || comparison.current.defense !== power.defense) {
+      comparison.current.hp !== power.hp || comparison.current.defense !== power.defense) {
     setComparison({ current: power, previous: comparison.current });
   }
-  // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
-  const recommended = recommendFor(save);
-  // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
-  const partnerType = PARTNERS[save.partner ?? 'fire'].type;
-  const cover = coverage(partnerType, party.map((id) => typeOf(id)));
-  const selStrong = sel0Type(selected) ? strongAgainst(sel0Type(selected)!) : null;
-  const selWeak = sel0Type(selected) ? weakAgainst(sel0Type(selected)!) : null;
-  const isRecommended = recommended.length === party.length && recommended.every((id) => party.includes(id));
-  const sel = selected ? MONS[selected] : null;
-  const selIn = selected ? isInParty(party, selected) : false;
-  const evolvable = new Set(evolvableBases(mine, save.evoPoints, save.plus));
-  const swapBaseSlot = swapping && swapBase ? party.indexOf(swapBase) : -1;
-  const selCanBase = !!selected && canBeBase(selected);
-  const selEvoPt = selCanBase && selected ? pointsOf(save.evoPoints, selected) : 0;
-  const selCanEvo = !!selected && evolvable.has(selected);
-  const level = selected ? plusOf(save.plus, selected) : 0;
-  const max = selected ? powerUpRule(selected).max : 0;
-  const need = selected ? fusionNeed(selected, level) : 0;
-  const selCanKiwami = KIWAMI_RECIPES.some((r) => r.base === selected);
-  const selCanMyth = selCanKiwami || MYTH_RECIPES.some((r) => r.bases.some((id) => id === selected));
-  const showEvoBtn = need > 0 || selCanMyth;
-  const nextWall = nextWallOf(save);
 
-  const pick = (id: string) => {
-    setSelected(id);
+  const activeId = subView === 'status' ? statusId : selected;
+  const active = activeId ? MONS[activeId] : undefined;
+  const activeInTeam = !!activeId && party.includes(activeId);
+  const swapBaseSlot = swapping && swapBase ? party.indexOf(swapBase) : -1;
+  const swapMessage = swapping && (swapBaseSlot >= 0 ? `${MONS[party[swapBaseSlot]].name} と こうたい しよう！`
+    : rarityOf(swapping) === 5 && party.some((id) => rarityOf(id) === 5) ? '★5は 1ぴき。★5の子と こうたい！'
+    : 'どっちと こうたい する？');
+  const canJoinImmediately = !!activeId && hasRoom(party) && canPlaceMember(party, activeId);
+
+  function cancelSwap() {
     setSwapping(null);
     setSwapBase(null);
-  };
+  }
 
-  const onJoin = () => {
-    if (!selected) return;
-    if (hasRoom(party) && canPlaceMember(party, selected)) {
-      joinParty(selected);
-      fx()?.stars(portrait ? 270 : 330, portrait ? 190 : 210, 12, 0.8);
+  function navigate(view: SubView) {
+    if (subView === 'roster') rosterPosition.current = rosterRef.current?.scrollTop ?? 0;
+    cancelSwap();
+    setSubView(view);
+  }
+
+  function pick(id: string | null) {
+    setSelected(id === selected ? null : id);
+    cancelSwap();
+  }
+
+  function celebrate() {
+    fx()?.stars(portrait ? 270 : 330, portrait ? 190 : 210, 12, 0.8);
+  }
+
+  function changeMembership() {
+    if (!activeId) return;
+    if (swapping) {
+      cancelSwap();
+    } else if (activeInTeam) {
+      leaveParty(activeId);
+    } else if (canJoinImmediately) {
+      joinParty(activeId);
+      celebrate();
     } else {
-      setSwapping(selected);
-      setSwapBase(null);
+      setSwapping(activeId);
     }
-  };
+  }
 
-  const onSlot = (slot: number) => {
-    const id = party[slot];
+  function onSlot(slot: number) {
     if (swapping) {
       swapParty(slot, swapping);
-      setSelected(swapping);
-      setSwapping(null);
-      setSwapBase(null);
-      fx()?.stars(portrait ? 270 : 330, portrait ? 190 : 210, 12, 0.8);
-      return;
+      cancelSwap();
+      celebrate();
+    } else if (party[slot]) {
+      pick(party[slot]);
     }
-    if (id) pick(id);
-  };
+  }
 
-  const onAuto = () => {
-    autoParty();
-    setSwapping(null);
-    setSwapBase(null);
-    setSelected(recommended[0] ?? selected);
-  };
+  function pageStatus(direction: number) {
+    if (!filtered.length) return;
+    const index = filtered.findIndex(({ id }) => id === statusId);
+    const next = index < 0 ? (direction > 0 ? 0 : filtered.length - 1) : (index + direction + filtered.length) % filtered.length;
+    setStatusId(filtered[next].id);
+    cancelSwap();
+  }
+
+  function fusionAction(id: string) {
+    const need = fusionNeed(id, plusOf(save.plus, id));
+    const kiwami = KIWAMI_RECIPES.some((recipe) => recipe.base === id);
+    const myth = kiwami || MYTH_RECIPES.some((recipe) => recipe.bases.some((base) => base === id));
+    return {
+      myth: !need && myth,
+      label: evolvable.has(id) ? '▲ しんか させる ▶' : need ? 'がったいへ ▶' : kiwami ? 'きわみへ ▶' : myth ? 'しんわへ ▶' : 'がったいへ ▶',
+      base: need || myth ? id : null,
+    };
+  }
+
+  const team = (preview: boolean) => (
+    <section className={`party-lineup${preview ? ' party-lineup-preview' : ''}`} aria-label="チーム">
+      <div className="party-member party-member-partner">
+        <span className="party-member-role">あいぼう</span>
+        {!preview && <PartyEquipmentButton onClick={() => navigate('gear')} />}
+        <Mon id={partnerId} equipment={save.shop.equipment} size={preview ? 130 : 72} />
+        <b className="party-full-name">{MONS[partnerId].name}</b>
+      </div>
+      {Array.from({ length: PARTY_SIZE }, (_, slot) => {
+        const id = party[slot];
+        const content = <>
+          <span className="party-member-role">なかま {slot + 1}</span>
+          {id ? (
+            <>
+              <Mon id={id} size={preview ? 82 : 72} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} />
+              <b className="party-full-name">{MONS[id].name} <PlusBadge plus={plusOf(save.plus, id)} /></b>
+            </>
+          ) : <span className="party-member-empty">あき</span>}
+        </>;
+        const eligible = !!swapping && canPlaceMember(party, swapping, slot);
+        return preview ? <div key={slot} className="party-member">{content}</div> : (
+          <button key={slot} type="button"
+            className={`party-member${eligible ? ' party-swap-ready' : ''}${eligible && swapBaseSlot === slot ? ' party-swap-focus' : ''}`}
+            aria-pressed={!!id && selected === id} disabled={swapping ? !eligible : !id} onClick={() => onSlot(slot)}>
+            {content}
+          </button>
+        );
+      })}
+    </section>
+  );
+
+  const membershipLabel = swapping ? 'こうたいを やめる' : activeInTeam ? 'おやすみ する'
+    : subView === 'status' && !canJoinImmediately ? 'こうたいする' : '🌟 いっしょに いく！';
+  const membershipButton = <button type="button" className="party-control party-control-primary" onClick={changeMembership}>{membershipLabel}</button>;
+  const powerDelta = power.total - comparison.previous.total;
+  const fusion = statusId ? fusionAction(statusId) : null;
 
   return (
-    <div className={`screen party-screen${swapping ? ' is-swapping' : ''}`}>
+    <div className="screen party-screen party-clean">
       <Backdrop variant="day" />
-      <header className="home-head">
-        <PartyFusionTabs active="party" />
-        {/* 3すくみ: あいての ぞくせいごとの あいしょう（タップで 図を ひらく） */}
-        <button className="affinity-pill" onClick={() => setChartOpen(true)} aria-label="あいしょうの 図を みる">
-          <span className="affinity-pill-label">あいて</span>
-          {cover.map((c) => (
-            <span key={c.enemy} className={`affinity-pill-item affinity-pill-${c.mark}`}>
-              <TypeDot type={c.enemy} size={portrait ? 22 : 34} />
-              <b>{c.mark === 'even' ? '・' : MATCHUP_MARK[c.mark]}</b>
-            </span>
-          ))}
-          <span className="affinity-pill-help">？</span>
-        </button>
-        <div className="pf-head-right">
-          <HeaderMedalButton />
-          <button className="btn btn-small party-home" onClick={() => go('home')}>
-            ホーム
-          </button>
-        </div>
-      </header>
-
-      <div className="party-main">
-        <div className="party-left">
-          <section className="party-team">
-            <div className="party-slot party-slot-partner">
-              <PartyEquipment partnerId={partnerId} power={power} />
-              <div className="party-slot-art">
-                <Mon id={partnerId} equipment={save.shop.equipment} size={portrait ? 44 : 58} bob />
+      <div className="party-layout">
+        {subView === 'roster' ? (
+          <>
+            <header className="party-header">
+              <PartyFusionTabs active="party" />
+              <div className="party-header-controls">
+                <button type="button" className="party-control party-medals" aria-label={`メダル ${save.medals}まい・ガチャへ`} onClick={() => go('gacha')}>
+                  <MedalCounter value={save.medals} />
+                </button>
+                <button type="button" className="party-control" onClick={() => go('home')}>ホーム</button>
               </div>
-              <div className="party-slot-meta">
-                <span className="party-slot-label">あいぼう</span>
-                <span className="party-slot-name">{MONS[partnerId].name}</span>
-                <ul className="party-partner-skills" aria-label="おぼえた わざ">
-                  {partnerSkills.map((skill) => <li key={skill.id}>{skill.name} <b>{skill.cost}</b></li>)}
-                </ul>
-                {nextSkill && <small className="party-partner-next"><span>あと{nextSkill.clears - clears}しま クリアで</span> <span>{nextSkill.name}を</span> <span>おぼえる！</span></small>}
+            </header>
+            <div className="party-overview">
+              {team(false)}
+              <div className="party-summary">
+                <div aria-live="polite">⭐ チームパワー <b>{power.total}</b> {powerDelta > 0 && <strong className="party-power-gain">▲+{powerDelta}</strong>}</div>
+                <button type="button" className="party-control" onClick={() => navigate('gear')}>⚔ そうび・つよさ ▶</button>
               </div>
             </div>
-            {Array.from({ length: PARTY_SIZE }, (_, slot) => {
-              const id = party[slot];
-              const blocked = !!swapping && !canPlaceMember(party, swapping, slot);
-              const isSwapFocus = swapping && swapBaseSlot === slot;
-              const isSwapAlt = swapping && swapBaseSlot >= 0 && swapBaseSlot !== slot;
-              return (
-                <button
-                  key={slot}
-                  className={`party-slot${id ? '' : ' party-slot-empty'}${id && selected === id ? ' party-slot-on' : ''}${isSwapFocus ? ' party-slot-swap-focus' : ''}${isSwapAlt ? ' party-slot-swap-alt' : ''}`}
-                  onClick={() => onSlot(slot)}
-                  disabled={blocked}
-                >
-                  {id && !swapping && evolvable.has(id) && (
-                    <span className="party-slot-evolve" aria-label="しんか できる">
-                      ▲
-                    </span>
-                  )}
-                  {id ? (
-                    <>
-                      <div className="party-slot-art">
-                        <Mon id={id} size={portrait ? 52 : 62} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} aura bob style={{ animationDelay: `${0.2 + slot * 0.2}s` }} />
-                      </div>
-                      <div className="party-slot-meta">
-                        <span className="party-slot-label">なかま {slot + 1}</span>
-                        <span className="party-slot-name">{MONS[id].name} <PlusBadge plus={plusOf(save.plus, id)} /></span>
-                        {rolesOf(id).length > 2 ? (
-                          <span className="skill-chips">
-                            <span className="skill-chip skill-chip-all">
-                              {rolesOf(id).map((r) => (
-                                <RoleIcon key={r.kind} kind={r.kind} size={portrait ? 12 : 14} />
-                              ))}
-                            </span>
+            {swapMessage && <p className="party-swap-prompt" role="status">{swapMessage}</p>}
+            <MonsterFilterBar rarity={rarity} type={typeFilter} sort={sort} rarityOptions={['all', 5, 4, 3, 2, 1, 'boss']}
+              onRarityChange={(value) => { rosterPosition.current = 0; setRarity(value); }}
+              onTypeChange={(value) => { rosterPosition.current = 0; setTypeFilter(value); }}
+              onSortToggle={() => { rosterPosition.current = 0; setSort((value) => nextSortMode(value, ['rarity', 'count'])); }}
+              compact={{ open: drawerOpen, onToggle: () => setDrawerOpen(!drawerOpen) }}
+              count={filtered.length} total={owned.length} />
+            <div className="roster-scroll party-roster-scroll" data-scroll ref={rosterRef}>
+              {filtered.length ? (
+                <section className="party-monster-grid" aria-label="なかまの いちらん">
+                  {filtered.map(({ id }) => {
+                    const type = typeOf(id);
+                    const mark = matchup(type, here.type);
+                    const inTeam = party.includes(id);
+                    return (
+                      <button key={id} type="button" className="party-monster-card" data-rarity={rarityOf(id)} data-monster-id={id}
+                        aria-label={`${MONS[id].name}${inTeam ? '（なかま）' : ''}`} aria-pressed={selected === id} onClick={() => pick(id)}>
+                        <span className="party-card-markers">
+                          <span className="party-card-affinity" aria-label={mark === 'good' ? `${type}（この しまで つよい）` : type}>
+                            <TypeDot type={type} size={22} />{mark === 'good' && <b>◎</b>}
                           </span>
-                        ) : (
-                          <RoleChips monId={id} roles={rolesOf(id)} size={portrait ? 12 : 14} />
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="party-slot-empty-inner">
-                      <span className="party-slot-label">なかま {slot + 1}</span>
-                      <span className="party-slot-plus">＋</span>
-                    </div>
-                  )}
-                  {swapping && !blocked && (
-                    <span className={`party-slot-swap${isSwapFocus ? ' party-slot-swap-main' : ''}`}>
-                      {isSwapFocus ? 'ここを タップ！' : id ? 'こうたい' : 'ここに'}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </section>
-
-          <div className="party-power" aria-label="パーティの ちから">
-            {swapping ? (
-              <b className="party-ask">
-                {swapBaseSlot >= 0 && party[swapBaseSlot] ? `${MONS[party[swapBaseSlot]].name} と こうたい しよう！` : rarityOf(swapping) === 5 && party.some((id) => rarityOf(id) === 5) ? '★5は 1ぴき。★5の子と こうたい！' : 'だれと こうたい する？'}
-              </b>
-            ) : (
-              <TeamPowerPanel power={power} previous={comparison.previous} />
-            )}
-          </div>
-
-          <MonsterFilterBar
-            rarity={rarity}
-            type={typeFilter}
-            sort={sort}
-            onRarityChange={setRarity}
-            onTypeChange={setTypeFilter}
-            onSortToggle={() => setSort((s) => nextSortMode(s, ['rarity', 'count']))}
-            rarityOptions={['all', 5, 4, 3, 2, 1, 'boss']}
-            count={filteredItems.length}
-            total={ownedItems.length}
-            className="party-filter"
-          />
-
-          <div className="roster-scroll party-roster-scroll" data-scroll ref={rosterScrollRef}>
-            {filteredItems.length === 0 ? (
-              <MonsterListEmpty
-                filtered={isFilterActive({ rarity, type: typeFilter })}
-                emptyText="まだ なかまが いないよ。ぼうけんや ガチャで みつけよう！"
-                onReset={() => {
-                  setRarity('all');
-                  setTypeFilter('all');
-                }}
-              />
-            ) : (
-              <section className="party-roster">
-                {filteredItems.map(({ id }) => {
-                  const inTeam = isInParty(party, id);
-                  const boss = isBossId(id);
-                  // この しまの あいてに つよい（◎）／にがて（△）
-                  const mark = matchup(typeOf(id), here.type);
-                  return (
-                    <button
-                      key={id}
-                      className={`party-card party-card-${boss ? 'boss' : `r${rarityOf(id)}`}${selected === id ? ' party-card-on' : ''}`}
-                      onClick={() => pick(id)}
-                      aria-label={`${MONS[id].name}${inTeam ? '（なかま）' : ''}`}
-                    >
-                      <span
-                        className={`party-card-type${mark === 'even' ? '' : ` party-card-type-${mark}`}`}
-                        aria-label={mark === 'good' ? `${typeOf(id)}（この しまで つよい）` : mark === 'bad' ? `${typeOf(id)}（この しまは にがて）` : typeOf(id)}
-                      >
-                        <TypeDot type={typeOf(id)} size={portrait ? 20 : 21} />
-                        {mark !== 'even' && <b>{MATCHUP_MARK[mark]}</b>}
-                      </span>
-                      <Mon id={id} size={portrait ? 44 : 46} shiny={!!save.collection[id]?.shiny} gems={boss ? 9 : undefined} />
-                      {boss ? <span className="party-card-nushi">ぬし</span> : <RarityStars rarity={rarityOf(id)} size={11} />}
-                      <PowerBadge monId={id} roles={rolesOf(id)} size={portrait ? 15 : 16} />
-                      <PlusBadge plus={plusOf(save.plus, id)} />
-                      {inTeam && <span className="party-card-in">なかま</span>}
-                      {evolvable.has(id) && (
-                        <span className={`party-card-evolve${inTeam ? ' party-card-evolve-below' : ''}`} aria-label="しんか できる">
-                          ▲
+                          <span className="party-inline">
+                            {inTeam && <span className="party-tag">なかま</span>}
+                            {evolvable.has(id) && <span className="party-evolve-marker" aria-label="しんか できる">▲</span>}
+                          </span>
                         </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </section>
+                        <Mon id={id} size={78} shiny={!!save.collection[id]?.shiny} gems={isBossId(id) ? 9 : undefined} />
+                        <span className="party-card-name party-full-name">{MONS[id].name}</span>
+                        <RarityStars rarity={rarityOf(id)} size={15} />
+                      </button>
+                    );
+                  })}
+                </section>
+              ) : (
+                <MonsterListEmpty filtered={isFilterActive(filters)} emptyText="まだ なかまが いないよ。ぼうけんや ガチャで みつけよう！"
+                  onReset={() => { rosterPosition.current = 0; setRarity('all'); setTypeFilter('all'); }} />
+              )}
+            </div>
+            {active && activeId ? (
+              <footer className="party-selection-bar">
+                <div className="party-selection-identity">
+                  <Mon id={activeId} size={48} shiny={!!save.collection[activeId]?.shiny} />
+                  <div>
+                    <b className="party-selection-name party-full-name">{active.name} <PlusBadge plus={plusOf(save.plus, activeId)} /></b>
+                    <div className="party-inline"><TypeBadge type={active.type} /><RarityStars rarity={rarityOf(activeId)} size={15} /></div>
+                  </div>
+                  <button type="button" className="party-control party-close-selection" aria-label="えらんだ なかまを とじる" onClick={() => pick(null)}>×</button>
+                </div>
+                <div className="party-footer-actions">
+                  {membershipButton}
+                  <button type="button" className="party-control" onClick={() => { setStatusId(activeId); navigate('status'); }}>🔍 つよさを みる ▶</button>
+                </div>
+              </footer>
+            ) : (
+              <footer className="party-footer-actions">
+                {owned.length ? (
+                  <button type="button" className="party-control" onClick={() => { autoParty(); cancelSwap(); }} disabled={isRecommended}>
+                    ✨ おすすめ <small>{isRecommended ? 'いまが おすすめ！' : nextWall !== null ? `${wallName(nextWall)}に 合わせる` : 'つよい子を 自動でえらぶ'}</small>
+                  </button>
+                ) : <button type="button" className="party-control" onClick={() => go('gacha')}>ガチャへ</button>}
+                <button type="button" className="party-control party-control-primary" onClick={() => go('quest')}>ぼうけんへ！</button>
+              </footer>
             )}
-          </div>
-        </div>
-
-        <aside className={`party-detail${selCanBase ? ' party-detail-has-evo' : ''}`}>
-          {sel && selected ? (
-            <>
-              <div className="party-detail-art">
-                <Mon key={selected} id={selected} size={portrait ? 74 : selCanBase ? 104 : 124} shiny={!!save.collection[selected]?.shiny} gems={isBossId(selected) ? 9 : undefined} aura bob className="pop-in" />
-              </div>
-              <div className="party-detail-info">
-                <div className="party-detail-head">
-                  <p className="party-detail-name">
-                    {sel.name} <PlusBadge plus={level} /> <TypeBadge type={sel.type} />
-                  </p>
-                  <p className="party-detail-rank">
-                    {isBossId(selected) ? <span className="party-detail-nushi">{stageOf(homeDanOf(selected) ?? save.currentDan).name}の ぬし</span> : <RarityStars rarity={rarityOf(selected)} size={portrait ? (isLegendId(selected) ? 14 : 16) : isLegendId(selected) ? 21 : 24} label={!portrait} />}
-                  </p>
-                </div>
-                <p className="party-detail-affinity">
-                  {selStrong && selWeak ? (
-                    <>
-                      <span className="affinity-good">
-                        ◎ <TypeDot type={selStrong} size={portrait ? 17 : 20} /> {selStrong}に つよい
-                      </span>
-                      <span className="affinity-bad">
-                        △ <TypeDot type={selWeak} size={portrait ? 17 : 20} /> {selWeak}に にがて
-                      </span>
-                    </>
-                  ) : (
-                    <span className="affinity-even">どの あいてにも ふつう</span>
-                  )}
-                </p>
-                <div className="party-detail-stats">
-                  {level > 0 ? (
-                    <PowerUpStats id={selected} plus={level} unit={unitOf(save.currentDan)} />
-                  ) : portrait || rolesOf(selected).length > 2 ? (
-                    <RoleChips monId={selected} roles={rolesOf(selected)} size={portrait ? 14 : 20} />
-                  ) : (
-                    <RoleList monId={selected} roles={rolesOf(selected)} size={22} />
-                  )}
-                  <SkillBox monId={selected} compact={portrait} />
-                  <p className="party-detail-kizuna">
-                    キズナ <Hearts count={save.collection[selected]?.kizuna ?? 0} size={portrait ? 14 : 19} />
-                  </p>
-                </div>
-              </div>
-              {selCanBase && (
-                <div className={`party-detail-evo${selCanEvo ? ' party-detail-evo-ready' : ''}`}>
-                  <div className="party-detail-evo-head">
-                    <span>{level === max ? 'MAX' : '+' + level + ' / +' + max}</span>
-                    <span>{selCanEvo ? '▲ しんか できる！' : need > 0 ? (level === max ? 'しんか ' : '') + selEvoPt + '/' + need + 'pt' : 'きょうか かんりょう'}</span>
-                  </div>
-                  <div className="party-detail-evo-bar" aria-label={need > 0 ? 'ポイント ' + selEvoPt + ' / ' + need : 'きょうか かんりょう'}>
-                    <span className="party-detail-evo-fill" style={{ width: `${need ? Math.min(100, (selEvoPt / need) * 100) : 100}%` }} />
-                  </div>
+          </>
+        ) : (
+          <>
+            <header className="party-header">
+              <button type="button" className="party-control" onClick={() => navigate('roster')}>‹ なかまに もどる</button>
+              {subView === 'gear' ? (
+                <button type="button" className="party-control" onClick={() => go('shop')}>🏪 おみせへ いく</button>
+              ) : (
+                <div className="party-header-controls">
+                  <button type="button" className="party-control" disabled={!filtered.length || (filtered.length === 1 && filtered[0].id === statusId)} onClick={() => pageStatus(-1)}>◀ まえ</button>
+                  <button type="button" className="party-control" disabled={!filtered.length || (filtered.length === 1 && filtered[0].id === statusId)} onClick={() => pageStatus(1)}>つぎ ▶</button>
                 </div>
               )}
-              <div className="party-detail-actions">
-                {selIn ? (
-                  <button className="btn party-action" onClick={() => leaveParty(selected)}>
-                    おやすみ する
-                  </button>
-                ) : (
-                  <button className={`btn btn-primary party-action${swapping ? ' btn-on' : ' btn-ready'}`} onClick={onJoin}>
-                    {swapping ? 'うえの なかまを タップ！' : 'いっしょに いく！'}
-                  </button>
-                )}
-                {showEvoBtn && (
-                  <button
-                    className={`btn party-evo-btn${selCanEvo ? ' party-evo-btn-ready' : ''}`}
-                    onClick={() => {
-                      setFusionBase(selected, !need && selCanMyth);
-                      go('fusion');
-                    }}
-                  >
-                    {selCanEvo ? 'しんか させる ▶' : need ? 'がったい ▶' : selCanKiwami ? 'きわみへ ▶' : 'しんわへ ▶'}
-                  </button>
-                )}
+            </header>
+            {subView === 'gear' ? (
+              <div className="roster-scroll party-sub-scroll" data-scroll role="region" aria-label="そうびと チームの つよさ">
+                <div className="party-sub-grid">
+                  <div className="party-sub-column">
+                    <section className="party-surface party-team-stats">
+                      <h2>チーム全体の ちから</h2>
+                      {team(true)}
+                      <TeamPowerPanel power={power} previous={comparison.previous} />
+                      <details className="party-affinity-guide">
+                        <summary>
+                          あいてとの あいしょう {coverage(PARTNERS[partner].type, party.map(typeOf)).map(({ enemy, mark }) => (
+                            <span key={enemy} className="party-card-affinity" aria-label={enemy}><TypeDot type={enemy} size={20} />{mark === 'even' ? '・' : MATCHUP_MARK[mark]}</span>
+                          ))}
+                        </summary>
+                        <p>ほのおは くさに、くさは みずに、みずは ほのおに つよいよ。</p>
+                        <p>◎ ついげきが 2ばい。てきの こうげきも ガード！</p>
+                        <p>△ ついげきが ちいさくなるよ。ひかり・やみは どの あいてにも ふつう。</p>
+                      </details>
+                    </section>
+                    <section className="party-surface">
+                      <h2>あいぼうの おぼえた わざ</h2>
+                      <ul className="party-skill-list" aria-label="おぼえた わざ">
+                        {partnerSkills.map((skill) => <li key={skill.id}>{skill.name} <b>ゲージ {skill.cost}</b></li>)}
+                      </ul>
+                      {nextSkill && <p>あと{nextSkill.clears - clears}しま クリアで「{nextSkill.name}」を おぼえる！</p>}
+                    </section>
+                  </div>
+                  <PartyEquipment />
+                </div>
               </div>
-            </>
-          ) : (
-            <p className="party-empty">
-              まだ なかまが いないよ。
-              <br />
-              ぼうけんや ガチャで みつけよう！
-            </p>
-          )}
-        </aside>
-      </div>
-
-      <footer className="party-buttons">
-        {ownedItems.length > 0 ? (
-          <button className={`btn btn-big party-auto${isRecommended ? ' btn-locked' : ''}`} onClick={onAuto} disabled={isRecommended}>
-            おすすめ
-            <small>{isRecommended ? 'いまが おすすめ！' : nextWall !== null ? `${wallName(nextWall)}に 合わせる` : 'つよい子を えらぶ'}</small>
-          </button>
-        ) : (
-          <button className="btn btn-gacha btn-big" onClick={() => go('gacha')}>
-            ガチャへ
-          </button>
+            ) : statusId && fusion && (
+              <>
+                <div className="roster-scroll party-sub-scroll" data-scroll ref={subScrollRef} role="region" aria-label="なかまの つよさ">
+                  <div className="party-sub-grid">
+                    <PartyMonsterStatus id={statusId} inTeam={activeInTeam} canEvolve={evolvable.has(statusId)} />
+                  </div>
+                </div>
+                {swapMessage && (
+                  <div className="party-swap-choices">
+                    <p className="party-swap-prompt" role="status">{swapMessage}</p>
+                    <div className="party-footer-actions">
+                      {party.map((id, slot) => (
+                        <button key={id} type="button" className="party-control party-swap-ready"
+                          disabled={!canPlaceMember(party, statusId, slot)} onClick={() => onSlot(slot)}>{MONS[id].name} と こうたい</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <footer className="party-footer-actions">
+                  {membershipButton}
+                  <button type="button" className="party-control" onClick={() => {
+                    setFusionBase(fusion.base, fusion.myth);
+                    go('fusion');
+                  }}>{fusion.label}</button>
+                </footer>
+              </>
+            )}
+          </>
         )}
-        <button className="btn btn-primary btn-big party-start" onClick={() => go('quest')}>
-          ぼうけんへ！
-        </button>
-      </footer>
-
-      {chartOpen && (
-        <div className="overlay" onClick={() => setChartOpen(false)}>
-          <div className="dialog affinity-dialog" onClick={(e) => e.stopPropagation()}>
-            <p className="dialog-title">あいしょう</p>
-            <div className="affinity-chart" aria-label="ほのおは くさに つよい。くさは みずに つよい。みずは ほのおに つよい。">
-              <svg viewBox="0 0 300 250" className="affinity-chart-arrows" aria-hidden="true">
-                <defs>
-                  <marker id="aff-arrow" viewBox="0 0 10 10" refX={8} refY={5} markerWidth={7} markerHeight={7} orient="auto-start-reverse">
-                    <path d="M0 0 L10 5 L0 10 Z" fill="#241445" />
-                  </marker>
-                </defs>
-                {/* ほのお（上）→ くさ（右下）→ みず（左下）→ ほのお */}
-                <path d="M183 82 L226 158" stroke="#241445" strokeWidth={7} strokeLinecap="round" markerEnd="url(#aff-arrow)" fill="none" />
-                <path d="M196 196 L104 196" stroke="#241445" strokeWidth={7} strokeLinecap="round" markerEnd="url(#aff-arrow)" fill="none" />
-                <path d="M74 158 L117 82" stroke="#241445" strokeWidth={7} strokeLinecap="round" markerEnd="url(#aff-arrow)" fill="none" />
-              </svg>
-              {TRIANGLE.map((t, i) => (
-                <span key={t} className={`affinity-chart-node affinity-chart-node-${i}`}>
-                  <TypeDot type={t} size={84} />
-                </span>
-              ))}
-              <span className="affinity-chart-word">
-                やじるしの
-                <br />
-                さきに つよい
-              </span>
-            </div>
-            <ul className="affinity-rules">
-              <li>
-                <b className="affinity-good">◎ とくい</b>
-                <span>なかまの ついげきが 2ばい！ てきの こうげきも ガード！</span>
-              </li>
-              <li>
-                <b className="affinity-bad">△ にがて</b>
-                <span>ついげきが ちいさくなる。とくいな子と いっしょに いこう</span>
-              </li>
-              <li>
-                <b className="affinity-even">ひかり・やみ</b>
-                <span>どの あいてにも ふつう</span>
-              </li>
-              <li>
-                <b className="affinity-good">カードの ◎</b>
-                <span>
-                  <span className="gacha-nb">いまの しま（{here.name}）の</span> <span className="gacha-nb">あいてに つよい子</span>
-                </span>
-              </li>
-            </ul>
-            <div className="dialog-buttons">
-              <button className="btn btn-primary btn-big" onClick={() => setChartOpen(false)}>
-                わかった！
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

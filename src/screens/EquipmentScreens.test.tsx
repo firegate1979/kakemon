@@ -15,16 +15,10 @@ beforeEach(() => {
     partner: 'fire',
     shop: { ...original.save.shop, owned: starterGear, equipment: {} },
   } });
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
-  });
 });
 
 afterEach(() => {
   cleanup();
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
   useGame.setState(original, true);
 });
 
@@ -48,34 +42,42 @@ it('puts every product in the scroll-enabled catalog and filters without losing 
 
 it('equips owned gear in all four slots, updates power, removes gear and links to the shop', () => {
   render(<PartyScreen />);
-  const open = screen.getByRole('button', { name: /そうび/ });
-  expect(open.closest('.party-slot-partner')).toBeTruthy();
+  const open = screen.getByRole('button', { name: 'あいぼうの そうび' });
+  expect(open.closest('.party-member-partner')).toBeTruthy();
   expect(within(open).getByRole('img')).toBeTruthy();
   fireEvent.click(open);
-  const panel = within(screen.getByRole('dialog', { name: 'あいぼうの そうび' }));
-  const gear = within(panel.getByRole('list', { name: 'もっている そうび' }));
-  expect(gear.getAllByRole('button')).toHaveLength(starterGear.length);
-  const power = () => panel.getByText(/チームパワー/).textContent?.match(/チームパワー (\d+)/)?.[1];
+  const panel = () => within(screen.getByRole('region', { name: 'そうびと チームの つよさ' }));
+  for (const label of ['❤ げんき', '⚔ ついげき', '🛡 まもり']) {
+    expect(panel().getByText(new RegExp(label + '$'))).toBeTruthy();
+  }
+  expect(panel().getByRole('list', { name: 'おぼえた わざ' }).textContent).toContain('いちげき');
+  expect(panel().getByText(/あと3しま クリア/)).toBeTruthy();
+  for (const slot of SHOP_SLOTS) expect(panel().getByRole('heading', { name: SLOT_LABELS[slot] })).toBeTruthy();
+  const gear = () => within(panel().getByRole('list', { name: 'もっている そうび' }));
+  expect(gear().getAllByRole('button')).toHaveLength(starterGear.length);
+  const power = () => panel().getByText(/チームパワー/).textContent?.match(/チームパワー (\d+)/)?.[1];
   const base = power();
   for (const id of starterGear) {
     const item = EQUIPMENT_CATALOG.find((entry) => entry.id === id)!;
-    const button = gear.getByRole('button', { name: new RegExp(item.name) });
+    const button = gear().getByRole('button', { name: new RegExp(item.name) });
     const before = power();
     fireEvent.click(button);
     expect(useGame.getState().save.shop.equipment[item.slot]).toBe(id);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(button.textContent).toContain('はずす');
     expect(power()).not.toBe(before);
-    expect(panel.getAllByText(/▲UP!/).length).toBeGreaterThan(0);
+    expect(panel().getAllByText(/▲UP!/).length).toBeGreaterThan(0);
   }
-  expect(within(open).queryByRole('img', { hidden: true })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /なかまに もどる/ }));
+  expect(within(screen.getByRole('button', { name: 'あいぼうの そうび' })).queryByRole('img')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /そうび・つよさ/ }));
   for (const id of starterGear) {
     const item = EQUIPMENT_CATALOG.find((entry) => entry.id === id)!;
-    fireEvent.click(gear.getByRole('button', { name: new RegExp(item.name) }));
+    fireEvent.click(gear().getByRole('button', { name: new RegExp(item.name) }));
     expect(useGame.getState().save.shop.equipment[item.slot]).toBeUndefined();
   }
   expect(power()).toBe(base);
-  fireEvent.click(panel.getByRole('button', { name: /おみせへ/ }));
+  fireEvent.click(screen.getByRole('button', { name: /おみせへ/ }));
   expect(useGame.getState().screen).toBe('shop');
   useGame.getState().leaveShop();
   expect(useGame.getState().screen).toBe('party');

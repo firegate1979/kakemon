@@ -22,6 +22,7 @@ interface FilterBarProps {
   count: number;
   total: number;
   className?: string;
+  compact?: { open: boolean; onToggle: () => void };
 }
 
 const DEFAULT_RARITY_OPTIONS: readonly RarityFilter[] = ['all', 5, 4, 3, 2, 1];
@@ -38,36 +39,41 @@ export function MonsterFilterBar({
   count,
   total,
   className,
+  compact,
 }: FilterBarProps) {
   const { portrait } = useStage();
   const dotSize = portrait ? 23 : 26;
 
+  const rarityRow = (
+    <div className="mfilter-row mfilter-row-rarity">
+      {rarityOptions.map((opt) => {
+        const active = rarity === opt;
+        return (
+          <button
+            key={String(opt)}
+            type="button"
+            aria-pressed={active}
+            className={`mfilter-chip mfilter-rarity-${String(opt)}${active ? ' mfilter-chip-on' : ''}`}
+            onClick={() => onRarityChange(opt)}
+          >
+            {RARITY_FILTER_LABEL[opt]}
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        className="mfilter-sort"
+        onClick={onSortToggle}
+        aria-label={`ならびかえ: ${SORT_LABEL[sort]}`}
+      >
+        <span aria-hidden="true">⇅</span> {SORT_LABEL[sort]}
+      </button>
+    </div>
+  );
+
   return (
-    <div className={`mfilter${className ? ` ${className}` : ''}`} role="region" aria-label="しぼりこみ と ならびかえ">
-      <div className="mfilter-row mfilter-row-rarity">
-        {rarityOptions.map((opt) => {
-          const active = rarity === opt;
-          return (
-            <button
-              key={String(opt)}
-              type="button"
-              aria-pressed={active}
-              className={`mfilter-chip mfilter-rarity-${String(opt)}${active ? ' mfilter-chip-on' : ''}`}
-              onClick={() => onRarityChange(opt)}
-            >
-              {RARITY_FILTER_LABEL[opt]}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="mfilter-sort"
-          onClick={onSortToggle}
-          aria-label={`ならびかえ: ${SORT_LABEL[sort]}`}
-        >
-          <span aria-hidden="true">⇅</span> {SORT_LABEL[sort]}
-        </button>
-      </div>
+    <div className={`mfilter${compact ? ' mfilter-compact' : ''}${className ? ` ${className}` : ''}`} role="region" aria-label="しぼりこみ と ならびかえ">
+      {!compact && rarityRow}
       <div className="mfilter-row mfilter-row-type">
         <button
           type="button"
@@ -84,6 +90,7 @@ export function MonsterFilterBar({
           return (
             <button
               key={t}
+              aria-label={compact ? t : undefined}
               type="button"
               aria-pressed={active}
               className={`mfilter-type-chip${active ? ' mfilter-type-chip-on' : ''}${dim ? ' mfilter-type-chip-dim' : ''}`}
@@ -95,10 +102,18 @@ export function MonsterFilterBar({
             </button>
           );
         })}
-        <span className="mfilter-count" aria-live="polite">
-          {count === total ? `${total}ひき` : `${count}/${total}`}
-        </span>
+        {compact ? (
+          <button type="button" className="mfilter-sort mfilter-expand" aria-expanded={compact.open}
+            data-filtered={rarity !== 'all'} onClick={compact.onToggle}>
+            🔍 ★・ならびかえ
+          </button>
+        ) : (
+          <span className="mfilter-count" aria-live="polite">
+            {count === total ? `${total}ひき` : `${count}/${total}`}
+          </span>
+        )}
       </div>
+      {compact?.open && rarityRow}
     </div>
   );
 }
