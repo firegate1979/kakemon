@@ -5,47 +5,69 @@ import { initialMastery } from './mastery';
 import { seededRng } from './rng';
 import { DEFAULT_SANSU, makeSansu, recordSansu, sansuCount, sansuQuestion } from './sansu';
 import { buildAdventure, resultsByDan, type BattlePlan } from './session';
-import { isMultiplication, type Question, type QuestionLevel, type QuestionResult } from './types';
+import { isMultiplication, QUESTION_LEVELS, type Question, type QuestionLevel, type QuestionResult } from './types';
 
 const rng = seededRng(733);
-const result = (level: QuestionLevel, firstTryCorrect: boolean): QuestionResult => ({ b: 14, op: 'add', level, firstTryCorrect, usedHint: false });
+const result = (level: QuestionLevel, firstTryCorrect: boolean): QuestionResult => ({ b: 14, op: 'add', level, firstTryCorrect, usedHint: false, elapsedMs: 1000 });
 const plan = (questions: Question[], hp = 1000): BattlePlan => ({
   questions, dan: 1, attackEvery: 8,
   enemies: questions.map(() => ({ hp, attack: 1, id: 'wild', rarity: 1, dropRoll: 0.5 })),
 });
 
 describe('たしひき', () => {
-  it('各レベルのくり上がりとくり下がり、2けたの範囲、正の異なる3択を守る', () => {
-    for (const level of [0, 1, 2, 3] as const) {
+  it('S0〜S5 の計算範囲と正の異なる3択を守る', () => {
+    for (const level of QUESTION_LEVELS) {
       for (const op of ['add', 'sub'] as const) {
+        const variants = new Set<boolean>();
         for (let i = 0; i < 120; i++) {
-          const q = makeSansu(rng, level, 'more', 5, op);
-          expect(q.a).toBeGreaterThanOrEqual(level === 3 && op === 'sub' ? 100 : 10);
-          expect(q.b).toBeGreaterThanOrEqual(10);
-          expect(q.b).toBeLessThan(100);
+          const q = makeSansu(rng, level, 5, op);
+          expect(q.level).toBe(level);
+          const adding = op === 'add';
+          const regroup = adding ? q.a % 10 + q.b % 10 >= 10 : q.a % 10 < q.b % 10;
+          if (level <= 1) {
+            expect(q.b).toBeLessThan(10);
+            expect(q.a).toBeLessThanOrEqual(adding ? 9 : level === 0 ? 10 : 18);
+          } else {
+            expect(q.a).toBeGreaterThanOrEqual(level === 5 && !adding ? 100 : 10);
+            expect(q.b).toBeGreaterThanOrEqual(10);
+            expect(q.b).toBeLessThan(100);
+          }
           expect(q.answer).toBe(op === 'add' ? q.a + q.b : q.a - q.b);
           expect(q.choices).toContain(q.answer);
           expect(new Set(q.choices).size).toBe(3);
           expect(q.choices.every((n) => n > 0)).toBe(true);
-          if (level === 0) expect((op === 'add' ? q.a : q.b) % 10).toBe(0);
-          if (level >= 1) {
-            const regroup = op === 'add' ? q.a % 10 + q.b % 10 >= 10 : q.a % 10 < q.b % 10;
-            expect(regroup).toBe(level >= 2);
-            if (regroup) expect(q.choices).toContain(q.answer + (op === 'add' ? -10 : 10));
-          }
-          if (op === 'add') expect(q.answer >= 100).toBe(level === 3);
+          if (level === 0) variants.add((adding ? q.answer : q.a) === 10);
+          if (level === 2) expect((adding ? q.a : q.b) % 10).toBe(0);
+          if (level > 0) expect(regroup).toBe(level === 1 || level >= 4);
+          if (adding) expect(q.answer > 100).toBe(level === 5);
+          if (level === 5 && !adding) variants.add(q.a === 100);
         }
+        if (level === 0 || (level === 5 && op === 'sub')) expect(variants.size).toBe(2);
       }
     }
-    const bridge = makeSansu(() => 0.5, 0, 'normal', 12, 'add');
+    const bridge = makeSansu(() => 0.5, 2, 12, 'add');
     expect(bridge.answer).toBe(12 * bridge.a / 10);
-    expect(makeSansu(rng, 3, 'normal', 5, 'sub').a).toBeLessThan(100);
+  });
+
+  it('S1 は5問中4問が速い一発正解で昇格し、ゆっくりの正解やヒントは連続ミスにならない', () => {
+    const start = { ...DEFAULT_SANSU, level: 1 as const };
+    const fast = { ...result(1, true), elapsedMs: 5500 };
+    const slow = { ...fast, elapsedMs: 5501 };
+    const hinted = { ...fast, usedHint: true };
+    const wrong = result(1, false);
+    expect(recordSansu(start, [fast, fast, fast, fast, slow, wrong]).level).toBe(2);
+    expect(recordSansu(start, [fast, fast, fast, slow, hinted]).level).toBe(1);
+    expect(recordSansu(start, [wrong, wrong, slow, wrong, wrong]).level).toBe(1);
+    expect(recordSansu(recordSansu(start, [wrong, wrong]), [wrong, fast]).level).toBe(0);
+    expect(recordSansu(start, [fast, fast, fast, fast, { ...fast, elapsedMs: undefined }]).level).toBe(2);
   });
 
   it('5問で80%なら昇格＆2枠、同レベルで3連続誤答なら戻す', () => {
     const promoted = recordSansu(DEFAULT_SANSU, [true, true, false, true, true].map((ok) => result(0, ok)));
     expect(promoted.level).toBe(1);
     expect(sansuCount('normal', promoted)).toBe(2);
+    expect(sansuCount('normal', DEFAULT_SANSU)).toBe(1);
+    expect(sansuCount('more', DEFAULT_SANSU)).toBe(2);
     expect(sansuCount('easy', promoted)).toBe(1);
     expect(sansuCount('off', promoted)).toBe(0);
     expect(recordSansu(promoted, [false, false, false].map((ok) => result(1, ok)))).toMatchObject({ level: 0, atLevel: [] });
@@ -75,8 +97,8 @@ describe('たしひき', () => {
   });
 
   it('けいさんアタックは島のHP単位で、加算はゲージ、減算は玉に作用する', () => {
-    const plus = sansuQuestion('add', 3, 68, 45, rng);
-    const minus = sansuQuestion('sub', 3, 112, 45, rng);
+    const plus = sansuQuestion('add', 5, 68, 45, rng);
+    const minus = sansuQuestion('sub', 5, 112, 45, rng);
     let battle = createBattle('adventure', plan([plus, minus, plus]));
     expect(damageOf(plus, 5)).toBe(39);
     const p = answer(battle, plus.answer);
@@ -94,7 +116,8 @@ describe('バトルボーナス', () => {
   it('制限時間は種類・個人タイム・設定で変わり、ヒントと再挑戦は対象外', () => {
     expect(quickThreshold(q, 'normal', {})).toBe(4000);
     expect(quickThreshold({ ...q, a: 12 }, 'normal', {})).toBe(6000);
-    expect(quickThreshold(sansuQuestion('add', 3, 68, 45, rng), 'normal', {})).toBe(12000);
+    expect(QUESTION_LEVELS.map((level) => quickThreshold(makeSansu(rng, level, 5), 'normal', {})))
+      .toEqual([4500, 5500, 6000, 8000, 10000, 12000]);
     const times = recordTimes({}, [q], [{ ...result(0, true), elapsedMs: 6000 }]);
     expect(quickThreshold(q, 'normal', times)).toBeGreaterThan(4000);
     expect(quickThreshold(q, 'relaxed', times)).toBeGreaterThan(quickThreshold(q, 'normal', times));

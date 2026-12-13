@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battleLayout, blockGap, damagePopCenter, fitHintBlock, orbsWidth, PORTRAIT_COMBO_H } from './battleLayout';
+import { battleLayout, blockGap, damagePopCenter, fitHintBlock, orbsWidth, PORTRAIT_COMBO_H, type Rect } from './battleLayout';
 import { computeStage, isPortrait, PORTRAIT_MAX_H, PORTRAIT_MIN_H, PORTRAIT_W, STAGE_H, STAGE_W, tallness } from './stage';
 
 describe('ステージの大きさ', () => {
@@ -200,8 +200,8 @@ describe('なかま2体の配置（式・ヒント・選択肢の位置は 変�
         expect(overlaps(allies[0], allies[1])).toBe(false);
         for (const a of allies) {
           for (const other of [partner, enemy, question]) expect(overlaps(a, other), `h=${h} boss=${isBoss}`).toBe(false);
-          // 足もと: あいぼうと 同じ地面に 立つ
-          expect(a.bottom).toBe(partner.bottom);
+          // 足もと: ゲージとその下の余白を確保する
+          expect(a.bottom + L.allySkillGaugeDrop + 4).toBe(partner.bottom);
           expect(a.left).toBeGreaterThanOrEqual(partner.right);
           expect(a.right).toBeLessThanOrEqual(PORTRAIT_W);
           // HUD・なまえ（〜130）の下
@@ -552,4 +552,35 @@ describe('複数敵（2〜3体）でも 式・ヒント・選択肢・なかま�
       }
     }
   });
+});
+
+it('なかまのゲージ・バッジは、あいぼうのゲージ・技ボタン・式パネルと重ならない', () => {
+  const stages = [
+    computeStage(1024, 768),
+    computeStage(390, 844),
+    computeStage(375, 667),
+    ...Array.from({ length: 301 }, (_, i) => ({ w: PORTRAIT_W, h: 900 + i, portrait: true })),
+  ];
+  const overlaps = (a: Rect, b: Rect) => a.left < b.left + b.width && b.left < a.left + a.width
+    && a.top < b.top + b.height && b.top < a.top + a.height;
+  for (const stage of stages) {
+    for (const enemyCount of [1, 2, 3]) {
+      for (const [isBoss, choices] of [[false, 3], [true, 4]] as const) {
+        const L = battleLayout(stage, isBoss, choices, enemyCount);
+        const question = L.portrait
+          ? { left: 40, width: 460, top: L.portrait.questionTop, height: L.portrait.questionHeight + 9 }
+          : { left: 322, width: 380, top: 76, height: 117 };
+        for (const ally of L.allyBoxes) {
+          const center = ally.left + L.allySize / 2;
+          const gauge = { left: center - 35, width: 70, top: ally.top + L.allySize + L.allySkillGaugeDrop - 14, height: 14 };
+          const badge = { left: center - 50, width: 100, top: ally.top + L.allySkillBadgeTop - 3, height: 29 };
+          for (const control of [L.teamHp, L.partnerSkills, L.special, L.specialGauge, question]) {
+            for (const mark of [gauge, badge]) {
+              expect(overlaps(mark, control), `stage=${stage.h}, enemies=${enemyCount}, boss=${isBoss}`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  }
 });

@@ -667,7 +667,7 @@ export interface AnswerOptions {
 
 /** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
 export function damageOf(q: Question, dan: number): number {
-  return isMultiplication(q.op) ? q.answer : Math.round(hpUnitOf(dan) * 6 * (q.level === 3 ? 1.3 : 1));
+  return isMultiplication(q.op) ? q.answer : Math.round(hpUnitOf(dan) * 6 * (q.level === 5 ? 1.3 : 1));
 }
 
 function questionResult(q: Question, firstTryCorrect: boolean, usedHint: boolean, elapsedMs?: number): QuestionResult {

@@ -82,7 +82,7 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
@@ -371,6 +371,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const base = freshSave();
   if (!saved || typeof saved !== 'object') return base;
   const { mastery: legacyMastery, bossUnlocked: legacyUnlocked, bossDefeated: legacyDefeated, ...rest } = saved;
+  const beforeSansuStages = count(rest.saveVersion) < 7;
   // しまが ふえる まえから あそんでいた セーブ（5のしまが さいしょの しまだった）
   const fromBefore = count(rest.saveVersion) < 3 && typeof rest.partner === 'string';
 
@@ -496,10 +497,10 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     powerUp: rest.powerUp === true,
     adventureRevenge: rest.adventureRevenge === true,
     sansuMode: rest.sansuMode === 'off' || rest.sansuMode === 'easy' || rest.sansuMode === 'more' ? rest.sansuMode : 'normal',
-    sansu: cleanSansu(rest.sansu),
+    sansu: cleanSansu(rest.sansu, beforeSansuStages),
     quickPace: rest.quickPace === 'relaxed' ? 'relaxed' : 'normal',
-    personalTimes: cleanTimes(rest.personalTimes),
-    missedFacts: cleanMissedFacts(rest.missedFacts),
+    personalTimes: cleanTimes(rest.personalTimes, beforeSansuStages),
+    missedFacts: cleanMissedFacts(rest.missedFacts, beforeSansuStages),
     dailyDay: typeof rest.dailyDay === 'string' && DAY_KEY.test(rest.dailyDay) ? rest.dailyDay : '',
     dailyTickets: Math.min(MAX_DAILY_TICKETS, count(rest.dailyTickets)),
     stamps: count(rest.stamps),

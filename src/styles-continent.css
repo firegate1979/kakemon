@@ -76,7 +76,8 @@
 /* たしひきの 10のたば */
 .hint-card.hint-sansu { width: 300px; }
 .ten-diagram { width: 100%; text-align: center; }
-.ten-diagram .hint-caption { margin: 4px 0; font-size: 17px; }
+.ten-diagram .hint-caption { margin: 4px 0; font-size: 17px; line-height: 1.3; white-space: normal; }
+.ten-diagram .hint-caption b { font-size: 1.2em; }
 .ten-bridge { color: #584091; font-size: 15px; font-weight: 900; }
 .ten-model { display: grid; gap: 3px; }
 .ten-bundles { display: grid; grid-template-columns: minmax(0, 1fr) 70px; align-items: center; gap: 7px; }
@@ -91,6 +92,74 @@
 .ten-ones i { width: 8px; height: 8px; border-radius: 50%; background: #ef875c; border: 1px solid #a54526; }
 .ten-bundles .crossed { opacity: 0.25; }
 .ten-diagram .btn { min-height: 32px; }
+.hundred-bundle {
+  display: inline-flex;
+  gap: 1px;
+  padding: 3px;
+  border: 2px solid #72528f;
+  border-radius: 5px;
+  background: #eee0ff;
+}
+.ten-frame {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  width: min(100%, 132px);
+  margin-inline: auto;
+  padding: 3px;
+  border: 2px solid #72528f;
+  border-radius: 5px;
+  background: #eee0ff;
+}
+.ten-frame span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid #a690bb;
+  border-radius: 3px;
+  background: #fffaf5;
+}
+.ten-frame i {
+  width: 62%;
+  aspect-ratio: 1;
+  border: 1px solid #52368d;
+  border-radius: 30%;
+  background: #9d7be0;
+  transform: rotate(45deg);
+}
+.ten-frame .gem-added { border-color: #a54526; background: #ef875c; }
+.ten-frame .gem-removed { opacity: 0.3; }
+.cherry-split {
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  justify-content: center;
+  justify-items: center;
+  gap: 10px 5px;
+  font-weight: 900;
+  color: #584091;
+}
+.cherry-split span {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 28px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  background: #f2e8ff;
+}
+.cherry-split span:first-child { grid-column: span 2; position: relative; }
+.cherry-split span:first-child::before,
+.cherry-split span:first-child::after {
+  content: '';
+  position: absolute;
+  width: 17px;
+  height: 2px;
+  background: currentColor;
+  top: calc(100% + 5px);
+}
+.cherry-split span:first-child::before { right: 75%; transform: rotate(-35deg); }
+.cherry-split span:first-child::after { left: 75%; transform: rotate(35deg); }
+.cherry-remainder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px; }
 
 .q-prey { color: #693409; background: #ffe290; }
 .is-prey .haze span {

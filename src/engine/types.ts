@@ -20,7 +20,8 @@ export interface FactState {
 export type MasteryMap = Record<number, FactState>;
 
 export type QuestionOp = 'mul' | 'add' | 'sub';
-export type QuestionLevel = 0 | 1 | 2 | 3;
+export const QUESTION_LEVELS = [0, 1, 2, 3, 4, 5] as const;
+export type QuestionLevel = typeof QUESTION_LEVELS[number];
 
 export function isMultiplication(op?: QuestionOp): boolean {
   return op === undefined || op === 'mul';

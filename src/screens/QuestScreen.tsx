@@ -159,7 +159,7 @@ export function QuestScreen() {
   const [branchModal, setBranchModal] = useState<{ thenRoll: boolean } | null>(null);
   const [eventModal, setEventModal] = useState<SugorokuRollOutcome | null>(null);
   const claimCalculation = useGame((s) => s.claimCalculationTile);
-  const [calculation, setCalculation] = useState<{ node: SugorokuNodeId; tile: CalculationTile; question: Question | null } | null>(null);
+  const [calculation, setCalculation] = useState<{ node: SugorokuNodeId; tile: CalculationTile; question: Question | null; shownAt: number } | null>(null);
   const [calculationReward, setCalculationReward] = useState<number | null>(null);
   const [calculationHint, setCalculationHint] = useState(false);
   const [calculationMiss, setCalculationMiss] = useState(false);
@@ -167,8 +167,8 @@ export function QuestScreen() {
     const level = sansuLevel(save.sansuMode, save.sansu);
     const question = useGame.getState().save.stages[dan]?.sugorokuClaimed?.includes(node)
       ? null
-      : makeSansu(Math.random, level, save.sansuMode, dan, tile === 'plus' ? 'add' : tile === 'minus' ? 'sub' : undefined);
-    setCalculation({ node, tile, question });
+      : makeSansu(Math.random, level, dan, tile === 'plus' ? 'add' : tile === 'minus' ? 'sub' : undefined);
+    setCalculation({ node, tile, question, shownAt: performance.now() });
     setCalculationReward(null);
     setCalculationHint(false);
     setCalculationMiss(false);
@@ -778,6 +778,7 @@ export function QuestScreen() {
                         }
                         setCalculationReward(claimCalculation(calculation.node, {
                           op: q.op, level: q.level, b: q.b, firstTryCorrect: !calculationMiss, usedHint: calculationHint,
+                          elapsedMs: performance.now() - calculation.shownAt,
                         }));
                       }}>{choice}</button>
                     ))}

@@ -256,7 +256,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             <div className="parent-row parent-row-stack">
               <div>
                 <b>たしざん・ひきざん まぜる</b>
-                <p>ふつうは1問から始まり、正答率80%以上で2問になります。おおい設定では3けたの引き算も出ます。</p>
+                <p>ふつうは1問から始まり、正答率80%以上で2問になります。おおい設定は最初から2問。やさしい設定は1問で、2けた同士のくり上がり・くり下がりの前まで進みます。</p>
               </div>
               <span className="segmented" role="group" aria-label="たしざん・ひきざん まぜる">
                 {([['off', 'OFF'], ['easy', 'やさしい'], ['normal', 'ふつう'], ['more', 'おおい']] as const).map(([mode, label]) => (

@@ -1709,7 +1709,7 @@ export function BattleScreen() {
               }
             >
               {(gaugeFull || skillArmed) && (
-                <span className={`ally-skill-badge${skillArmed ? ' is-armed' : ''}`}>
+                <span className={`ally-skill-badge${skillArmed ? ' is-armed' : ''}`} style={{ top: L.allySkillBadgeTop }}>
                   {skillArmed ? 'かまえ中！' : skDef ? SKILL_BADGE_LABEL[skDef.kind] : 'スキルOK！'}
                 </span>
               )}
@@ -1729,7 +1729,7 @@ export function BattleScreen() {
                 </span>
               )}
               {sk && (
-                <span className="ally-skill-gauge" aria-hidden="true">
+                <span className="ally-skill-gauge" aria-hidden="true" style={{ bottom: -L.allySkillGaugeDrop }}>
                   {Array.from({ length: sk.maxGauge }, (_, g) => (
                     <span key={g} className={`ally-skill-pip${g < sk.gauge ? ' is-on' : ''}`} />
                   ))}
@@ -1892,9 +1892,9 @@ export function BattleScreen() {
 
         <div className="partner-skills" style={L.partnerSkills}>
           <div className="partner-skill-meter" aria-label={`あいぼうゲージ ${partnerGauge} / ${PARTNER_GAUGE_MAX}`}>
-            <span>あいぼうゲージ</span>
+            <strong>⚡ ひっさつわざ</strong>
             <progress max={PARTNER_GAUGE_MAX} value={partnerGauge} aria-label="あいぼうゲージ" />
-            <b>{partnerGauge}/{PARTNER_GAUGE_MAX}</b>
+            <b>★{partnerGauge}/{PARTNER_GAUGE_MAX}</b>
           </div>
           <div className="partner-skill-buttons">
             {partnerSkills.map((skill) => {
@@ -1904,7 +1904,7 @@ export function BattleScreen() {
                 <button key={skill.id} type="button" className={active ? 'is-armed' : ready ? 'is-ready' : undefined}
                   disabled={!canTapField || !ready} onClick={() => onTapPartnerSkill(skill.id)}
                   aria-label={`${skill.label} ${skill.name} ゲージ${skill.cost}${active ? ' かまえ中' : ''}`}>
-                  {active ? 'かまえ中！' : skill.name} <b>{skill.cost}</b>
+                  {active ? 'かまえ中！' : skill.name} <b>★{skill.cost}</b>
                 </button>
               );
             })}

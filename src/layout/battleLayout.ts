@@ -35,6 +35,8 @@ export interface BattleLayout {
    */
   allySize: number;
   allyBoxes: [Box, Box];
+  allySkillGaugeDrop: number;
+  allySkillBadgeTop: number;
   /** なかまの ふきだし（おうえん・とくいわざ）。ここを下はしにして 上へ のびる */
   cheer: { left: number; bottom: number; maxWidth: number; maxHeight: number };
   /** みんなの げんき（HP）ゲージ。あいぼうの なまえの すぐ下 */
@@ -168,6 +170,8 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
         { left: 83, top: 480 },
         { left: 207, top: 480 },
       ],
+      allySkillGaugeDrop: 9,
+      allySkillBadgeTop: -15,
       cheer: { left: 70, bottom: 476, maxWidth: 280, maxHeight: 48 },
       // なまえ（〜128）の下。式（左はし 322）より左、あいぼう（上はし 236）より上
       teamHp: { left: 36, top: 134, width: 250, height: 30 },
@@ -176,7 +180,7 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
       orbSize: 28,
       orbGap: 4,
       combo: { left: 36, top: 234 },
-      partnerSkills: { left: 36, top: 170, width: 270, height: 54 },
+      partnerSkills: { left: 36, top: 170, width: 280, height: 54 },
       // てき（下はし 466 / ぬし 478）と 選択肢（上はし 596）の間、ヒント（右はし 607）より右
       special: { left: 838, top: 488, width: 96, height: 96 },
       specialGauge: { left: 684, top: 519, width: 146, height: 34 },
@@ -219,6 +223,9 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
   let enemyBox = baseEnemyBox;
   let allySize: number;
   let allyBoxes: [Box, Box];
+  const allySkillGaugeDrop = 7;
+  const allySkillBadgeTop = -12;
+  const allyBottom = fightersBottom - allySkillGaugeDrop - 4;
   let cheer: { left: number; bottom: number; maxWidth: number; maxHeight: number };
   let combo: Box;
   let enemySlots: EnemySlotLayout[];
@@ -227,9 +234,9 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     const gapLeft = partnerLeft + partnerSize;
     const gapWidth = enemyBox.left - gapLeft;
     const wantAlly = Math.round(62 + 14 * k);
-    const overlapsEnemyRow = fightersBottom - wantAlly < enemyBox.top + enemySize + 4;
+    const overlapsEnemyRow = allyBottom - wantAlly < enemyBox.top + enemySize + 4;
     allySize = overlapsEnemyRow ? clamp(Math.floor((gapWidth - 12) / 2), 40, wantAlly) : wantAlly;
-    const allyTop = fightersBottom - allySize;
+    const allyTop = allyBottom - allySize;
     allyBoxes = [
       { left: gapLeft + 4, top: allyTop },
       { left: gapLeft + 4 + allySize + 4, top: allyTop },
@@ -263,7 +270,7 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     const barH = 22;
 
     allySize = clamp(Math.floor((enemyZoneLeft - 6 - (gapLeft + 4) - 4) / 2), 44, 58);
-    const allyTop = fightersBottom - allySize;
+    const allyTop = allyBottom - allySize;
     allyBoxes = [
       { left: gapLeft + 4, top: allyTop },
       { left: gapLeft + 4 + allySize + 4, top: allyTop },
@@ -344,6 +351,8 @@ export function battleLayout(stage: { w: number; h: number; portrait: boolean },
     enemySlots,
     allySize,
     allyBoxes,
+    allySkillGaugeDrop,
+    allySkillBadgeTop,
     cheer,
     teamHp,
     enemyRow,

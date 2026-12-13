@@ -446,9 +446,29 @@ describe('セーブデータの後方互換', () => {
 
   it('既存セーブを維持し、たしひき・はやうち・えものの既定値を補う', () => {
     const old = mergeSave({ saveVersion: 5, medals: 42, sessionCount: 8 });
-    expect(old).toMatchObject({ medals: 42, sessionCount: 8, sansuMode: 'normal', sansu: { level: 0, recent: [] }, quickPace: 'normal', missedFacts: [] });
+    expect(old).toMatchObject({ medals: 42, sessionCount: 8, sansuMode: 'normal', sansu: { level: 1, recent: [] }, quickPace: 'normal', missedFacts: [] });
     const imported = mergeSave({ ...old, sansuMode: 'off', quickPace: 'relaxed', missedFacts: [{ a: 12, b: 7, op: 'mul' }] });
     expect(imported).toMatchObject({ sansuMode: 'off', quickPace: 'relaxed', missedFacts: [{ a: 12, b: 7, op: 'mul' }] });
+  });
+
+  it('たしひきのセーブを一度だけ移行し、新しいS0と旧レベルの実績を保つ', () => {
+    expect(mergeSave(freshSave()).sansu.level).toBe(0);
+    for (const level of [0, 1, 2, 3] as const) {
+      const old = { ...freshSave(), saveVersion: 6, sansu: { level, recent: [true, true, false, true, true], atLevel: [true] } };
+      const migrated = mergeSave(old);
+      expect(migrated.sansu).toEqual({ level: level === 0 ? 1 : level + 2, recent: old.sansu.recent, atLevel: [] });
+      expect(mergeSave(migrated)).toEqual(migrated);
+    }
+    const migrated = mergeSave({
+      saveVersion: 6, sansu: { level: 1, recent: [true], atLevel: [] },
+      personalTimes: { kuku: 4400, lv0: 6200, lv3: 11500 } as SaveData['personalTimes'],
+      missedFacts: [{ a: 40, b: 8, op: 'add', level: 0 }, { a: 112, b: 48, op: 'sub', level: 3 }],
+    });
+    expect(migrated.sansu.level).toBe(1);
+    expect(migrated.personalTimes).toEqual({ kuku: 4400, s2: 6200, s5: 11500 });
+    expect(migrated.missedFacts.map((fact) => fact.level)).toEqual([2, 5]);
+    const current = mergeSave({ ...migrated, missedFacts: [{ a: 7, b: 3, op: 'add', level: 0 }, { a: 13, b: 5, op: 'sub', level: 1 }] });
+    expect(current.missedFacts.map((fact) => fact.level)).toEqual([0, 1]);
   });
 
   it('個人情報の項目は ふえていない（端末の外に出すものは ない）', () => {

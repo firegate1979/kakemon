@@ -453,7 +453,7 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     const available = slots.map((_, i) => i).filter((i) => !kept.has(i));
     shuffle(rng, available).slice(0, count).sort((a, b) => a - b).forEach((i, index) => {
       const op = (index % 2 === 0) === startWithAdd ? 'add' : 'sub';
-      questions[i] = makeSansu(rng, level, mode, dan, op);
+      questions[i] = makeSansu(rng, level, dan, op);
     });
   }
   if (opts.prey) markPrey(questions, opts.prey.history, opts.prey.limit, rng);
