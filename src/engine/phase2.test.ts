@@ -259,11 +259,11 @@ describe('おさらい 3問（2B）: 2つめの しまからは 12問 ＝ その
     }
   });
 
-  it('はじめての しま: だん×1 から じゅんばん → さいごに おさらい 3問', () => {
+  it('はじめての しま: だん×1 から じゅんばん → さいごも この だん', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const plan = buildAdventure(initialMastery(), seededRng(seed), { dan: 2, review: review(5) });
       expect(plan.questions.slice(0, 9).map((q) => [q.a, q.b])).toEqual(MULTIPLIERS.map((b) => [2, b]));
-      expect(plan.questions.slice(9).every((q) => q.a === 5)).toBe(true);
+      expect(plan.questions.slice(9).every((q) => q.a === 2)).toBe(true);
       // はじめての ぼうけんの モヤ（とびかぞえに 合わせた 3体）は この だんの 大きさ
       expect(plan.enemies.slice(0, 3).map((e) => e.hp)).toEqual(FIRST_ADVENTURE_HP.map((v) => (v / 5) * 2));
     }

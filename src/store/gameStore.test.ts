@@ -171,6 +171,7 @@ describe('きょうの ガチャ と スタンプカード（ストア）', () =
   beforeEach(() => {
     vi.useFakeTimers();
     at(2026, 12, 12);
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     useGame.setState({
       save: { ...fresh5(), partner: 'fire', introDone: true },
       screen: 'home',
@@ -922,6 +923,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
   beforeEach(() => {
     vi.useFakeTimers();
     at(2026, 12, 12);
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     useGame.setState({
       save: { ...fresh5(), partner: 'fire', introDone: true },
       screen: 'quest',
@@ -936,6 +938,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -1189,6 +1192,32 @@ describe('本格すごろく・サイコロ・分岐・良い/悪いマス（ス
     expect(rollWith(1)).toMatchObject({ move: { final: 'n7a' }, event: { kind: 'calculation', tile: 'minus' } });
   });
 
+  it('２と５のぬしを倒すとわるマスが出て、クリア済みの段のおぼえ度を記録する', () => {
+    const s = save();
+    useGame.setState({ save: { ...s, currentDan: 5, stages: {
+      ...s.stages, 2: { unlocked: true, bossUnlocked: true, bossDefeated: true },
+    } } });
+    useGame.getState().celebrateDivision();
+    expect(save().divisionCelebrated).toBe(false);
+    useGame.getState().startBattle('boss');
+    useGame.getState().completeBattle(clearedBattle(9, 'boss', { won: true }), 55);
+    expect(save().stages[5].bossDefeated).toBe(true);
+    expect(save().divisionCelebrated).toBe(false);
+    useGame.getState().celebrateDivision();
+    expect(save().divisionCelebrated).toBe(true);
+    useGame.setState({ save: { ...save(), currentDan: 1, dice: 1, stages: {
+      ...save().stages, 1: { ...save().stages[1], wall3: true, sugorokuNode: 'n6a', sugorokuBranch: 'safe' },
+    } } });
+    expect(rollWith(1)).toMatchObject({ event: { kind: 'calculation', tile: 'division', node: 'n7a' } });
+    const claim = useGame.getState().claimCalculationTile;
+    const result = { b: 5, op: 'div' as const, firstTryCorrect: true, usedHint: true };
+    const question = { a: 20, b: 5, op: 'div' as const, answer: 4, choices: [3, 4, 5] };
+    expect(claim('n7a', result, { ...question, a: 12, b: 3 })).toBe(0);
+    expect(claim('n7a', result, question)).toBe(5);
+    expect(claim('n7a', result, question)).toBe(0);
+    expect(save().divMasteryByDan[5]?.[4].level).toBe(1);
+  });
+
   it('良いマス（たから・なかま・もう1かい・パワーアップ）と 悪いマス（1マスもどる・つよいモヤ）が 正しく動く', () => {
     useGame.setState({ save: { ...save(), dice: 5, sansuMode: 'off' } });
 
@@ -1373,7 +1402,10 @@ describe('Phase 4A の ごほうび（ストア）', () => {
 describe('Phase 4B.5 の ごほうび', () => {
   const save = () => useGame.getState().save;
 
+  afterEach(() => vi.restoreAllMocks());
+
   it('5れん・チケット・メダルでマイレージを共用し、10回ごとにかけらを1こ保存する', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     useGame.setState({ save: { ...fresh5(), medals: 110, dailyTickets: 1, gachaCount: 7, mythShards: 2 } });
     const results = useGame.getState().drawFiveGacha()!;
     expect(results).toHaveLength(5);

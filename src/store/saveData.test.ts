@@ -129,8 +129,8 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(save.masteryByDan[5]).toEqual(old.mastery);
     expect(masteryOf(save)).toEqual(old.mastery);
     // 5のしまは ひらいていて、ぬしは たおした まま
-    expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
-    expect(stageProgress(save)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true });
+    expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, adventureStarted: true });
+    expect(stageProgress(save)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, adventureStarted: true });
     expect(save.currentDan).toBe(5);
     expect(defeatedBossIds(save)).toEqual(['gotchi']);
     // とびいしは 5のしまを おえている
@@ -170,7 +170,7 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(openDans(v2)).toEqual([1, 5]);
     expect(v2.currentDan).toBe(5);
     expect(v2.introDans).toEqual([5]);
-    expect(v2.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true, sugorokuNode: 'n14' });
+    expect(v2.stages[5]).toEqual({ unlocked: true, adventureStarted: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true, sugorokuNode: 'n14' });
     expect(v2.masteryByDan[5][4].level).toBe(2);
     // とびいしが まだだった子は、5のしまの とびいしから
     const noIntro = mergeSave({ ...v1Fresh(), partner: 'grass', introDone: false });
@@ -488,6 +488,8 @@ describe('セーブデータの後方互換', () => {
         'dailyTickets',
         'dice',
         'difficulty',
+        'divMasteryByDan',
+        'divisionCelebrated',
         'dungeonBest',
         'dungeonDay',
         'dupStreak',
@@ -600,7 +602,7 @@ describe('かべバトルの セーブ（v4）: むかしのセーブは とお�
   it('ぬしを たおした しま: ぜんぶ かっている（しるしは ふやさない）', () => {
     const s = mergeSave(v3({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 }));
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 });
+    expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5, adventureStarted: true });
     expect(questWalls(s.stages[5])).toEqual({ wall3: true, wall6: true });
     expect(bossOpen(s.stages[5])).toBe(true);
   });

@@ -31,14 +31,6 @@ export function cleanSansu(value?: Partial<SansuProgress>, legacy = false): Sans
   };
 }
 
-export function sansuCount(mode: SansuMode, progress: SansuProgress): number {
-  if (mode === 'off') return 0;
-  if (mode === 'easy') return 1;
-  if (mode === 'more') return 2;
-  const { recent } = progress;
-  return recent.length >= 5 && recent.filter(Boolean).length / recent.length >= 0.8 ? 2 : 1;
-}
-
 export function sansuLevel(mode: SansuMode, progress: SansuProgress): QuestionLevel {
   return mode === 'easy' && progress.level > 3 ? 3 : progress.level;
 }
@@ -126,4 +118,4 @@ export function makeSansu(rng: Rng, level: QuestionLevel, dan: number, op: Sansu
   return sansuQuestion(op, level, 10 * tens + x, 10 * other + y, rng);
 }
 
-export const questionSymbol = (op?: Question['op']) => op === 'add' ? '+' : op === 'sub' ? '−' : '×';
+export const questionSymbol = (op?: Question['op']) => op === 'add' ? '+' : op === 'sub' ? '−' : op === 'div' ? '÷' : '×';

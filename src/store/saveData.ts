@@ -1,4 +1,5 @@
 import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engine/shop';
+import { DIVISION_DANS, divisionUnlocked, type DivisionMastery } from '../engine/division';
 import { cleanSansu, DEFAULT_SANSU, type SansuMode, type SansuProgress } from '../engine/sansu';
 import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type QuickPace } from '../engine/battleBonuses';
 /**
@@ -53,6 +54,8 @@ export interface PlayRecord {
 
 /** しま 1つぶんの すすみぐあい。 */
 export interface StageProgress {
+  /** この しまで 通常の ぼうけんを おえたことが ある */
+  adventureStarted?: boolean;
   /** しまが ひらいている */
   unlocked: boolean;
   /** ぬしバトルが ひらいた（9問 ぜんぶ おぼえ度2） */
@@ -82,7 +85,7 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
@@ -98,6 +101,8 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   currentDan: number;
   /** だんごとの おぼえ度（だん → かける数 → 状態）。むかしのセーブの mastery は 5のだんに うつす */
   masteryByDan: Record<number, MasteryMap>;
+  divMasteryByDan: DivisionMastery;
+  divisionCelebrated: boolean;
   /** しまごとの すすみぐあい（だん → ひらいたか・ぬし）。むかしのセーブは 5のしまが ひらいている */
   stages: Record<number, StageProgress>;
   sessionCount: number;
@@ -181,6 +186,8 @@ export function freshSave(): SaveData {
     introDans: [],
     currentDan: START_DAN,
     masteryByDan: freshMasteryByDan(),
+    divMasteryByDan: {},
+    divisionCelebrated: false,
     stages: freshStages(),
     sessionCount: 0,
     medals: 0,
@@ -395,6 +402,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
       // ぼうけんマップの すすみ（ある時だけ。むかしのセーブは おぼえ度から きまる）
       const questBest = Math.min(QUEST_STEPS, count(s.questBest));
       if (questBest > 0) stages[dan].questBest = questBest;
+      if (s.adventureStarted === true) stages[dan].adventureStarted = true;
     }
     // むかしの しるしが まざっていても へらさない（たおした ぬしは たおした まま）
     if (legacyDefeated === true || legacyUnlocked === true) {
@@ -408,6 +416,22 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     stages[LEGACY_DAN] = { unlocked: fromBefore || bossUnlocked, bossUnlocked, bossDefeated };
   }
   if (fromBefore) stages[LEGACY_DAN] = { ...stages[LEGACY_DAN], unlocked: true };
+  const divMasteryByDan: DivisionMastery = {};
+  for (const dan of DIVISION_DANS) {
+    if (isObject(rest.divMasteryByDan) && dan in rest.divMasteryByDan) {
+      const facts = rest.divMasteryByDan[dan];
+      if (isObject(facts)) {
+        divMasteryByDan[dan] = Object.fromEntries(MULTIPLIERS.filter((b) => b in facts).map((b) => [b, cleanFact(facts[b])]));
+      }
+    }
+  }
+  if (count(rest.saveVersion) < 8) {
+    for (const dan of STAGE_ORDER) {
+      if (MULTIPLIERS.some((b) => masteryByDan[dan][b].seen > 0) || stages[dan].bossDefeated) {
+        stages[dan].adventureStarted = true;
+      }
+    }
+  }
   // かべバトル: むかしのセーブは コマの 位置から、いまの セーブは きろくから（ぬしを たおしていれば ぜんぶ かった）
   const beforeWalls = count(rest.saveVersion) < 4;
   const beforeSugoroku = count(rest.saveVersion) < 5;
@@ -483,6 +507,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     introDans,
     currentDan,
     masteryByDan,
+    divMasteryByDan,
+    divisionCelebrated: rest.divisionCelebrated === true && divisionUnlocked(stages),
     stages,
     collection,
     party,

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { divisionUnlocked } from './engine/division';
 import { FxCanvas } from './fx/FxCanvas';
 import { StageProvider, useStageFit } from './layout/StageContext';
 import { BattleScreen } from './screens/BattleScreen';
@@ -60,6 +61,8 @@ export function App() {
   const fit = useStageFit();
   const screen = useGame((s) => s.screen);
   const reduced = useGame((s) => s.save.reducedFx);
+  const celebrate = useGame((s) => s.celebrateDivision);
+  const showDivision = useGame((s) => !s.save.divisionCelebrated && divisionUnlocked(s.save.stages)) && screen !== 'title';
 
   const stageStyle = {
     width: fit.w,
@@ -75,10 +78,21 @@ export function App() {
     <StageProvider value={fit}>
       <div className={`viewport${reduced ? ' reduced-fx' : ''}`}>
         <div className={`stage ${fit.portrait ? 'is-portrait' : 'is-landscape'}`} style={stageStyle}>
-          <div className="screen-holder" key={screen}>
+          <div className="screen-holder" key={screen} inert={showDivision}>
             <CurrentScreen />
           </div>
           <FxCanvas />
+          {showDivision && (
+            <div className="overlay division-unlock" role="dialog" aria-modal="true" aria-labelledby="division-unlock-title">
+              <div className="division-unlock-card">
+                <p>あたらしい わざを おぼえたよ！</p>
+                <div className="division-emblem" aria-hidden="true">÷</div>
+                <h2 id="division-unlock-title">わけるアタック！</h2>
+                <p>２と５の しまを クリア！<br />わりざんで モヤを わけて はらおう！</p>
+                <button type="button" className="btn btn-primary" onClick={celebrate} autoFocus>やったー！</button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </StageProvider>

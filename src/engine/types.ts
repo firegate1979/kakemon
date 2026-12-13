@@ -19,7 +19,7 @@ export interface FactState {
 /** かける数(1〜9) → その問題の状態 */
 export type MasteryMap = Record<number, FactState>;
 
-export type QuestionOp = 'mul' | 'add' | 'sub';
+export type QuestionOp = 'mul' | 'add' | 'sub' | 'div';
 export const QUESTION_LEVELS = [0, 1, 2, 3, 4, 5] as const;
 export type QuestionLevel = typeof QUESTION_LEVELS[number];
 

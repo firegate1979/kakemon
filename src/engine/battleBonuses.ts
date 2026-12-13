@@ -1,20 +1,22 @@
+import { DIVISION_SPEED_MS, divisionQuestion, isDivisionFact } from './division';
 import { SANSU_SPEED_MS, sansuQuestion } from './sansu';
 import { isMultiplication, QUESTION_LEVELS, type Question, type QuestionLevel, type QuestionResult } from './types';
 import type { Rng } from './rng';
 
 export type QuickPace = 'relaxed' | 'normal';
 const LEVEL_GROUPS = ['s0', 's1', 's2', 's3', 's4', 's5'] as const;
-type TimeGroup = 'kuku' | 'continent' | typeof LEVEL_GROUPS[number];
+type TimeGroup = 'kuku' | 'continent' | 'div' | typeof LEVEL_GROUPS[number];
 export type PersonalTimes = Partial<Record<TimeGroup, number>>;
 export type MissedFact = Pick<Question, 'a' | 'b' | 'op' | 'level'>;
-const GROUPS = ['kuku', 'continent', ...LEVEL_GROUPS] as const;
+const GROUPS = ['kuku', 'continent', ...LEVEL_GROUPS, 'div'] as const;
 const LEGACY_TIME_GROUPS = ['kuku', 'continent', undefined, undefined, 'lv0', 'lv1', 'lv2', 'lv3'] as const;
-const BASE_MS = [4000, 6000, ...SANSU_SPEED_MS];
+const BASE_MS = [4000, 6000, ...SANSU_SPEED_MS, DIVISION_SPEED_MS];
 const baseTime = (group: TimeGroup) => BASE_MS[GROUPS.indexOf(group)];
 export const QUICK_MEDAL_CAP = 5;
 const PREY_HISTORY_SIZE = 60;
 
 function timeGroup(q: MissedFact): TimeGroup {
+  if (q.op === 'div') return 'div';
   return isMultiplication(q.op) ? (q.a > 10 ? 'continent' : 'kuku') : LEVEL_GROUPS[q.level ?? 0];
 }
 
@@ -63,6 +65,8 @@ export function cleanMissedFacts(value: unknown, legacy = false): MissedFact[] {
     let { level } = q;
     if (isMultiplication(op)) {
       if (a < 1 || a > 19 || b < 1 || b > 9) continue;
+    } else if (op === 'div') {
+      if (!isDivisionFact(a, b)) continue;
     } else {
       if (op !== 'add' && op !== 'sub') continue;
       if (!QUESTION_LEVELS.includes(level) || (legacy && level > 3)) continue;
@@ -74,7 +78,7 @@ export function cleanMissedFacts(value: unknown, legacy = false): MissedFact[] {
       if (level === 1 && (op === 'add' ? a + b <= 10 : a < 11 || a % 10 >= b)) continue;
       if (!oneDigit && (a < 10 || (b < 10 && !(op === 'add' && level === 2)))) continue;
     }
-    const fact = { op, a, b, ...(isMultiplication(op) ? {} : { level }) };
+    const fact = { op, a, b, ...(op === 'add' || op === 'sub' ? { level } : {}) };
     facts.set(factKey(fact), fact);
   }
   return [...facts.values()];
@@ -93,7 +97,7 @@ export function recordMissedFacts(previous: readonly MissedFact[], questions: re
   return [...updated.values()].slice(-PREY_HISTORY_SIZE);
 }
 
-export function markPrey(questions: Question[], history: readonly MissedFact[], limit: number, rng: Rng): void {
+export function markPrey(questions: Question[], history: readonly MissedFact[], limit: number, rng: Rng, eligibleDivisionDans: readonly number[] = []): void {
   let remaining = limit;
   // A fact already in this plan can become prey without replacing any island question.
   for (const fact of history.slice().reverse()) {
@@ -107,8 +111,16 @@ export function markPrey(questions: Question[], history: readonly MissedFact[], 
   // Revisit past addition/subtraction in arithmetic slots at the same level and operation.
   for (const fact of history.slice().reverse()) {
     if (remaining === 0) break;
-    if (fact.op !== 'add' && fact.op !== 'sub') continue;
     if (questions.some((q) => factKey(q) === factKey(fact))) continue;
+    if (fact.op === 'div') {
+      if (!eligibleDivisionDans.includes(fact.b) || !isDivisionFact(fact.a, fact.b)) continue;
+      const i = questions.findIndex((q) => q.op === 'div' && !q.prey);
+      if (i === -1) continue;
+      questions[i] = { ...divisionQuestion(fact.b, fact.a / fact.b, rng), prey: true };
+      remaining -= 1;
+      continue;
+    }
+    if (fact.op !== 'add' && fact.op !== 'sub') continue;
     const i = questions.findIndex((q, index) => index > 0 && index < questions.length - 1 && !q.prey && q.op === fact.op && q.level === fact.level && (q.a < 100 || fact.a >= 100));
     if (i === -1 || (fact.a >= 100 && questions[i].a < 100)) continue;
     questions[i] = { ...sansuQuestion(fact.op, fact.level as QuestionLevel, fact.a, fact.b, rng), prey: true };

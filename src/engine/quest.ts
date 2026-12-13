@@ -173,7 +173,7 @@ export type SugorokuTileKind =
   | 'moya'
   | 'boss';
 
-export type CalculationTile = 'plus' | 'minus' | 'calculationChest';
+export type CalculationTile = 'plus' | 'minus' | 'division' | 'calculationChest';
 
 const CALCULATION_TILES: Partial<Record<SugorokuNodeId, CalculationTile>> = {
   n4: 'plus',
@@ -186,11 +186,13 @@ const CALCULATION_TILES: Partial<Record<SugorokuNodeId, CalculationTile>> = {
 export const CALCULATION_TILE_LABELS: Record<CalculationTile, string> = {
   plus: 'プラスマス',
   minus: 'マイナスマス',
+  division: 'わるマス（÷）',
   calculationChest: 'たしひき たからばこ',
 };
 
-export function calculationTile(id: SugorokuNodeId, enabled: boolean): CalculationTile | undefined {
-  return enabled ? CALCULATION_TILES[id] : undefined;
+export function calculationTile(id: SugorokuNodeId, enabled: boolean, division = false): CalculationTile | undefined {
+  if (!enabled) return undefined;
+  return division && (id === 'n7a' || id === 'n9') ? 'division' : CALCULATION_TILES[id];
 }
 
 export const SUGOROKU_START: SugorokuNodeId = 'n0';

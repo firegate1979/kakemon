@@ -1,5 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ShareDiagram } from '../components/ShareDiagram';
+import { divisionDans, divisionEncounter } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
 import { equipmentEffects } from '../engine/shop';
 import { quickThreshold } from '../engine/battleBonuses';
@@ -107,6 +109,7 @@ interface Callout {
 
 /** 開発中だけ: ?atk=60 で てきの こうげきを かえて、ふっかつの演出を たしかめる（本番ビルドには 入らない）。 */
 function hitWord(event: HitEvent, fallback: string = event.word): string {
+  if (event.calculation === 'div') return 'わる！';
   if (event.quick) return '⚡キラーン！はやうち！';
   if (event.preyCleared) return '🎯にがてこくふく！';
   if (event.calculation === 'add') return 'たす！';
@@ -176,7 +179,10 @@ export function BattleScreen() {
       dan,
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review,
-      ...(!dungeon || dungeon.theme === 'calculation' ? { sansu: { mode: save.sansuMode, progress: save.sansu, calcDay: !!dungeon } } : {}),
+      sansu: { mode: save.sansuMode, progress: save.sansu },
+      division: { dans: divisionDans(save.stages), mastery: save.divMasteryByDan },
+      firstAdventure: !stageProgress(save, dan).adventureStarted && !stageProgress(save, dan).bossDefeated,
+      ...(dungeon ? { arithmeticVenue: dungeon.theme === 'calculation' ? 'calculation' : 'dungeon' } : {}),
       prey: { history: save.missedFacts, limit: (dungeon ? 3 : 2) + Number(equipmentEffects(equipment).preyBoost ?? false) },
       // ダンジョンは はらすたびに 1かい おりて つよく なる。ぼうけんマップは マスの つよさ
       tier: dungeon ? DUNGEON_TIERS : tier,
@@ -279,7 +285,7 @@ export function BattleScreen() {
   const [labels, setLabels] = useState(false);
   const [ready, setReady] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
-  const [pop, setPop] = useState({ word: '', damage: 0, pursuit: [] as number[], matchups: [] as Matchup[], partnerPursuit: 0, hits: 0 });
+  const [pop, setPop] = useState({ word: '', division: false, moyaBreak: false, quick: false, prey: false, damage: 0, pursuit: [] as number[], matchups: [] as Matchup[], partnerPursuit: 0, hits: 0 });
   /** バッグの中（この ぼうけんで なかまに なった数） */
   const [bag, setBag] = useState(0);
   /** てきの こうげきを はじいた時の ことば（🛡スキル: バリア！ / 🛡ロール: カキン！ / 3すくみ: ガード！） */
@@ -406,7 +412,9 @@ export function BattleScreen() {
   };
 
   /* ───── 出題 ───── */
-  const isEncounter = (question: Question) => needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b], question.op);
+  const isEncounter = (question: Question) => question.op === 'div'
+    ? divisionEncounter(save.divMasteryByDan, question)
+    : needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b], question.op);
 
   const startQuestion = (state: BattleState, retryQuestion?: Question) => {
     let s = state;
@@ -612,17 +620,17 @@ export function BattleScreen() {
       playSpecial(event, state, preField, hitTarget);
       return;
     }
-    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, answerHits: 1, defeated: event.enemyDefeated }];
+    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, answerHits: 1, hpBefore: event.hpBefore, hpAfterAnswer: event.hpAfterAnswer, defeated: event.enemyDefeated }];
     if (event.aoe || hitsList.some((hit) => hit.skillBonus > 0)) {
       popKey.current += 1;
       setAoePop({
         key: popKey.current,
-        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.damage, bonus: h.skillBonus })),
+        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.calculation === 'div' ? (h.hpBefore - h.hpAfterAnswer) : event.damage, bonus: h.skillBonus })),
       });
     } else {
       setAoePop(null);
     }
-    setPop({ word: hitWord(event), damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits: 0 });
+    setPop({ word: hitWord(event), damage: event.quotient ?? event.damage, division: event.calculation === 'div', moyaBreak: !!event.moyaBreak, quick: !!event.quick, prey: !!event.preyCleared, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits: 0 });
     const P = partnerRef.current;
     const hitEls = (event.aoe ? hitsList.map((h) => h.index) : [hitTarget]).map((idx) => enemyRefs.current[idx]).filter((el): el is HTMLDivElement => !!el);
     const S = shakeRef.current;
@@ -744,17 +752,17 @@ export function BattleScreen() {
       special.kind === 'skill' ? event.skillsFired?.find((slot) => skillOf(allies[slot] ?? '')?.kind === 'sp') : undefined;
     setCutin(event.partnerSkill === 'quick' || event.partnerSkill === 'burst' ? event.partnerSkill : special.kind);
     setCutinAllyId(!event.partnerSkill && spAllySlot !== undefined ? allies[spAllySlot] : null);
-    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, answerHits: hits, defeated: event.enemyDefeated }];
+    const hitsList = event.hits && event.hits.length > 0 ? event.hits : [{ index: hitTarget, skillBonus: 0, answerHits: hits, hpBefore: event.hpBefore, hpAfterAnswer: event.hpAfterAnswer, defeated: event.enemyDefeated }];
     if (event.aoe || hitsList.some((hit) => hit.skillBonus > 0)) {
       popKey.current += 1;
       setAoePop({
         key: popKey.current,
-        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.damage * h.answerHits, bonus: h.skillBonus })),
+        hits: hitsList.filter((h) => h.index !== hitTarget || h.skillBonus > 0).map((h) => ({ index: h.index, damage: event.calculation === 'div' ? (h.hpBefore - h.hpAfterAnswer) : event.damage * h.answerHits, bonus: h.skillBonus })),
       });
     } else {
       setAoePop(null);
     }
-    setPop({ word: hitWord(event, 'ドッカーン！'), damage: event.damage, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits });
+    setPop({ word: hitWord(event, 'ドッカーン！'), damage: event.quotient ?? event.damage, division: event.calculation === 'div', moyaBreak: !!event.moyaBreak, quick: !!event.quick, prey: !!event.preyCleared, pursuit: event.pursuit, matchups: event.pursuitMatchups, partnerPursuit: event.partnerPursuit, hits });
     setArmed(false);
     if (special.kind === 'special') setGauge(0); // つかった ゲージは すぐ からに
     const P = partnerRef.current;
@@ -1866,7 +1874,7 @@ export function BattleScreen() {
           })}
 
         {hintOpen && showQuestion && (
-          <div className={`hint-card${isMultiplication(q.op) ? '' : ' hint-sansu'}${phase === 'teach' ? ' hint-teach' : ''}`}>
+          <div className={`hint-card${isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${phase === 'teach' ? ' hint-teach' : ''}`}>
             {isMultiplication(q.op) ? <>
             {/* ブロックは「だんの 数」この れつ。10この れつは 小さく ならべる（とびかぞえの 字は そのまま） */}
             <BlockDiagram
@@ -1886,7 +1894,7 @@ export function BattleScreen() {
                 {q.a}が {q.b}こ
               </p>
             )}
-            </> : <TenBundleDiagram key={qKey} question={q} dan={dan} reveal={phase === 'teach'} />}
+            </> : q.op === 'div' ? <ShareDiagram key={qKey} question={q} /> : <TenBundleDiagram key={qKey} question={q} dan={dan} reveal={phase === 'teach'} />}
           </div>
         )}
 
@@ -1931,11 +1939,15 @@ export function BattleScreen() {
           {specialState === 'ready' && <span className="btn-special-tag">おして！</span>}
         </button>
 
-        <div className={`pop-word${pop.word.startsWith('⚡') || pop.word.startsWith('🎯') ? ' pop-bonus-word' : ''}`} ref={wordRef} style={wordPos}>
+        <div className={`pop-word${pop.division ? ' pop-division-word' : ''}${pop.word.startsWith('⚡') || pop.word.startsWith('🎯') ? ' pop-bonus-word' : ''}`} ref={wordRef} style={pop.division ? { ...wordPos, left: pv ? (stage.w - 280) / 2 : wordPos.left + 10 } : wordPos}>
+          {pop.division && <span className="division-attack-name">わけるアタック！</span>}
           {pop.word}
+          {pop.division && (pop.moyaBreak || pop.quick || pop.prey) && (
+            <span className="division-attack-name">{pop.moyaBreak && 'モヤわり！'}{pop.quick && ' ⚡はやうち！'}{pop.prey && ' 🎯にがてこくふく！'}</span>
+          )}
         </div>
         <div className={`pop-damage${pop.damage >= 100 ? ' pop-three-digits' : ''}`} ref={dmgRef} style={{ left: damagePopCenter(cx, stage.w) - 150, top: cy - 80 }}>
-          {pop.damage}
+          {pop.damage}{pop.division && '！'}
         </div>
         {/* ひっさつの 連続ヒット: 出る数字は ぜんぶ 答え（45！45！45！） */}
         {Array.from({ length: MAX_MULTI }, (_, i) => {

@@ -56,7 +56,7 @@ export const DUNGEON_THEME_DEFS: Readonly<Record<DungeonTheme, DungeonThemeDef>>
   treasure: { ...base, id: 'treasure', name: 'おたからデー', perk: 'メダルが 2ばい！', desc: 'ダンジョンで あつめた メダルが ぜんぶ 2ばいに なるよ！', medalMul: 2 },
   friends: { ...base, id: 'friends', name: 'なかまデー', perk: 'なかまに なりやすい！', desc: 'かけモンが なかまに なりやすさ 2ばい！ レアな子も 出やすいよ！', dropMul: 2, rareUp: true },
   review: { ...base, id: 'review', name: 'おさらいデー', perk: 'いろんな だんが 出る！', desc: 'ひらいた しまの もんだいが まざって 出るよ。たからばこも 大きい！', mix: true, chest: DUNGEON_CHEST_BIG },
-  calculation: { ...base, id: 'calculation', name: 'けいさんデー', perk: 'たしひき が 6もん！', desc: 'たしざん・ひきざんで モヤを はらそう！', chest: DUNGEON_CHEST_BIG },
+  calculation: { ...base, id: 'calculation', name: 'けいさんデー', perk: 'いろんな けいさん！', desc: '九九と たしひき、わけるアタックを おぼえたら わりざんも！', chest: DUNGEON_CHEST_BIG },
   special: { ...base, id: 'special', name: 'ひっさつデー', perk: 'ひっさつ うちほうだい！', desc: 'ひっさつゲージが はじめから まんたん！ たまるのも 2ばい はやいよ！', gaugeGain: 2, gaugeStart: SPECIAL_GAUGE_MAX },
 };
 

@@ -255,10 +255,10 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             </div>
             <div className="parent-row parent-row-stack">
               <div>
-                <b>たしざん・ひきざん まぜる</b>
-                <p>ふつうは1問から始まり、正答率80%以上で2問になります。おおい設定は最初から2問。やさしい設定は1問で、2けた同士のくり上がり・くり下がりの前まで進みます。</p>
+                <b>いろんな けいさんを まぜる</b>
+                <p>2回目からのぼうけんで、ふつうはたしひき3〜4問。わりざんをおぼえたら、たしひきとわりざんで4〜5問になります。おおいはさらに1問、やさしいは2問で、たしひきの難しさをおさえます。</p>
               </div>
-              <span className="segmented" role="group" aria-label="たしざん・ひきざん まぜる">
+              <span className="segmented" role="group" aria-label="いろんな けいさんを まぜる">
                 {([['off', 'OFF'], ['easy', 'やさしい'], ['normal', 'ふつう'], ['more', 'おおい']] as const).map(([mode, label]) => (
                   <button key={mode} className={`segmented-btn${save.sansuMode === mode ? ' segmented-on' : ''}`} onClick={() => setSansuMode(mode)} aria-pressed={save.sansuMode === mode}>{label}</button>
                 ))}

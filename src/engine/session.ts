@@ -1,6 +1,9 @@
 import { dungeonWaveSize } from './dungeon';
+import { arithmeticBlend } from './curriculum';
+import { makeDivisionQuestions, type DivisionSource } from './division';
 import { markPrey, type MissedFact } from './battleBonuses';
-import { makeSansu, sansuCount, sansuLevel, type SansuMode, type SansuProgress } from './sansu';
+import { makeSansu, sansuLevel, type SansuMode, type SansuProgress } from './sansu';
+import { initialMastery } from './mastery';
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import type { MonType, Rarity } from '../data/monsters';
@@ -231,7 +234,10 @@ export interface EnemyInfo {
 const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : r >= 3 ? 3 : (r as 1 | 2));
 
 export interface PlanOptions {
-  sansu?: { mode: SansuMode; progress: SansuProgress; calcDay?: boolean };
+  sansu?: { mode: SansuMode; progress: SansuProgress };
+  division?: DivisionSource;
+  firstAdventure?: boolean;
+  arithmeticVenue?: 'dungeon' | 'calculation';
   prey?: { history: readonly MissedFact[]; limit: number };
   /** 出てくる てきの レア度（順番どおり）。たりない分は ★1 */
   rarities?: readonly Rarity[];
@@ -423,40 +429,43 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
   const dan = opts.dan ?? DAN;
   // ミックス出題（だんが 2つ以上）: はじめての ぼうけん用の モヤは つかわない
   const mixed = (opts.mix?.length ?? 0) > 1;
-  const first = !mixed && isFirstEver(mastery);
+  const first = !opts.arithmeticVenue && !mixed && (opts.firstAdventure ?? isFirstEver(mastery));
   // おさらいなし（さいしょの しま）は いままでと まったく 同じ 出題。おさらいの 選択肢は その問題の だんから 作る
   const slots: Slot[] = mixed
     ? buildMixOrder(opts.mix ?? [], rng)
-    : opts.review
+    : !first && opts.review
       ? buildReviewOrder(mastery, opts.review, dan, rng)
-      : buildOrder(mastery, rng).map((b) => ({ dan, b }));
+      : buildOrder(first ? initialMastery() : mastery, rng).map((b) => ({ dan, b }));
   const questions = slots.map((slot) => makeQuestion(slot.b, ADVENTURE_CHOICES, rng, slot.dan));
-  if (opts.sansu && opts.sansu.mode !== 'off' && (!mixed || opts.sansu.calcDay)) {
-    const { mode, progress, calcDay } = opts.sansu;
-    const count = calcDay ? 6 : sansuCount(mode, progress);
-    const kept = new Set([0, slots.length - 1]);
-    if (!calcDay && first) {
-      MULTIPLIERS.forEach((_, i) => kept.add(i));
-    } else if (!calcDay) {
-      for (const b of MULTIPLIERS) {
-        if (slots[0].b === b && slots[0].dan === dan) continue;
-        if (slots.at(-1)?.dan === dan && slots.at(-1)?.b === b) continue;
-        for (let i = 1; i < slots.length; i++) {
-          if (slots[i].dan !== dan || slots[i].b !== b) continue;
-          kept.add(i);
-          break;
-        }
-      }
-    }
+  if (opts.sansu && !first) {
+    const { mode, progress } = opts.sansu;
+    const hasDivision = (opts.division?.dans.length ?? 0) > 0;
+    const ops = arithmeticBlend(mode, progress, hasDivision, opts.arithmeticVenue ?? 'adventure', rng);
     const level = sansuLevel(mode, progress);
-    const startWithAdd = rng() < 0.5;
-    const available = slots.map((_, i) => i).filter((i) => !kept.has(i));
-    shuffle(rng, available).slice(0, count).sort((a, b) => a - b).forEach((i, index) => {
-      const op = (index % 2 === 0) === startWithAdd ? 'add' : 'sub';
-      questions[i] = makeSansu(rng, level, dan, op);
+    const divisions = opts.division ? makeDivisionQuestions(opts.division, ops.filter((op) => op === 'div').length, rng) : [];
+    const available = slots.slice(1, -1).map((_, i) => i + 1);
+    // 島の未習得の九九を優先しながら、混ぜる問題をなるべく均等に置く。
+    const reserved = new Set([slots[0], slots.at(-1)!].filter((slot) => slot.dan === dan).map((slot) => slot.b));
+    const priority = slots.map(({ dan: slotDan, b }) =>
+      slotDan === dan ? 1 + (2 - (mastery[b]?.level ?? 0)) - Math.min(0.5, (mastery[b]?.seen ?? 0) * 0.05) : 0);
+    for (const i of available) {
+      const { dan: slotDan, b } = slots[i];
+      if (slotDan !== dan) continue;
+      if (reserved.has(b)) priority[i] = 0;
+      reserved.add(b);
+    }
+    const positions = ops.map((_, order) => {
+      const desired = (order + 1) * (slots.length - 1) / (ops.length + 1);
+      const score = (i: number) => Math.abs(i - desired) + (opts.arithmeticVenue ? 0 : priority[i] * slots.length);
+      available.sort((a, b) => score(a) - score(b));
+      return available.shift()!;
+    }).sort((a, b) => a - b);
+    positions.forEach((i, order) => {
+      const op = ops[order];
+      questions[i] = op === 'div' ? divisions.shift()! : makeSansu(rng, level, dan, op);
     });
   }
-  if (opts.prey) markPrey(questions, opts.prey.history, opts.prey.limit, rng);
+  if (opts.prey && !first) markPrey(questions, opts.prey.history, opts.prey.limit, rng, opts.division?.dans);
   // てきの モヤは こたえの 数と つりあう だんに 合わせる（ミックス出題は 平均の だん）
   const scaleDan = mixed ? mixScaleDan(slots) : dan;
   const tierAt = (i: number): EnemyTier | null => {

@@ -19,6 +19,7 @@ import './styles-skills.css';
 import './styles-shinwa.css';
 import './styles-continent.css';
 import './styles-shop.css';
+import './styles-division.css';
 
 installInputGuard();
 

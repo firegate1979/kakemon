@@ -1,0 +1,143 @@
+.hint-card.hint-share {
+  width: 316px;
+  padding: 8px 12px;
+  background: #f1fbff;
+}
+
+.share-diagram {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  color: #29264d;
+  font-weight: 800;
+}
+
+.share-diagram figcaption {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.share-trays {
+  width: fit-content;
+  display: grid;
+  grid-template-columns: repeat(var(--trays), 1fr);
+  gap: 5px;
+  margin: 6px auto;
+}
+
+.share-tray {
+  width: 43px;
+  height: 34px;
+  display: grid;
+  grid-template-columns: repeat(3, 8px);
+  grid-auto-rows: 7px;
+  gap: 2px;
+  place-content: center;
+  border: 2px solid #4776b6;
+  border-radius: 7px 7px 13px 13px;
+  background: #d7eeff;
+}
+
+.share-block {
+  border: 1px solid #a65819;
+  border-radius: 2px;
+  background: linear-gradient(145deg, #fff7b0, #ffc350 60%, #ffad38);
+  animation: share-drop 240ms ease-out both;
+}
+
+.share-bridge {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding: 4px;
+  border: 1px solid #9fb1e9;
+  border-radius: 10px;
+  background: #e4edff;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.share-bridge span {
+  white-space: nowrap;
+}
+
+.share-bridge b {
+  color: #474298;
+}
+
+.stage .pop-word.pop-division-word {
+  width: 280px;
+  margin-left: 0;
+  font-size: 40px;
+  line-height: 1.15;
+}
+
+.division-attack-name {
+  display: block;
+  color: #e9ddff;
+  font-size: 23px;
+  text-shadow: var(--outline-5);
+}
+
+.division-unlock {
+  z-index: 90;
+  background: #201436cf;
+}
+
+.division-unlock-card {
+  width: min(450px, 90%);
+  padding: 22px 20px;
+  text-align: center;
+  color: #21133d;
+  background: radial-gradient(ellipse at top, #fff5b7, #f4f0ff 65%);
+  border: 5px solid #392453;
+  border-radius: 28px;
+  box-shadow: 0 10px #392453, 0 0 55px #b99bff80;
+  animation: division-cutin 380ms cubic-bezier(.2,.9,.3,1.2) both;
+}
+
+.division-unlock-card h2 {
+  margin: 4px 0;
+  font-size: 40px;
+}
+
+.division-unlock-card p {
+  margin: 8px 0 14px;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.division-emblem {
+  width: 82px;
+  margin: auto;
+  border: 3px solid #392453;
+  border-radius: 22px;
+  background: #6854bc;
+  box-shadow: inset 0 0 0 4px #a997ea;
+  color: #fff6c1;
+  font-size: 65px;
+  line-height: 1.12;
+  font-weight: 900;
+}
+
+@keyframes share-drop {
+  from { opacity: 0; transform: translateY(-7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes division-cutin {
+  from { opacity: 0; transform: translateY(24px) scale(.82); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.reduced-fx .division-unlock-card,
+.reduced-fx .share-block {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .division-unlock-card, .share-block { animation: none; }
+}

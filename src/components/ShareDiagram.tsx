@@ -1,0 +1,25 @@
+import type { CSSProperties } from 'react';
+import type { Question } from '../engine/types';
+
+export function ShareDiagram({ question }: { question: Question }) {
+  const { a: dividend, b: divisor, answer: quotient } = question;
+  return (
+    <figure className="share-diagram">
+      <figcaption>{dividend}こを {divisor}この おさらに わけよう</figcaption>
+      <div className="share-trays" style={{ '--trays': Math.min(divisor, 5) } as CSSProperties} aria-hidden="true">
+        {Array.from({ length: divisor }, (_, tray) => (
+          <div className="share-tray" key={tray}>
+            {Array.from({ length: quotient }, (_, block) => (
+              <span className="share-block" key={block} style={{ animationDelay: `${(block * divisor + tray) * 12}ms` }} />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="share-bridge">
+        <span>{divisor} × <b>[ {quotient} ]</b> ＝ {dividend}</span>
+        <span>だから</span>
+        <span>{dividend} ÷ {divisor} ＝ <b>{quotient}</b> だよ！</span>
+      </div>
+    </figure>
+  );
+}

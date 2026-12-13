@@ -3,7 +3,7 @@ import { answer, createBattle, damageOf, markHint } from './battle';
 import { cleanMissedFacts, isQuickAnswer, markPrey, quickThreshold, recordMissedFacts, recordTimes } from './battleBonuses';
 import { initialMastery } from './mastery';
 import { seededRng } from './rng';
-import { DEFAULT_SANSU, makeSansu, recordSansu, sansuCount, sansuQuestion } from './sansu';
+import { DEFAULT_SANSU, makeSansu, recordSansu, sansuQuestion } from './sansu';
 import { buildAdventure, resultsByDan, type BattlePlan } from './session';
 import { isMultiplication, QUESTION_LEVELS, type Question, type QuestionLevel, type QuestionResult } from './types';
 
@@ -62,18 +62,13 @@ describe('たしひき', () => {
     expect(recordSansu(start, [fast, fast, fast, fast, { ...fast, elapsedMs: undefined }]).level).toBe(2);
   });
 
-  it('5問で80%なら昇格＆2枠、同レベルで3連続誤答なら戻す', () => {
+  it('5問で80%なら昇格し、同レベルで3連続誤答なら戻す', () => {
     const promoted = recordSansu(DEFAULT_SANSU, [true, true, false, true, true].map((ok) => result(0, ok)));
     expect(promoted.level).toBe(1);
-    expect(sansuCount('normal', promoted)).toBe(2);
-    expect(sansuCount('normal', DEFAULT_SANSU)).toBe(1);
-    expect(sansuCount('more', DEFAULT_SANSU)).toBe(2);
-    expect(sansuCount('easy', promoted)).toBe(1);
-    expect(sansuCount('off', promoted)).toBe(0);
     expect(recordSansu(promoted, [false, false, false].map((ok) => result(1, ok)))).toMatchObject({ level: 0, atLevel: [] });
   });
 
-  it('前の島のおさらい有無・初回を問わず、島9問と両端を守る', () => {
+  it('初回は島の九九に集中し、2回目以降は両端を守ってたしひきを混ぜる', () => {
     const ready = { level: 1 as const, recent: Array(5).fill(true), atLevel: [] };
     for (const isNew of [true, false]) {
       for (const review of [undefined, { dan: 2, mastery: initialMastery() }]) {
@@ -84,16 +79,16 @@ describe('たしひき', () => {
           expect(questions).toHaveLength(12);
           expect(isMultiplication(questions[0].op)).toBe(true);
           expect(isMultiplication(questions[11].op)).toBe(true);
-          expect(new Set(questions.filter((q) => isMultiplication(q.op) && q.a === 5).map((q) => q.b)).size).toBe(9);
-          expect(questions.filter((q) => !isMultiplication(q.op))).toHaveLength(mode === 'off' ? 0 : mode === 'easy' ? 1 : 2);
+          if (isNew) expect(questions.every((q) => isMultiplication(q.op) && q.a === 5)).toBe(true);
+          expect(questions.filter((q) => !isMultiplication(q.op))).toHaveLength(isNew || mode === 'off' ? 0 : mode === 'easy' ? 2 : mode === 'normal' ? 4 : 5);
         }
       }
     }
-    const { questions } = buildAdventure(initialMastery(), rng, { dan: 5, sansu: { mode: 'normal', progress: ready, calcDay: true } });
-    expect(questions.filter((q) => !isMultiplication(q.op))).toHaveLength(6);
-    expect(questions.filter((q) => q.op === 'add')).toHaveLength(3);
+    const { questions } = buildAdventure(initialMastery(), rng, { dan: 5, sansu: { mode: 'normal', progress: ready }, arithmeticVenue: 'calculation' });
+    expect(questions.filter((q) => !isMultiplication(q.op))).toHaveLength(7);
+    expect(questions.filter((q) => q.op === 'add')).toHaveLength(4);
     expect(questions.filter((q) => q.op === 'sub')).toHaveLength(3);
-    expect(resultsByDan(questions, questions.map((q) => ({ b: q.b, op: q.op, firstTryCorrect: true, usedHint: false })), 5).get(5)).toHaveLength(6);
+    expect(resultsByDan(questions, questions.map((q) => ({ b: q.b, op: q.op, firstTryCorrect: true, usedHint: false })), 5).get(5)).toHaveLength(5);
   });
 
   it('けいさんアタックは島のHP単位で、加算はゲージ、減算は玉に作用する', () => {

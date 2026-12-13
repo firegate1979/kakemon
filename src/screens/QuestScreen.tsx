@@ -1,5 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ShareDiagram } from '../components/ShareDiagram';
+import { divisionDans, divisionEncounter, makeDivisionQuestions } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
 import { makeSansu, questionSymbol, sansuLevel } from '../engine/sansu';
 import type { Question } from '../engine/types';
@@ -158,6 +160,7 @@ export function QuestScreen() {
   const [wallModal, setWallModal] = useState<WallTile | null>(null);
   const [branchModal, setBranchModal] = useState<{ thenRoll: boolean } | null>(null);
   const [eventModal, setEventModal] = useState<SugorokuRollOutcome | null>(null);
+  const clearedDivisionDans = divisionDans(save.stages);
   const claimCalculation = useGame((s) => s.claimCalculationTile);
   const [calculation, setCalculation] = useState<{ node: SugorokuNodeId; tile: CalculationTile; question: Question | null; shownAt: number } | null>(null);
   const [calculationReward, setCalculationReward] = useState<number | null>(null);
@@ -167,10 +170,12 @@ export function QuestScreen() {
     const level = sansuLevel(save.sansuMode, save.sansu);
     const question = useGame.getState().save.stages[dan]?.sugorokuClaimed?.includes(node)
       ? null
-      : makeSansu(Math.random, level, dan, tile === 'plus' ? 'add' : tile === 'minus' ? 'sub' : undefined);
+      : tile === 'division'
+        ? makeDivisionQuestions({ dans: clearedDivisionDans, mastery: save.divMasteryByDan }, 1, Math.random)[0]
+        : makeSansu(Math.random, level, dan, tile === 'plus' ? 'add' : tile === 'minus' ? 'sub' : undefined);
     setCalculation({ node, tile, question, shownAt: performance.now() });
     setCalculationReward(null);
-    setCalculationHint(false);
+    setCalculationHint(question !== null && divisionEncounter(save.divMasteryByDan, question));
     setCalculationMiss(false);
   };
 
@@ -396,7 +401,7 @@ export function QuestScreen() {
       startBattle('adventure', { kind: 'quest', tile: node.tier ?? adventureTierForNode(node.id) });
       return;
     }
-    const tile = calculationTile(node.id, save.sansuMode !== 'off');
+    const tile = calculationTile(node.id, save.sansuMode !== 'off', clearedDivisionDans.length > 0);
     if (state === 'now' && tile && !claimedSet.has(node.id)) return showCalculation(node.id, tile);
     if (state === 'now') {
       if (activeWall !== null) setWallModal(activeWall);
@@ -512,7 +517,7 @@ export function QuestScreen() {
                 const here = node.id === pieceAt;
                 const b = tileBox(layout, node.id, here);
                 const claimed = claimedSet.has(node.id);
-                const tile = calculationTile(node.id, save.sansuMode !== 'off');
+                const tile = calculationTile(node.id, save.sansuMode !== 'off', clearedDivisionDans.length > 0);
                 const wallTileHere = node.wall ?? null;
                 const tileRevenge = wallTileHere !== null && !wallWon(progress, wallTileHere) && wallLosses(progress, wallTileHere) > 0;
                 const tone = boss
@@ -581,7 +586,7 @@ export function QuestScreen() {
                     ) : (
                       <span className={`quest-prop${here ? ' quest-prop-side' : ''}`} style={{ bottom: layout.tileH / 2 + TILE_DEPTH + BADGE_DROP - 4 }}>
                         {tile === 'calculationChest' ? <ChestIcon size={layout.propSize} /> : tile
-                          ? <span className="quest-calculation-sign" aria-hidden="true">{tile === 'plus' ? '+' : '−'}</span>
+                          ? <span className="quest-calculation-sign" aria-hidden="true">{tile === 'plus' ? '+' : tile === 'division' ? '÷' : '−'}</span>
                           : renderNodeProp(node, state, here, layout.propSize, claimed)}
                       </span>
                     )}
@@ -767,7 +772,7 @@ export function QuestScreen() {
               return (
                 <>
                   <p className="calculation-equation">{q.a} {questionSymbol(q.op)} {q.b} = ？</p>
-                  {calculationHint && <TenBundleDiagram question={q} dan={dan} />}
+                  {calculationHint && (q.op === 'div' ? <ShareDiagram question={q} /> : <TenBundleDiagram question={q} dan={dan} />)}
                   <div className="calculation-choices">
                     {q.choices.map((choice) => (
                       <button key={choice} className="btn btn-primary" onClick={() => {
@@ -779,7 +784,7 @@ export function QuestScreen() {
                         setCalculationReward(claimCalculation(calculation.node, {
                           op: q.op, level: q.level, b: q.b, firstTryCorrect: !calculationMiss, usedHint: calculationHint,
                           elapsedMs: performance.now() - calculation.shownAt,
-                        }));
+                        }, q));
                       }}>{choice}</button>
                     ))}
                   </div>

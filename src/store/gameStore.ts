@@ -1,5 +1,6 @@
 import { awardEquipment, rollBossEquipment, rollGachaEquipment, type EquipmentReward, type GachaEquipmentMode } from '../engine/equipmentRewards';
 import { buyItem, itemAvailable, SHOP_SLOTS, shopItem, undoPurchase, type ShopItemId, type ShopSlot } from '../engine/shop';
+import { divisionDans, divisionUnlocked, isDivisionFact, recordDivision } from '../engine/division';
 import { recordSansu, type SansuMode } from '../engine/sansu';
 import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battleBonuses';
 import { create } from 'zustand';
@@ -63,7 +64,7 @@ import {
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
-import type { MasteryMap, QuestionResult } from '../engine/types';
+import type { MasteryMap, Question, QuestionResult } from '../engine/types';
 import {
   bossOpen,
   defaultWallThrill,
@@ -297,7 +298,8 @@ interface GameStore {
   rollSugorokuDice: (opts?: { branch?: SugorokuBranch; rng?: Rng }) => SugorokuRollOutcome | null;
   /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
   unlockIsland: (dan: number) => boolean;
-  claimCalculationTile: (node: SugorokuNodeId, result: QuestionResult) => number;
+  claimCalculationTile: (node: SugorokuNodeId, result: QuestionResult, question?: Question) => number;
+  celebrateDivision: () => void;
   /** venue を わたさない時は ぼうけんマップの マス 1（いままでと 同じ つよさ） */
   startBattle: (mode: BattleMode, venue?: BattleVenue) => void;
   completeBattle: (battle: BattleState, seconds: number) => void;
@@ -537,7 +539,7 @@ export const useGame = create<GameStore>()(
         const stoppedEarly = move.stoppedByWall !== null && move.stepsUnused > 0;
         let event: SugorokuTileEvent;
 
-        const calculation = calculationTile(move.landed, save.sansuMode !== 'off');
+        const calculation = calculationTile(move.landed, save.sansuMode !== 'off', divisionUnlocked(save.stages));
         if (calculation) {
           event = { kind: 'calculation', tile: calculation, node: move.landed };
         } else if (move.bouncedBack) {
@@ -629,13 +631,19 @@ export const useGame = create<GameStore>()(
         return { dan, move, event };
       },
 
-      claimCalculationTile: (node, result) => {
+      celebrateDivision: () => set((s) => divisionUnlocked(s.save.stages)
+        ? { save: { ...s.save, divisionCelebrated: true } }
+        : s),
+      claimCalculationTile: (node, result, question) => {
         const { save } = get();
         const dan = save.currentDan;
         const stage = stageProgress(save, dan);
         const claimed = stage.sugorokuClaimed ?? [];
-        const tile = calculationTile(node, save.sansuMode !== 'off');
+        const tile = calculationTile(node, save.sansuMode !== 'off', divisionUnlocked(save.stages));
         if (!tile || sugorokuNodeOf(stage) !== node || claimed.includes(node)) return 0;
+        const divided = tile === 'division';
+        if (divided && (question?.op !== 'div' || result.op !== 'div' || !divisionDans(save.stages).includes(question.b) ||
+          !isDivisionFact(question.a, question.b) || question.answer !== question.a / question.b)) return 0;
         const reward = tile === 'calculationChest' ? SUGOROKU_MAP[node].medals ?? 15 : 5;
         set({ save: {
           ...save,
@@ -643,6 +651,12 @@ export const useGame = create<GameStore>()(
           totalMedals: save.totalMedals + reward,
           stages: { ...save.stages, [dan]: { ...stage, sugorokuClaimed: [...claimed, node] } },
           sansu: recordSansu(save.sansu, [result]),
+          ...(divided && question ? {
+            sessionCount: save.sessionCount + 1,
+            divMasteryByDan: recordDivision(save.divMasteryByDan, [question], [result], save.sessionCount + 1),
+            personalTimes: recordTimes(save.personalTimes, [question], [result]),
+            missedFacts: recordMissedFacts(save.missedFacts, [{ ...question, prey: true }], [result]),
+          } : {}),
         } });
         return reward;
       },
@@ -790,6 +804,7 @@ export const useGame = create<GameStore>()(
           unlocked: true,
           bossUnlocked,
           bossDefeated,
+          ...(stage.adventureStarted || (battle.mode === 'adventure' && battleVenue.kind !== 'dungeon') ? { adventureStarted: true } : {}),
           ...(bossMarks > 0 ? { bossMarks } : {}),
           ...(questBest > 0 ? { questBest } : {}),
           // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
@@ -867,6 +882,7 @@ export const useGame = create<GameStore>()(
             ...save,
             ...shinwa,
             masteryByDan,
+            divMasteryByDan: recordDivision(save.divMasteryByDan, battle.questions, battle.results, sessionId),
             stages,
             collection: withKuku,
             shop: equipment.shop,

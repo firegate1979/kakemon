@@ -216,7 +216,9 @@ export interface AttackEvent {
 export interface HitEvent {
   quick?: boolean;
   preyCleared?: boolean;
-  calculation?: 'add' | 'sub';
+  calculation?: 'add' | 'sub' | 'div';
+  quotient?: number;
+  moyaBreak?: boolean;
   type: 'hit';
   /** 大きく出る数字 = 答えの数（いつも これ） */
   damage: number;
@@ -667,6 +669,7 @@ export interface AnswerOptions {
 
 /** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
 export function damageOf(q: Question, dan: number): number {
+  if (q.op === 'div') return Math.round(hpUnitOf(dan) * 6.5);
   return isMultiplication(q.op) ? q.answer : Math.round(hpUnitOf(dan) * 6 * (q.level === 5 ? 1.3 : 1));
 }
 
@@ -817,7 +820,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const unit = s.team.unit ?? BASE_UNIT;
   const quick = opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs + (s.team.gear?.quickMs ?? 0), retry, usedHint);
   const preyCleared = !retry && q.prey === true;
-  const calculation = q.op === 'add' || q.op === 'sub' ? q.op : undefined;
+  const division = q.op === 'div';
+  const calculation = q.op === 'mul' ? undefined : q.op;
   const answerDamage = Math.round(damageOf(q, s.dan ?? unit) * (quick ? 1.5 : 1));
   const wall = s.wall;
 
@@ -862,7 +866,10 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const wasAliveBefore = field.map((e) => e.hp > 0);
   const targetIdx = targetEnemyIndex(s);
   const aliveIndices = field.map((e, i) => (e.hp > 0 ? i : -1)).filter((i) => i >= 0);
-  const hitIndices = isAoE || (last && !wall) ? (aliveIndices.length > 0 ? aliveIndices : [targetIdx]) : [targetIdx];
+  const divisionSplash = division && aliveIndices.length > 1;
+  const moyaBreak = division && aliveIndices.length === 1;
+  const chargeAfterBreak = Math.max(0, (s.charge ?? 0) - Number(moyaBreak));
+  const hitIndices = isAoE || divisionSplash || (last && !wall) ? (aliveIndices.length > 0 ? aliveIndices : [targetIdx]) : [targetIdx];
 
   const hitDetails: EnemyHitDetail[] = [];
   let overflow = 0;
@@ -870,17 +877,20 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     const enemy = field[idx];
     // 3すくみ: かわるのは なかまの 小さな ついげき と、てきの こうげきの つよさ だけ（答えの数は そのまま）
     const affinity = teamMatchup(s.team.partnerType, s.team.allyTypes ?? [], enemy.type);
-    const pursuitMatchups = retry ? [] : s.team.pursuits.map((_, i) => affinity.allies[i] ?? 'even');
-    const pursuit = retry ? [] : s.team.pursuits.map((v, i) => pursuitWith(v, pursuitMatchups[i]));
+    const getsPursuit = !retry && (!division || idx === targetIdx);
+    const pursuitMatchups = getsPursuit ? s.team.pursuits.map((_, i) => affinity.allies[i] ?? 'even') : [];
+    const boostPursuit = (value: number) => moyaBreak ? Math.round(value * 1.5) : value;
+    const pursuit = getsPursuit ? s.team.pursuits.map((v, i) => boostPursuit(pursuitWith(v, pursuitMatchups[i]))) : [];
     const weaponPursuit = !retry && idx === targetIdx ? (s.team.gear?.pursuit ?? 0) + (quick ? s.team.gear?.quickPursuit ?? 0 : 0) : 0;
-    const partnerPursuit = weaponPursuit + (!retry && affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
+    const partnerPursuit = weaponPursuit + (getsPursuit && affinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
     const pursuitSum = pursuit.reduce((n, v) => n + v, 0) + partnerPursuit;
 
     const hpBefore = enemy.hp;
     const answerHits = idx === targetIdx ? totalHits : totalHits - partnerExtraHits;
     const skillBonus = aoeBonusSum + (idx === targetIdx ? spBonus : 0);
     if (idx === targetIdx) overflow = answerDamage * answerHits + pursuitSum + skillBonus - hpBefore;
-    let hpAfterAnswer = Math.max(0, hpBefore - answerDamage * answerHits);
+    const damage = answerDamage * answerHits;
+    let hpAfterAnswer = Math.max(0, hpBefore - (divisionSplash && idx !== targetIdx ? Math.round(damage / 2) : damage));
     let hpAfter = Math.max(0, hpAfterAnswer - pursuitSum - skillBonus);
     if (last && !wall) {
       // みんなで フィニッシュ: のこりの モヤは ぜんぶ はれる（かべバトルは じぶんの ちからで 0 に する）
@@ -904,7 +914,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     });
   }
 
-  for (const { index, damage } of spilloverHits(field.map((e) => e.hp), targetIdx, overflow)) {
+  for (const { index, damage } of spilloverHits(field.map((e) => e.hp), targetIdx, division ? 0 : overflow)) {
     const hpBefore = field[index].hp;
     const hpAfter = hpBefore - damage;
     field[index] = { ...field[index], hp: hpAfter };
@@ -986,7 +996,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const fireEnemyAttack = (idx: number) => {
     const e = field[idx];
     const af = teamMatchup(s.team.partnerType, s.team.allyTypes ?? [], e.type);
-    const charge = wall && idx === 0 ? Math.max(0, Math.min(CHARGE_MAX, s.charge ?? 0)) : 0;
+    const charge = wall && idx === 0 ? Math.max(0, Math.min(CHARGE_MAX, chargeAfterBreak)) : 0;
     const chargeBonus = charge * scaled(CHARGE_STEP, unit);
     const rage = idx === 0 ? rageLevel(s) : 0;
     const raw = e.attack + chargeBonus + rage * (wall?.rage ?? 0);
@@ -1055,7 +1065,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const leaderOrbsAfter = field[0]?.orbs ?? 0;
   const wallState: Partial<BattleState> = wall
     ? {
-        charge: leaderFired || dizzy || finished ? 0 : (s.charge ?? 0),
+        charge: leaderFired || dizzy || finished ? 0 : chargeAfterBreak,
         regens: (s.regens ?? 0) + regensAdded,
         ...(finished ? { won: enemyDefeated } : {}),
       }
@@ -1138,6 +1148,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     gearReviveUsed,
     skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length,
     ...wallState,
+    ...(!wall && s.charge !== undefined && moyaBreak ? { charge: chargeAfterBreak } : {}),
     orbCount: field.length > 1 && nextEnemy ? 0 : leaderOrbsAfter,
     missOrb: false,
     ...(retreated ? { won: false } : {}),
@@ -1148,6 +1159,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     ...(quick ? { quick: true } : {}),
     ...(preyCleared ? { preyCleared: true } : {}),
     ...(calculation ? { calculation } : {}),
+    ...(division ? { quotient: q.answer, moyaBreak } : {}),
     damage: answerDamage,
     retry,
     medals,
@@ -1177,7 +1189,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     lost,
     word: pickWord({ combo, fever, retry, enemyDefeated }),
     hits: hitDetails,
-    ...(isAoE ? { aoe: true } : {}),
+    ...(isAoE || divisionSplash ? { aoe: true } : {}),
     ...(partnerSkill ? { partnerSkill } : {}),
     ...(skillsFired.length > 0 ? { skillsFired } : {}),
     ...(skillJustReady.length > 0 ? { skillJustReady } : {}),

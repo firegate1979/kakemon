@@ -39,7 +39,7 @@ describe('でんせつの たいりく', () => {
   });
 
   it('11のしまは 11の 9問と、9のだんから 3問を おさらい', () => {
-    const { questions } = buildAdventure(initialMastery(), fixed, { dan: 11, review: { dan: 9, mastery: mastered } });
+    const { questions } = buildAdventure(mastered, fixed, { dan: 11, firstAdventure: false, review: { dan: 9, mastery: mastered } });
     expect(questions.filter((q) => q.a === 11).map((q) => q.b).sort()).toEqual(MULTIPLIERS);
     expect(questions.filter((q) => q.a === 9)).toHaveLength(3);
   });
