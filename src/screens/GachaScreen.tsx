@@ -649,13 +649,13 @@ export function GachaScreen() {
               </HapticButton>
               {canMedal ? (
                 <HapticButton reduced={reduced} className="btn btn-gacha btn-big" onClick={() => roll('medal')}>
-                  20メダルで まわす
+                  {GACHA_COST}メダルで まわす
                   <small>つうじょうガチャ</small>
                 </HapticButton>
               ) : (
                 <div className="btn btn-big btn-locked">
                   あと {GACHA_COST - save.medals}メダル
-                  <small>つうじょう（20メダル）</small>
+                  <small>つうじょう（{GACHA_COST}メダル）</small>
                 </div>
               )}
             </>
@@ -673,7 +673,7 @@ export function GachaScreen() {
           {stage === 'idle' && (
             <HapticButton reduced={reduced} className="btn btn-gacha btn-big" disabled={save.medals < FIVE_DRAW_COST} onClick={rollFive}>
               5れん！
-              <small>90メダル・5こめ ★2いじょう かくてい！</small>
+              <small>{FIVE_DRAW_COST}メダル・5こめ ★2いじょう かくてい！</small>
             </HapticButton>
           )}
           {batch.length > 0 && <button className="btn btn-big" onClick={() => { setBatch([]); setLight('white'); setStage('idle'); }}>ガチャへ</button>}

@@ -399,7 +399,7 @@ describe('バトル', () => {
     expect(s.maxCombo).toBe(2);
   });
 
-  it('ぬしバトル: かならず 9問。さいごの問題で モヤが はれて 撃破ボーナス5メダル', () => {
+  it('ぬしバトル: かならず 9問。さいごの問題で モヤが はれて 努力ぶんの メダルは 3まいまで', () => {
     const start = createBattle('boss', buildBoss(seededRng(8)));
     expect(currentEnemy(start).hp).toBe(300);
     const { state, events } = playPerfect(start);
@@ -408,7 +408,7 @@ describe('バトル', () => {
     expect(state.enemies[0].hp).toBe(0);
     expect(events[8]).toMatchObject({ enemyDefeated: true, finished: true, word: 'ドッカーン！' });
     expect(events.slice(0, 8).every((e) => !e.enemyDefeated)).toBe(true);
-    // やさしい なら 全問やり直しでも、さいごに 撃破ボーナスの5メダル。
+    // やさしい なら 全問やり直しでも、努力ぶんの メダルは 1まい。
     let s = { ...start, difficulty: 'easy' as const } as BattleState;
     while (!s.finished) {
       s = answer(s, -1).state;
@@ -416,7 +416,8 @@ describe('バトル', () => {
     }
     expect(s.enemies[0].hp).toBe(0);
     expect(s.results).toHaveLength(9);
-    expect(s.medalsEarned - s.genkiBonus).toBe(5);
+    expect(state.medalsEarned).toBe(3);
+    expect(s.medalsEarned).toBe(1);
   });
 
   it('終わったバトルには答えられない', () => {

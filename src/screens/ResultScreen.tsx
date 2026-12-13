@@ -1,6 +1,5 @@
 import { HapticButton } from '../components/HapticButton';
 import { ChallengerGauge, EnemyStarBadge } from '../components/ChallengeBadges';
-import { LANDFALL_MEDALS } from '../engine/challenge';
 import { shopItem } from '../engine/shop';
 import { EquipmentRewardDialog } from '../components/EquipmentReward';
 import gsap from 'gsap';
@@ -9,7 +8,7 @@ import { StampCard } from '../components/daily';
 import { ChestIcon, DiceIcon } from '../components/icons';
 import { ShopMedals } from '../components/ShopNavigation';
 import { shopOpen } from '../engine/shop';
-import { Backdrop, BagIcon, CrownIcon, HeartIcon, MedalIcon, RarityStars } from '../components/ui';
+import { Backdrop, BagIcon, CrownIcon, MedalIcon, RarityStars } from '../components/ui';
 import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, nextDrawShiny, STAMP_CARD_SIZE, ticketCount } from '../engine/daily';
@@ -129,7 +128,7 @@ export function ResultScreen() {
   const stampBonus = summary.daily.medalBonus;
   // いま おした スタンプは、おす前の カードから 見せる
   const stampsShown = freshStamp && !stamped ? summary.stamps - 1 : summary.stamps;
-  const wallNotice = wallLost || (wallWonHere && !!wall?.firstWin && ((wall.rewardMedals ?? 0) > 0 || !!wall.rewardMon));
+  const wallNotice = wallLost || (wallWonHere && !!wall?.firstWin && (!!wall.rewardMon || summary.bossJustUnlocked));
   // 7こ そろった おしらせ（ぬしの おしらせと かさなる時は ボタンの 小さい字に まかせる）
   const stampFull = stamped && stampNo === STAMP_CARD_SIZE && !summary.bossJustUnlocked && !newIsland && !dungeon && !wallNotice;
   let notice: { className: string; content: ReactNode } | null = null;
@@ -148,46 +147,23 @@ export function ResultScreen() {
       className: 'result-notice result-notice-revenge',
       content: <>きろくは のこるよ！<br />つぎの ぼうけんは モヤが 10% うすいよ！</>,
     };
-  } else if (wallWonHere && wall?.firstWin && (wall.rewardMedals > 0 || wall.rewardMon)) {
-    notice =
-      wall.tile === 3
-        ? {
-            className: 'result-notice result-notice-wall',
-            content: (
-              <>
-                はじめて クリア！ <b>{wall.rewardMon ? `${MONS[wall.rewardMon.id].name}（★2）＋ ` : ''}メダル +{wall.rewardMedals}</b>！
-              </>
-            ),
-          }
-        : {
-            className: 'result-notice result-notice-wall',
-            content: summary.bossJustUnlocked ? (
-              <>
-                おおモヤ⑥ クリア（<b>メダル +{wall.rewardMedals}</b>）！ ぬしの {MONS[bossId].name}が めを さました…！
-              </>
-            ) : (
-              <>
-                はじめて クリア！ ごほうび <b>メダル +{wall.rewardMedals}</b>！
-              </>
-            ),
-          };
+  } else if (wallWonHere && wall?.firstWin && wall.rewardMon) {
+    notice = {
+      className: 'result-notice result-notice-wall',
+      content: <>はじめて クリア！ <b>{MONS[wall.rewardMon.id].name}（★2）</b>が なかまに！</>,
+    };
   } else if (dungeon) {
     notice = {
       className: 'result-notice result-notice-dungeon',
       content: dungeonFirst ? (
         <>
           <ChestIcon size={portrait ? 30 : 36} />
-          たからばこ <b>+{dungeon.chest}</b>
-          {dungeon.themeBonus > 0 && (
-            <>
-              ・メダル2ばい <b>+{dungeon.themeBonus}</b>
-            </>
-          )}
-          ・ちか <b>{dungeon.floors}</b>かい{dungeon.newBest ? '（しんきろく！）' : ''}
+          きょうの たからばこ・ちか <b>{dungeon.floors}</b>かい
+          {dungeon.recordBonus > 0 && <>・しんきろく <b>+{dungeon.recordBonus}</b></>}
         </>
       ) : (
         <>
-          ちか <b>{dungeon.floors}</b>かい まで おりた！{dungeon.newBest ? '（しんきろく！）' : ''} たからばこは また あした
+          ちか <b>{dungeon.floors}</b>かい まで おりた！{dungeon.recordBonus > 0 && <>・しんきろく <b>+{dungeon.recordBonus}</b></>}
         </>
       ),
     };
@@ -257,7 +233,7 @@ export function ResultScreen() {
 
       <div className="result-challenge" aria-live="polite">
         {summary.graduatedDans?.map((graduated) => <strong key={graduated} className="graduation-ribbon">🎓 {graduated}のしま マスターそつぎょう！</strong>)}
-        {summary.landfall && <strong className="landfall-result">🎁 はつじょうりく タマゴばこ <br />{MONS[summary.landfall.id].name} ＋メダル{LANDFALL_MEDALS}</strong>}
+        {summary.landfall && <strong className="landfall-result">🎁 はつじょうりく タマゴばこ <br />{MONS[summary.landfall.id].name}が なかまに！</strong>}
         {summary.rescuedIsland && <strong className="graduation-ribbon">⚡ モヤが はれたよ！ おたすけ だいせいこう！</strong>}
         {summary.guest && <strong className="graduation-ribbon">
           ✨ {MONS[summary.guest.id].name}{summary.guest.joined ? 'が ひとあしさきに なかまに！'
@@ -354,16 +330,6 @@ export function ResultScreen() {
                   <b>{summary.cleared}</b>
                 </>
               )}
-            </li>
-            <li className="result-stat-genki">
-              <span>
-                げんき
-                <br />
-                ボーナス
-              </span>
-              <b>
-                <HeartIcon size={22} />+{summary.genkiBonus}
-              </b>
             </li>
           </ul>
           <ul className="result-list">

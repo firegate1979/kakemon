@@ -16,7 +16,7 @@ import { quickThreshold } from '../engine/battleBonuses';
 import { questionSymbol } from '../engine/sansu';
 import { isMultiplication } from '../engine/types';
 import { BlockDiagram } from '../components/BlockDiagram';
-import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
+import { Backdrop, BagIcon, HeartIcon, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
 import { prevDan, stageOf } from '../data/stages';
 import { MATCHUP_MARK, teamMatchup, type Matchup } from '../engine/affinity';
@@ -308,8 +308,6 @@ export function BattleScreen() {
   /** てきの こうげきを はじいた時の ことば（🛡スキル: バリア！ / 🛡ロール: カキン！ / 3すくみ: ガード！） */
   const [guardWord, setGuardWord] = useState<'カキン！' | 'ガード！' | 'バリア！' | 'はんげん！'>('カキン！');
   const [combo, setCombo] = useState(0);
-  const [medals, setMedals] = useState(0);
-  const [medalPulse, setMedalPulse] = useState(0);
   const [fever, setFever] = useState(false);
   const [feverKey, setFeverKey] = useState(0);
   const [banner, setBanner] = useState('');
@@ -618,21 +616,6 @@ export function BattleScreen() {
     });
   };
 
-  /** メダルが カウンターへ すいこまれる。 */
-  const flyMedals = (tl: gsap.core.Timeline, event: HitEvent, state: BattleState, at: number, landAt: number, hitTarget = 0) => {
-    if (event.medals <= 0) return;
-    const [ex, ey] = slotCenter(hitTarget);
-    tl.call(() => fx()?.medals(ex, ey, event.medals, L.medalTarget[0], L.medalTarget[1]), [], at).call(
-      () => {
-        // げんきボーナスは リザルトで 見せる
-        setMedals(state.medalsEarned - state.genkiBonus);
-        setMedalPulse((n) => n + 1);
-      },
-      [],
-      landAt,
-    );
-  };
-
   const attackOrbsSnapshot = (event: HitEvent, state: BattleState, preField: readonly EnemyState[]) =>
     preField.map((e, i) =>
       !event.attackPrevented && event.attacks?.some((a) => (a.attackerIndex ?? 0) === i)
@@ -765,7 +748,6 @@ export function BattleScreen() {
     drainGauge(tl, event, preField, hitTarget, RELEASE_AT, 0.3);
     // よこくの たま: 次が こうげきなら ぜんぶ つく
     tl.call(() => setSlotOrbs(orbsAtImpact), [], 0.6);
-    flyMedals(tl, event, state, 0.46, 1.02, hitTarget);
     tl.to({}, { duration: 0.01 }, HIT_SECONDS - 0.01);
     run(tl);
   };
@@ -884,7 +866,6 @@ export function BattleScreen() {
       );
     }
     tl.call(() => setSlotOrbs(orbsAtImpact), [], end);
-    flyMedals(tl, event, state, end + 0.06, SPECIAL_SECONDS - 0.1, hitTarget);
     tl.to({}, { duration: 0.01 }, SPECIAL_SECONDS - 0.01);
     run(tl);
   };
@@ -1622,9 +1603,6 @@ export function BattleScreen() {
               return <span key={i} className={`pip${cls}${gap}`} />;
             })}
           </div>
-          <div key={`medal-${medalPulse}`} className={medalPulse > 0 ? 'medal-pulse' : undefined}>
-            <MedalCounter value={medals} />
-          </div>
         </header>
 
         <div className="fighter-info fighter-left">
@@ -2103,7 +2081,7 @@ export function BattleScreen() {
         {feverKey > 0 && (
           <div key={`fev-${feverKey}`} className="fever-burst">
             フィーバー！
-            <small>{isBoss ? 'メダル 2ばい' : 'なかまに なりやすい'}</small>
+            {!isBoss && <small>なかまに なりやすい</small>}
           </div>
         )}
 

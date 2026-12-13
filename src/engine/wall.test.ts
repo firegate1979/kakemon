@@ -132,8 +132,8 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
   });
 
   it('5のしまの かべ: リーダーと おともが モヤの 予算を わける', () => {
-    expect(wallEnemy(5, 3)).toMatchObject({ hp: 257, attack: 10, big: true, defeatBonus: 3, id: 'koinobon', type: 'みず' });
-    expect(wallEnemy(5, 6)).toMatchObject({ hp: 372, attack: 15, big: true, defeatBonus: 4, id: 'ryusei', type: 'ほのお' });
+    expect(wallEnemy(5, 3)).toMatchObject({ hp: 257, attack: 10, big: true, id: 'koinobon', type: 'みず' });
+    expect(wallEnemy(5, 6)).toMatchObject({ hp: 372, attack: 15, big: true, id: 'ryusei', type: 'ほのお' });
     expect(wallEnemy(5, 7)).toMatchObject({ hp: 443, attack: 15, big: false, id: 'gotchi' });
     expect(wallEnemy(5, 7).defeatBonus).toBeUndefined();
   });
@@ -182,10 +182,10 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect(wallEnemy(5, 7, 'normal', 8).hp).toBe(wallEnemy(5, 7, 'normal', 3).hp);
   });
 
-  it('はじめて かった ごほうび: ③ ★2 の子 ＋ メダル 20 / ⑥ メダル 40', () => {
-    expect(WALL_REWARD[3]).toEqual({ medals: 20, mon: true });
-    expect(WALL_REWARD[6]).toEqual({ medals: 40, mon: false });
-    expect(WALL_REWARD[7]).toEqual({ medals: 0, mon: false });
+  it('はじめて かった ごほうび: ③で ★2 の子が なかまに なる', () => {
+    expect(WALL_REWARD[3]).toEqual({ mon: true });
+    expect(WALL_REWARD[6]).toEqual({ mon: false });
+    expect(WALL_REWARD[7]).toEqual({ mon: false });
     expect([3, 6, 7].map((t) => wallName(t as WallTile))).toEqual(['おおモヤ③', 'おおモヤ⑥', 'ぬし']);
     expect([0, 3, 6, 7, 8, '3'].map(isWallTile)).toEqual([false, true, true, true, false, false]);
   });
@@ -286,7 +286,7 @@ describe('おおモヤの かべ（9問しょうぶ）', () => {
     expect(s.results).toHaveLength(9);
     expect(s.results.every((r) => r.firstTryCorrect)).toBe(true);
     // いっぱつ せいかいの メダルは そのまま（負けても へらない）
-    expect(s.medalsEarned).toBeGreaterThanOrEqual(9);
+    expect(s.medalsEarned).toBe(3);
     // のこった モヤは じぶんの こうげきの ぶんだけ へっている（「あと ○○」）
     expect(s.enemies[0].hp).toBeLessThan(99999);
     expect(s.enemies[0].hp).toBeGreaterThan(0);

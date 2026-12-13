@@ -13,7 +13,6 @@ interface Progress {
 }
 
 export const CHALLENGER_GOAL = 10;
-export const LANDFALL_MEDALS = 10;
 
 export function isGraduated(save: Progress, dan: number): boolean {
   return save.stages[dan]?.bossDefeated === true && (save.stages[dan]?.graduationCelebrated === true || allMastered(save.masteryByDan[dan] ?? {}));
@@ -63,12 +62,15 @@ export function eligibleRematch(save: Progress, dan: number): boolean {
   return !isGraduated(save, dan) || recentClearDan(save) === dan;
 }
 
+export function adventureMedalCap(front: boolean, graduated: boolean): number {
+  return graduated ? 5 : front ? 10 : 8;
+}
+
 export function adventureMedals(base: number, firstTry: number, completed: boolean, front: boolean, graduated: boolean): number {
-  if (graduated) return Math.min(8, base);
-  if (!front || !completed) return Math.min(16, base);
-  // Reward thinking time without allowing a rare drop, gear or direct replay to raise the ceiling.
-  const ceiling = Math.min(16, firstTry + 4);
-  return Math.min(ceiling, Math.max(base + 2, ceiling - 1));
+  const cap = adventureMedalCap(front, graduated);
+  if (!completed) return Math.min(cap - 1, Math.floor(base / 2));
+  const ceiling = Math.min(cap, Math.floor(firstTry / 2) + (graduated ? 1 : front ? 4 : 2));
+  return Math.min(ceiling, ceiling - 1 + Number(base >= firstTry + 1));
 }
 
 export function landfallMon(dan: number, collection: Collection, rng: Rng): string | undefined {

@@ -13,7 +13,6 @@ const GROUPS = ['kuku', 'continent', ...LEVEL_GROUPS, 'div'] as const;
 const LEGACY_TIME_GROUPS = ['kuku', 'continent', undefined, undefined, 'lv0', 'lv1', 'lv2', 'lv3'] as const;
 const BASE_MS = [4000, 6000, ...SANSU_SPEED_MS, DIVISION_SPEED_MS];
 const baseTime = (group: TimeGroup) => BASE_MS[GROUPS.indexOf(group)];
-export const QUICK_MEDAL_CAP = 5;
 const PREY_HISTORY_SIZE = 60;
 
 function timeGroup(q: MissedFact): TimeGroup {

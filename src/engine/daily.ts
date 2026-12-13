@@ -5,7 +5,7 @@
  * - その日（端末のローカル日付・0時で切りかわる）の さいしょの クリアで
  *   「きょうの チケット」1まい ＋ スタンプ1こ。
  * - チケットは 3まいまで ためられる（消えない）。スタンプは 休んでも 減らない。
- * - スタンプカードは 7マス。4こめで メダル+10、7こめで「つぎの きょうの ガチャが いろちがい かくてい」。
+ * - スタンプカードは 7マス。4こめで メダル+5、7こめで「つぎの きょうの ガチャが いろちがい かくてい」。
  * - 連続日数・「◯にちぶり」・タイマーは 作らない（責めない）。
  */
 import { draw, GACHA_COST, type GachaRarity, type GachaResult, type GachaState } from './gacha';
@@ -17,7 +17,7 @@ export const MAX_DAILY_TICKETS = 3;
 export const STAMP_CARD_SIZE = 7;
 /** この マスで メダルの ごほうび。 */
 export const STAMP_MEDAL_AT = 4;
-export const STAMP_MEDAL_BONUS = 10;
+export const STAMP_MEDAL_BONUS = 5;
 
 export interface DailyState {
   /** さいごに「きょうの ごほうび」を もらった日（YYYY-MM-DD・端末のローカル日付）。まだなら '' */
@@ -75,7 +75,7 @@ export interface DailyGrant {
   ticketAdded: boolean;
   /** おした スタンプが カードの 何こめか（1〜7。おしていない時は 0） */
   stampNo: number;
-  /** スタンプの ごほうびメダル（4こめで +10） */
+  /** スタンプの ごほうびメダル（4こめで +5） */
   medalBonus: number;
   /** 7こめ:「つぎの きょうの ガチャが いろちがい かくてい」を もらった */
   shinyBoost: boolean;

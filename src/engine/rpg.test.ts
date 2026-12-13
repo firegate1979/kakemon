@@ -540,7 +540,7 @@ describe('ステップ4: ぬし ゴッチ（HP300・ふらふら・フィニッ�
       expect(hits.filter((e) => e.attack).length).toBe(4);
       expect(state.partyHp).toBe(20);
       expect(state.finished).toBe(true);
-      expect(state.medalsEarned).toBeGreaterThanOrEqual(DEFEAT_BONUS.boss);
+      expect(state.medalsEarned).toBe(3);
     }
   });
 

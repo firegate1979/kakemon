@@ -95,12 +95,20 @@ export const WALL_DIFFICULTY: Readonly<Record<Difficulty, { hpMul: number; attac
   hard: { hpMul: 1.15, attackMul: 1.25, revenge: 0.06, regen: 0.15 },
 };
 
-/** はじめて かった時の ごほうび（③: つつまれていた ★2 の子 ＋ メダル 20 / ⑥: メダル 40 / ぬし: なかまに なる・あいぼうの しんか・次の しま）。 */
-export const WALL_REWARD: Readonly<Record<WallTile, { medals: number; mon: boolean }>> = {
-  3: { medals: 20, mon: true },
-  6: { medals: 40, mon: false },
-  7: { medals: 0, mon: false },
+/** おおモヤに つつまれていた ★2 の なかま。 */
+export const WALL_REWARD: Readonly<Record<WallTile, { mon: boolean }>> = {
+  3: { mon: true },
+  6: { mon: false },
+  7: { mon: false },
 };
+
+export function wallMedals(tile: WallTile, won: boolean, firstWin: boolean, firstTry: number, answered: number): number {
+  if (!won) return Math.min(3, 1 + Math.floor(firstTry / 3));
+  const perfect = answered > 0 && firstTry === answered;
+  if (!firstWin) return (tile === NUSHI_TILE ? 5 : 4) + Number(perfect);
+  if (tile === NUSHI_TILE) return 14 + Number(firstTry >= 7);
+  return (tile === 3 ? 10 : 12) + (perfect ? 2 : Number(firstTry >= 6));
+}
 
 /** かべの よびな（「おおモヤ③」「ぬし」）。 */
 export function wallName(tile: WallTile): string {
@@ -158,8 +166,6 @@ export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 
   const hp = budget.hp - wallMinions(dan, tile, difficulty, losses).reduce((sum, minion) => sum + minion.hp, 0);
   const id = wallEnemyId(dan, tile);
   const e: EnemyPlan = { ...budget, hp, id, stars: wallRank(dan, tile).stars, type: typeOf(id), big: tile !== NUSHI_TILE };
-  // おおモヤを はらした時の メダル（ぬしは いつもの +5）
-  if (tile !== NUSHI_TILE) e.defeatBonus = tile === 3 ? 3 : 4;
   return e;
 }
 

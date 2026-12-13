@@ -206,7 +206,8 @@ export const SUGOROKU_DICE_MIN = 1;
 export const SUGOROKU_DICE_MAX = 3;
 export const MAX_DICE = 99;
 /** つよいモヤマスを クリアした時の ごほうびメダル。 */
-export const STRONG_MOYA_BONUS = 3;
+export const STRONG_MOYA_BONUS = 2;
+export const CALCULATION_MEDALS = 2;
 
 export interface SugorokuNode {
   id: SugorokuNodeId;
@@ -226,17 +227,17 @@ export interface SugorokuNode {
 
 export const SUGOROKU_BOARD: readonly SugorokuNode[] = [
   { id: 'n0', step: 0, kind: 'stones', label: 'とびいし', next: 'n1', prev: null },
-  { id: 'n1', step: 1, kind: 'treasure', label: 'たから+10', next: 'n2', prev: 'n0', medals: 10 },
+  { id: 'n1', step: 1, kind: 'treasure', label: 'たから+3', next: 'n2', prev: 'n0', medals: 3 },
   { id: 'n2', step: 2, kind: 'ally', label: 'なかま', next: 'n3', prev: 'n1', rare: false },
   { id: 'n3', step: 3, kind: 'back', label: '1もどる', next: 'n4', prev: 'n2' },
   { id: 'n4', step: 4, kind: 'extraDice', label: 'もう1かい', next: 'n5', prev: 'n3' },
   { id: 'n5', step: 5, kind: 'moya', label: 'おおモヤ①', next: null, nextByBranch: { safe: 'n6a', bold: 'n6b' }, prev: 'n4', wall: 3, tier: 3 },
-  { id: 'n6a', step: 6, kind: 'treasure', label: 'たから+15', next: 'n7a', prev: 'n5', branch: 'safe', medals: 15 },
+  { id: 'n6a', step: 6, kind: 'treasure', label: 'たから+5', next: 'n7a', prev: 'n5', branch: 'safe', medals: 5 },
   { id: 'n7a', step: 7, kind: 'powerup', label: 'パワーUP', next: 'n8a', prev: 'n6a', branch: 'safe' },
   { id: 'n8a', step: 8, kind: 'ally', label: 'なかま', next: 'n9', prev: 'n7a', branch: 'safe', rare: false },
   { id: 'n6b', step: 6, kind: 'strongMoya', label: 'つよいモヤ', next: 'n7b', prev: 'n5', branch: 'bold', tier: 4, strongBonus: STRONG_MOYA_BONUS },
   { id: 'n7b', step: 7, kind: 'ally', label: 'レアなかま', next: 'n8b', prev: 'n6b', branch: 'bold', rare: true },
-  { id: 'n8b', step: 8, kind: 'treasure', label: 'おおたから', next: 'n9', prev: 'n7b', branch: 'bold', medals: 20 },
+  { id: 'n8b', step: 8, kind: 'treasure', label: 'おおたから+8', next: 'n9', prev: 'n7b', branch: 'bold', medals: 8 },
   { id: 'n9', step: 9, kind: 'adventure', label: 'ぼうけん', next: 'n10', prev: 'n8a', tier: 4 },
   { id: 'n10', step: 10, kind: 'moya', label: 'おおモヤ②', next: 'n11', prev: 'n9', wall: 6, tier: 6 },
   { id: 'n11', step: 11, kind: 'strongMoya', label: 'つよいモヤ', next: 'n12', prev: 'n10', tier: 5, strongBonus: STRONG_MOYA_BONUS },
@@ -270,7 +271,7 @@ export const SUGOROKU_BRANCH_INFO: Readonly<Record<SugorokuBranch, { title: stri
   safe: {
     title: 'あんしん・たからルート',
     short: 'あんしん・たから',
-    desc: 'たから+15 → パワーUP → なかま の やさしい みち！',
+    desc: 'たから+5 → パワーUP → なかま の やさしい みち！',
   },
   bold: {
     title: 'つよい敵・レアなかまルート',

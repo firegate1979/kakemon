@@ -8,7 +8,7 @@ import { Backdrop, MedalIcon } from '../components/ui';
 import { MONS, partnerMonId, WILD_IDS, ZUKAN_TOTAL } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { clearedToday, dailyPhase, MAX_DAILY_TICKETS, nextDrawShiny, ticketCount } from '../engine/daily';
-import { dungeonPhase, dungeonThemeDef, tomorrowTheme } from '../engine/dungeon';
+import { dungeonMedalCap, dungeonPhase, dungeonThemeDef, tomorrowTheme } from '../engine/dungeon';
 import { canFuseAny, evolvableBases } from '../engine/fusion';
 import { canDraw, GACHA_COST, ownedCount } from '../engine/gacha';
 import { PARTY_SIZE } from '../engine/party';
@@ -268,7 +268,7 @@ export function HomeScreen() {
                   <br />
                   また あした あたらしい ダンジョンが ひらくよ
                 </p>
-                <p className="dungeon-dialog-note">れんしゅうは いつでも できるよ（たからばこは 1日 1かい）</p>
+                <p className="dungeon-dialog-note">れんしゅうは いつでも できるよ（メダル 4〜6まい）</p>
               </>
             ) : (
               <>
@@ -277,9 +277,9 @@ export function HomeScreen() {
                   <li>
                     <ChestIcon size={stage.portrait ? 38 : 44} />
                     <span>
-                      たからばこ
+                      きょうの しょかい
                       <b>
-                        <MedalIcon size={22} />+{theme.chest}
+                        <MedalIcon size={22} />10〜{dungeonMedalCap(theme.id, true)}まい
                       </b>
                     </span>
                   </li>

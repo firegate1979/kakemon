@@ -34,8 +34,6 @@ export interface DungeonThemeDef {
   perk: string;
   /** ダイアログの せつめい（1〜2ぎょう） */
   desc: string;
-  /** バトルで あつめた メダルの ばいりつ（おたからデーは 2） */
-  medalMul: number;
   /** なかまに なる 確率の ばいりつ（なかまデーは 2） */
   dropMul: number;
   /** レアな子が 出やすい（なかまデー） */
@@ -46,21 +44,15 @@ export interface DungeonThemeDef {
   gaugeGain: number;
   /** はじめから たまっている ひっさつゲージ（ひっさつデーは まんたん） */
   gaugeStart: number;
-  /** クリアの たからばこ（メダル） */
-  chest: number;
 }
 
-/** たからばこの メダル（ガチャ 1回ぶん）。おさらいデーは 大きい たからばこ。 */
-export const DUNGEON_CHEST = 20;
-export const DUNGEON_CHEST_BIG = 30;
-
-const base = { medalMul: 1, dropMul: 1, rareUp: false, mix: false, gaugeGain: 1, gaugeStart: 0, chest: DUNGEON_CHEST };
+const base = { dropMul: 1, rareUp: false, mix: false, gaugeGain: 1, gaugeStart: 0 };
 
 export const DUNGEON_THEME_DEFS: Readonly<Record<DungeonTheme, DungeonThemeDef>> = {
-  treasure: { ...base, id: 'treasure', name: 'おたからデー', perk: 'メダルが 2ばい！', desc: 'ダンジョンで あつめた メダルが ぜんぶ 2ばいに なるよ！', medalMul: 2 },
+  treasure: { ...base, id: 'treasure', name: 'おたからデー', perk: 'メダルが おおめ！', desc: 'きょうの はじめての クリアは メダルが おおめ！' },
   friends: { ...base, id: 'friends', name: 'なかまデー', perk: 'なかまに なりやすい！', desc: 'かけモンが なかまに なりやすさ 2ばい！ レアな子も 出やすいよ！', dropMul: 2, rareUp: true },
-  review: { ...base, id: 'review', name: 'おさらいデー', perk: 'いろんな だんが 出る！', desc: 'ひらいた しまの もんだいが まざって 出るよ。たからばこも 大きい！', mix: true, chest: DUNGEON_CHEST_BIG },
-  calculation: { ...base, id: 'calculation', name: 'けいさんデー', perk: 'いろんな けいさん！', desc: '九九と たしひき、わけるアタックを おぼえたら わりざんも！', chest: DUNGEON_CHEST_BIG },
+  review: { ...base, id: 'review', name: 'おさらいデー', perk: 'いろんな だんが 出る！', desc: 'ひらいた しまの もんだいが まざって 出るよよ！', mix: true },
+  calculation: { ...base, id: 'calculation', name: 'けいさんデー', perk: 'いろんな けいさん！', desc: '九九と たしひき、わけるアタックを おぼえたら わりざんも！' },
   special: { ...base, id: 'special', name: 'ひっさつデー', perk: 'ひっさつ うちほうだい！', desc: 'ひっさつゲージが はじめから まんたん！ たまるのも 2ばい はやいよ！', gaugeGain: 2, gaugeStart: SPECIAL_GAUGE_MAX },
 };
 
@@ -176,7 +168,7 @@ export function dungeonWaveSize(floor: number): 1 | 2 | 3 {
 export const DUNGEON_TIERS: readonly EnemyTier[] = [...TILE_TIERS.map((t) => ({ ...t, big: false })), ...DEEP_TIERS];
 
 /** いちばん ふかい きろくを こうしん した時の ボーナス（メダル）。はじめての 1回は きろくなしからなので つかない。 */
-export const DUNGEON_RECORD_BONUS = 10;
+export const DUNGEON_RECORD_BONUS = 3;
 
 /** しんきろくの ボーナス: まえの きろく（1かい いじょう）より ふかく おりた時だけ。 */
 export function dungeonRecordBonus(prevBest: number, floors: number): number {
@@ -188,27 +180,16 @@ export function dungeonFloor(cleared: number): number {
   return Math.max(0, Math.floor(cleared)) + 1;
 }
 
-/** クリアの ごほうび。 */
-export interface DungeonReward {
-  /** テーマの ボーナスで ふえた メダル（おたからデー: バトルの メダルと 同じ数） */
-  themeBonus: number;
-  /** たからばこの メダル */
-  chest: number;
-  /** themeBonus + chest */
-  total: number;
+export function dungeonMedalCap(theme: DungeonTheme, first: boolean): number {
+  return first ? theme === 'treasure' ? 16 : 14 : 6;
 }
 
-export const NO_DUNGEON_REWARD: DungeonReward = { themeBonus: 0, chest: 0, total: 0 };
-
-/**
- * ダンジョンを クリアした時の ごほうび（その日の さいしょの 1回だけ。first = false は れんしゅう・2回目 → なし）。
- * battleMedals: バトルで あつめた メダル（やり直しの 正解は 0 の まま。ここでは 足さない）。
- */
-export function dungeonReward(theme: DungeonTheme, battleMedals: number, first: boolean): DungeonReward {
-  if (!first) return NO_DUNGEON_REWARD;
-  const def = DUNGEON_THEME_DEFS[theme];
-  const themeBonus = Math.max(0, Math.round(Math.max(0, battleMedals) * (def.medalMul - 1)));
-  return { themeBonus, chest: def.chest, total: themeBonus + def.chest };
+/** しんきろくの メダルも クリアの ごうけいに ふくめる。 */
+export function dungeonReward(theme: DungeonTheme, floors: number, firstTry: number, first: boolean, recordBonus: number): number {
+  const progress = Math.floor((floors + firstTry) / 4);
+  const treasureBonus = first && theme === 'treasure' && progress >= 4 ? 1 : 0;
+  const base = first ? 10 + progress + treasureBonus : 4 + Math.floor(progress / 2);
+  return Math.min(dungeonMedalCap(theme, first), base + recordBonus);
 }
 
 /**

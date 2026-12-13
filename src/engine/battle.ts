@@ -2,7 +2,7 @@ import { correctChoice, isOmiyage } from './advanced';
 import { STAR_DROP_MULT, type EnemyStars } from './enemyStars';
 import { isMythId, type MonType } from '../data/monsters';
 import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
-import { isQuickAnswer, QUICK_MEDAL_CAP } from './battleBonuses';
+import { isQuickAnswer } from './battleBonuses';
 import { rollsDrop } from './drops';
 import { BASE_UNIT, hpUnitOf, scaled, toUnit } from './scale';
 import { luckyMedals } from './shop';
@@ -965,12 +965,10 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     if (combo === FEVER_COMBO && s.maxCombo < FEVER_COMBO) medals += 1;
     if (quick && !s.results.some((result) => result.quick)) medals += 1;
     if (preyCleared && !s.results.some((result) => result.preyCleared)) medals += s.team.gear?.preyBoost ? 2 : 1;
-  } else if (!retry) {
-    medals = 1 + (combo >= COMBO_BONUS_FROM ? 1 : 0);
-    if (fever) medals *= 2;
+  } else {
+    const firstTry = s.results.filter((result) => result.firstTryCorrect).length + Number(!retry);
+    medals = Math.min(3, 1 + Math.floor(firstTry / 3)) - s.medalsEarned;
   }
-  if (!regular && quick && s.results.filter((r) => r.quick).length < QUICK_MEDAL_CAP) medals += 1;
-  if (!regular && preyCleared) medals += s.team.gear?.preyBoost ? 5 : 3;
   // はらした ごほうび: おともは 1、ウェーブ撃破時は リーダーの ボーナス（やり直しの 正解は いつもの数）
   let defeatReward = 0;
   for (const idx of defeatedIndices) {
@@ -978,7 +976,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   }
   if (enemyDefeated) defeatReward += retry ? DEFEAT_BONUS[s.mode] : (field[0].defeatBonus ?? DEFEAT_BONUS[s.mode]);
   const previousDefeats = s.defeatMedals ?? 0;
-  const defeatMedals = regular ? Math.min(2 - previousDefeats, defeatReward) : defeatReward;
+  const defeatMedals = regular ? Math.min(2 - previousDefeats, defeatReward) : 0;
   medals += defeatMedals;
 
   let feverLeft = fever ? s.feverLeft - 1 : 0;
@@ -1115,10 +1113,10 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   }
 
   const healthReward = finished && !lost && !retreated ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
-  const bonus = regular ? Math.min(1, healthReward) : healthReward;
+  const bonus = regular ? Math.min(1, healthReward) : 0;
   if (regular && finished && !retreated) medals += 4;
   const previousGearBonus = s.gearMedalBonus ?? 0;
-  const gearMedalBonus = s.team.gear?.lucky ? luckyMedals(s.medalsEarned - previousGearBonus + medals + bonus) : 0;
+  const gearMedalBonus = regular && s.team.gear?.lucky ? luckyMedals(s.medalsEarned - previousGearBonus + medals + bonus) : 0;
   medals += gearMedalBonus - previousGearBonus;
   const enemies = s.enemies.map((e, i) => (i === s.enemyIndex ? { ...e, hp: field[0].hp } : e));
   const cleared = s.cleared + (enemyDefeated ? 1 : 0);

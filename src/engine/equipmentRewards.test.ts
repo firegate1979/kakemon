@@ -57,7 +57,7 @@ describe('そうびの レアどと ドロップ', () => {
     expect(acquired.shop).toMatchObject({ equipment: {}, lastPurchase: null });
     const duplicate = awardEquipment(acquired.shop, item);
     expect(duplicate.shop).toBe(acquired.shop);
-    expect(duplicate.reward).toEqual({ id: item.id, duplicateMedals: 5 });
+    expect(duplicate.reward).toEqual({ id: item.id, duplicateMedals: 2 });
   });
 
   it.each(LIMITED_EQUIPMENT)('$name は旧セーブから引き継いで表示できる', (item) => {

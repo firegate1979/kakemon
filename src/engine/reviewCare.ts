@@ -4,7 +4,7 @@ import { isOmiyage } from './advanced';
 import { MULTIPLIERS, isMultiplication, type MasteryMap, type Question } from './types';
 
 export const STALE_AFTER = 7;
-export const SOS_MEDAL_CAP = 15;
+export const SOS_MEDAL_CAP = 10;
 
 export interface ReviewCare {
   completed: number;

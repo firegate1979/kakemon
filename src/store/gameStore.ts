@@ -1,4 +1,4 @@
-import { adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, LANDFALL_MEDALS, landfallMon, scoutDan } from '../engine/challenge';
+import { adventureMedalCap, adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, landfallMon, scoutDan } from '../engine/challenge';
 import { recordReviewCare, sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
 import type { MathMix } from '../engine/curriculum';
 import type { EnemyStars } from '../engine/enemyStars';
@@ -34,6 +34,7 @@ import {
   questCleared,
   rollDice,
   STRONG_MOYA_BONUS,
+  CALCULATION_MEDALS,
   SUGOROKU_FORK_NODE,
   SUGOROKU_GOAL,
   SUGOROKU_MAP,
@@ -59,6 +60,7 @@ import {
   revengeCut,
   WALL_DIFFICULTY,
   WALL_REWARD,
+  wallMedals,
   wallEnemy,
   wallEnemyId,
   wallMinions,
@@ -121,8 +123,6 @@ export interface WallSummary {
   maxHp: number;
   /** はじめて かった（ごほうびを もらった） */
   firstWin: boolean;
-  /** はじめて かった ごほうびの メダル（medals に ふくまれる）と、なかまに なった子 */
-  rewardMedals: number;
   rewardMon: DropResult | null;
   /** 負けた時: つぎの ちょうせんで うすく なる モヤ（%。0 = もう かった かべの れんしゅう） */
   revengeNext: number;
@@ -143,9 +143,6 @@ export interface DungeonSummary {
   newBest: boolean;
   /** しんきろくの ボーナス（medals に ふくまれる。きろくなしからの 1回目は 0） */
   recordBonus: number;
-  /** テーマの ボーナス（おたからデーの 2ばいぶん）と たからばこ。medals に ふくまれる */
-  themeBonus: number;
-  chest: number;
 }
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
@@ -176,8 +173,6 @@ export interface SessionSummary {
   party: Party;
   /** モヤを はらした かず */
   cleared: number;
-  /** げんきボーナス（medals に ふくまれる）: 通常戦は ダウンなし +1。かべは 残りHPで 最大 +3 */
-  genkiBonus: number;
   /** ノーダウンおうかん（げんきが 1回も 0 に ならなかった） */
   crown: boolean;
   /** おわった時の げんき（HP）と さいだい */
@@ -577,7 +572,7 @@ export const useGame = create<GameStore>()(
           switch (landedNode.kind) {
             case 'treasure': {
               const alreadyClaimed = claimed.has(landedNode.id);
-              const gain = alreadyClaimed ? 0 : (landedNode.medals ?? 10);
+              const gain = alreadyClaimed ? 0 : (landedNode.medals ?? 0);
               if (!alreadyClaimed) {
                 claimed.add(landedNode.id);
                 medals += gain;
@@ -680,7 +675,7 @@ export const useGame = create<GameStore>()(
         const divided = tile === 'division';
         if (divided && (question?.op !== 'div' || result.op !== 'div' || !divisionDans(save.stages).includes(question.b) ||
           !isDivisionFact(question.a, question.b) || question.answer !== question.a / question.b)) return 0;
-        const reward = tile === 'calculationChest' ? SUGOROKU_MAP[node].medals ?? 15 : 5;
+        const reward = tile === 'calculationChest' ? SUGOROKU_MAP[node].medals ?? 0 : CALCULATION_MEDALS;
         set({ save: {
           ...save,
           medals: save.medals + reward,
@@ -759,20 +754,19 @@ export const useGame = create<GameStore>()(
         // きょうの ダンジョン: その日の さいしょの クリアで テーマの ボーナス ＋ たからばこ（れんしゅうは なし）
         const inDungeon = wallTile === null && battleVenue.kind === 'dungeon' ? battleVenue : null;
         const dungeonDone = won && inDungeon ? completeDungeon(save, inDungeon.day, battle.cleared, inDungeon.practice) : null;
-        const reward = inDungeon && dungeonDone ? dungeonReward(inDungeon.theme, battle.medalsEarned, dungeonDone.first) : null;
         // いちばん ふかい きろくを こうしん: しんきろくの ボーナス（れんしゅうでも もらえる）
         const recordBonus = inDungeon && dungeonDone?.newBest ? dungeonRecordBonus(save.dungeonBest, battle.cleared) : 0;
         const dungeon: DungeonSummary | null =
           inDungeon
-            ? { theme: inDungeon.theme, first: dungeonDone?.first ?? false, practice: dungeonDone ? !dungeonDone.first : inDungeon.practice, floors: battle.cleared, newBest: dungeonDone?.newBest ?? false, recordBonus, themeBonus: reward?.themeBonus ?? 0, chest: reward?.chest ?? 0 }
+            ? { theme: inDungeon.theme, first: dungeonDone?.first ?? false, practice: dungeonDone ? !dungeonDone.first : inDungeon.practice, floors: battle.cleared, newBest: dungeonDone?.newBest ?? false, recordBonus }
             : null;
-        // かべ: はじめて かった ごほうび（③ つつまれていた ★2 の子 ＋ メダル 20 / ⑥ メダル 40）。負けたら リベンジが たまる
+        // かべ: はじめて かったら なかまの ごほうび。負けたら リベンジが たまる
         const wallWasWon = wallTile !== null && wallWon(stage, wallTile);
         const wallFirstWin = wallTile !== null && won && !wallWasWon;
         const wallReward = wallFirstWin && wallTile !== null ? WALL_REWARD[wallTile] : null;
         const lossesBefore = wallTile !== null ? wallLosses(stage, wallTile) : 0;
         const lossesAfter = wallTile === null || wallWasWon ? lossesBefore : won ? 0 : lossesBefore + 1;
-        // サイコロ獲得（1ぼうけんクリアで +1、ノーミスで +2）と つよいモヤボーナス（+10）
+        // サイコロ獲得（1ぼうけんクリアで +1、ノーミスで +2）と つよいモヤボーナス
         const diceEarned = won && !temple ? diceForBattle(battle.mode, battle.results.length, firstTry) : 0;
         const noMissDice = diceEarned >= 2;
         const graduated = isGraduated(save, dan);
@@ -789,11 +783,12 @@ export const useGame = create<GameStore>()(
         const highVictory = defeated.some((enemy) => (enemy.stars ?? 1) >= 4);
         const starVictory = defeated.some((enemy) => enemy.stars === 5);
         const wildVictory = won && battleVenue.kind === 'quest' && battleVenue.strong;
-        const beforeStrong = temple ? adventureMedals(battle.medalsEarned, firstTry, completedStudy, true, false) : regular ? adventureMedals(battle.medalsEarned, firstTry, fullAdventure, front, graduated) : battle.medalsEarned;
-        const baseMedals = wildVictory && !graduated
-          ? adventureMedals(battle.medalsEarned + STRONG_MOYA_BONUS, firstTry, fullAdventure, front, graduated)
-          : beforeStrong;
-        const strongBonus = baseMedals - beforeStrong;
+        const adventureCap = adventureMedalCap(temple || front, !temple && graduated);
+        const lucky = battle.gearMedalBonus ?? 0;
+        const adventureBase = adventureMedals(battle.medalsEarned - lucky, firstTry, completedStudy, temple || front, !temple && graduated);
+        const beforeStrong = Math.min(adventureCap, adventureBase + lucky);
+        const strongBonus = wildVictory && fullAdventure && !rescuedIsland
+          ? Math.min(STRONG_MOYA_BONUS, adventureCap - beforeStrong) : 0;
         const firstLandfall = fullAdventure && !stage.landfallClaimed && !stage.bossDefeated;
         const preyClears = battle.results.filter((r) => r.preyCleared).length;
         const challengerEarned = temple ? (won ? 3 : 1) : Number(!inDungeon && front && battle.results.length > 0)
@@ -805,10 +800,15 @@ export const useGame = create<GameStore>()(
           ? rollBossEquipment(isBoss ? 'boss' : 'wall', firstTry > 0 && firstTry === battle.results.length, quickHits, Math.random)
           : won && (temple || highVictory) ? rollEncounterEquipment(save.shop, Math.random) : undefined);
         const challenge = challengeReward(equipment.shop, save.challengerStars, challengerEarned, Math.random);
-        const guestMedals = guestId && !joiningGuest && !graduated ? Math.min(3, Math.max(0, 16 - baseMedals)) : 0;
-        const adventureReward = rescuedIsland ? Math.min(SOS_MEDAL_CAP, Math.max(battle.medalsEarned + 3, firstTry + 3))
-          : baseMedals + guestMedals;
-        const earned = (temple ? Math.min(adventureReward, 16 - grant.medalBonus) : adventureReward) + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + (firstLandfall ? LANDFALL_MEDALS : 0);
+        const guestMedals = guestId && !joiningGuest && !rescuedIsland
+          ? Math.min(2, adventureCap - beforeStrong - strongBonus) : 0;
+        const adventureReward = rescuedIsland ? SOS_MEDAL_CAP : beforeStrong + strongBonus + guestMedals;
+        const earned = wallTile !== null ? wallMedals(wallTile, won, wallFirstWin, firstTry, battle.results.length)
+          : inDungeon
+            ? dungeonDone
+              ? dungeonReward(inDungeon.theme, battle.cleared, firstTry, dungeonDone.first, recordBonus)
+              : wallMedals(NUSHI_TILE, false, false, firstTry, battle.results.length)
+            : adventureReward;
         const gained = earned + grant.medalBonus + (equipment.reward?.duplicateMedals ?? 0);
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
@@ -846,7 +846,6 @@ export const useGame = create<GameStore>()(
                 remaining: won ? 0 : wallRem.remaining,
                 maxHp: wallRem.maxHp,
                 firstWin: wallFirstWin,
-                rewardMedals: wallReward?.medals ?? 0,
                 rewardMon: rewardMons.length > 0 ? (drops[0] ?? null) : null,
                 revengeNext: won || wallWasWon ? 0 : Math.round(revengeCut(lossesAfter, save.difficulty) * 100),
                 revengeMax: !won && !wallWasWon && revengeCut(lossesAfter, save.difficulty) === revengeCut(lossesBefore, save.difficulty),
@@ -946,7 +945,6 @@ export const useGame = create<GameStore>()(
           bossFirstDefeat,
           party: save.party,
           cleared: battle.cleared,
-          genkiBonus: battle.genkiBonus,
           crown: battle.downs === 0,
           hp: battle.partyHp,
           maxHp: battle.team.maxHp,

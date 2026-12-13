@@ -46,6 +46,8 @@ export function rollEncounterEquipment(shop: ShopState, rng: Rng): ShopItem | un
   return pool.length && rng() < 0.12 ? pool[Math.floor(rng() * pool.length)] : undefined;
 }
 
+const DUPLICATE_MEDALS = { 1: 2, 2: 3, 3: 5, 4: 6, 5: 8 } as const;
+
 export interface EquipmentReward {
   id: ShopItemId;
   duplicateMedals: number;
@@ -54,7 +56,7 @@ export interface EquipmentReward {
 export function awardEquipment(shop: ShopState, item: ShopItem | undefined): { shop: ShopState; reward: EquipmentReward | null } {
   if (!item) return { shop, reward: null };
   if (shop.owned.includes(item.id)) {
-    return { shop, reward: { id: item.id, duplicateMedals: item.rarity * 5 } };
+    return { shop, reward: { id: item.id, duplicateMedals: DUPLICATE_MEDALS[item.rarity] } };
   }
   return {
     shop: { ...shop, owned: [...shop.owned, item.id], wish: shop.wish === item.id ? null : shop.wish },

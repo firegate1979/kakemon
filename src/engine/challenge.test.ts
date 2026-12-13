@@ -66,9 +66,9 @@ describe('チームと報酬', () => {
   });
 
   it('最前線と卒業島のメダル、10個の装備と全所持時のかけら', () => {
-    expect(adventureMedals(10, 8, true, true, false)).toBe(12);
-    expect(adventureMedals(19, 12, true, true, false)).toBe(16);
-    expect(adventureMedals(19, 12, true, false, true)).toBe(8);
+    expect(adventureMedals(10, 8, true, true, false)).toBe(8);
+    expect(adventureMedals(19, 12, true, true, false)).toBe(10);
+    expect(adventureMedals(19, 12, true, false, true)).toBe(5);
     const { shop } = freshSave();
     const earned = challengeReward({ ...shop, owned: [LIMITED_EQUIPMENT[0].id] }, 9, 3, () => 0);
     expect(earned).toMatchObject({ stars: 2, reward: { id: LIMITED_EQUIPMENT[1].id, duplicateMedals: 0 }, shards: 0 });

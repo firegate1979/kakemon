@@ -50,7 +50,7 @@ export const SHOP_ITEMS = [
   { id: 'guard-shield', slot: 'shield', name: 'まもりのたて', rarity: 2, source: 'shop', price: 28, wins: 2, description: 'こうげきと はんげきを −4', effect: { defense: 4 } },
   { id: 'dragon-shield', slot: 'shield', name: 'ドラゴンのたて', rarity: 3, source: 'shop', price: 58, wins: 4, description: 'こうげきと はんげきを −7', effect: { defense: 7 } },
   { id: 'light-shield', slot: 'shield', name: 'ひかりのたて', rarity: 4, source: 'shop', price: 88, wins: 7, description: 'ダメージ −10・さいしょの 1かいは さらに はんぶん', effect: { defense: 10, openBarrier: true } },
-  { id: 'lucky', slot: 'charm', name: 'ラッキーおまもり', rarity: 1, source: 'shop', price: 20, wins: 1, description: 'バトルの メダルが 10% アップ（さいてい +1）', effect: { lucky: true } },
+  { id: 'lucky', slot: 'charm', name: 'ラッキーおまもり', rarity: 1, source: 'shop', price: 20, wins: 1, description: 'ぼうけんの メダルが さいだい +1', effect: { lucky: true } },
   { id: 'life', slot: 'charm', name: 'いのちのおまもり', rarity: 1, source: 'shop', price: 26, wins: 1, description: 'さいだい げんきが 20% アップ', effect: { hpBoost: true } },
   { id: 'peace', slot: 'charm', name: 'あんしんおまもり', rarity: 2, source: 'shop', price: 34, wins: 2, description: 'バトルごとに はんげきを 1かい ふせぐ', effect: { counterGuard: true } },
   { id: 'quick', slot: 'charm', name: 'はやうちおまもり', rarity: 2, source: 'shop', price: 42, wins: 3, description: 'はやうちの めやすが 1びょう のびる', effect: { quickMs: 1000 } },
@@ -176,5 +176,5 @@ export function undoPurchase(shop: ShopState): ShopState {
 }
 
 export function luckyMedals(base: number): number {
-  return base > 0 ? Math.max(1, Math.floor(base / 10)) : 0;
+  return base > 0 ? 1 : 0;
 }

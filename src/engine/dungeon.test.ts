@@ -4,8 +4,6 @@ import { dayKey } from './daily';
 import {
   completeDungeon,
   dayNumber,
-  DUNGEON_CHEST,
-  DUNGEON_CHEST_BIG,
   DUNGEON_THEME_DEFS,
   DUNGEON_THEMES,
   DEEP_FLOOR,
@@ -21,7 +19,6 @@ import {
   dungeonThemeOf,
   freshDungeon,
   nextDayKey,
-  NO_DUNGEON_REWARD,
   tomorrowTheme,
   type DungeonState,
 } from './dungeon';
@@ -30,10 +27,10 @@ import { TILE_TIERS } from './quest';
 describe('きょうの ダンジョン: 日がわりの テーマ（端末の ローカル日付）', () => {
   it('テーマは 5つ。それぞれ ちがう とくちょうを もつ', () => {
     expect(DUNGEON_THEMES).toEqual(['treasure', 'friends', 'review', 'special', 'calculation']);
-    expect(DUNGEON_THEME_DEFS.treasure).toMatchObject({ name: 'おたからデー', medalMul: 2, dropMul: 1, rareUp: false, mix: false, gaugeGain: 1, gaugeStart: 0, chest: DUNGEON_CHEST });
-    expect(DUNGEON_THEME_DEFS.friends).toMatchObject({ name: 'なかまデー', medalMul: 1, dropMul: 2, rareUp: true, mix: false, chest: DUNGEON_CHEST });
-    expect(DUNGEON_THEME_DEFS.review).toMatchObject({ name: 'おさらいデー', medalMul: 1, dropMul: 1, mix: true, chest: DUNGEON_CHEST_BIG });
-    expect(DUNGEON_THEME_DEFS.special).toMatchObject({ name: 'ひっさつデー', gaugeGain: 2, gaugeStart: SPECIAL_GAUGE_MAX, chest: DUNGEON_CHEST });
+    expect(DUNGEON_THEME_DEFS.treasure).toMatchObject({ name: 'おたからデー', dropMul: 1, rareUp: false, mix: false, gaugeGain: 1, gaugeStart: 0 });
+    expect(DUNGEON_THEME_DEFS.friends).toMatchObject({ name: 'なかまデー', dropMul: 2, rareUp: true, mix: false });
+    expect(DUNGEON_THEME_DEFS.review).toMatchObject({ name: 'おさらいデー', dropMul: 1, mix: true });
+    expect(DUNGEON_THEME_DEFS.special).toMatchObject({ name: 'ひっさつデー', gaugeGain: 2, gaugeStart: SPECIAL_GAUGE_MAX });
     for (const id of DUNGEON_THEMES) {
       const def = DUNGEON_THEME_DEFS[id];
       expect(def.id).toBe(id);
@@ -41,9 +38,6 @@ describe('きょうの ダンジョン: 日がわりの テーマ（端末の �
       expect(def.perk.length).toBeGreaterThan(0);
       expect(def.desc.length).toBeGreaterThan(0);
     }
-    // たからばこは ガチャ 1回ぶん（20メダル）より 小さくない
-    expect(DUNGEON_CHEST).toBe(20);
-    expect(DUNGEON_CHEST_BIG).toBe(30);
   });
 
   it('同じ日は いつも 同じ テーマ（なんど よんでも・時刻に よらない）', () => {
@@ -134,16 +128,15 @@ describe('きょうの ダンジョン: 1日 1回の ごほうび', () => {
     expect(JSON.stringify(s0)).toBe(frozen);
   });
 
-  it('ごほうび: たからばこ ＋ テーマの ボーナス（おたからデーは バトルの メダルが 2ばい）', () => {
-    expect(dungeonReward('treasure', 18, true)).toEqual({ themeBonus: 18, chest: 20, total: 38 });
-    expect(dungeonReward('friends', 18, true)).toEqual({ themeBonus: 0, chest: 20, total: 20 });
-    expect(dungeonReward('review', 18, true)).toEqual({ themeBonus: 0, chest: 30, total: 30 });
-    expect(dungeonReward('special', 18, true)).toEqual({ themeBonus: 0, chest: 20, total: 20 });
-    // バトルの メダルが 0 でも（ぜんぶ やり直しでも）たからばこは もらえる。まちがいを 責めない
-    expect(dungeonReward('treasure', 0, true)).toEqual({ themeBonus: 0, chest: 20, total: 20 });
-    expect(dungeonReward('treasure', -5, true).themeBonus).toBe(0);
-    for (const t of DUNGEON_THEMES) expect(dungeonReward(t, 30, false)).toBe(NO_DUNGEON_REWARD);
-    expect(NO_DUNGEON_REWARD).toEqual({ themeBonus: 0, chest: 0, total: 0 });
+  it('初回・れんしゅう・しんきろくを 合わせても 上限に おさまる', () => {
+    for (const theme of DUNGEON_THEMES) {
+      expect(dungeonReward(theme, 0, 0, true, 0)).toBe(10);
+      expect(dungeonReward(theme, 12, 12, true, 3)).toBe(theme === 'treasure' ? 16 : 14);
+      expect(dungeonReward(theme, 0, 0, false, 0)).toBe(4);
+      expect(dungeonReward(theme, 12, 12, false, 3)).toBe(6);
+    }
+    expect(dungeonReward('treasure', 5, 12, true, 0)).toBe(15);
+    expect(dungeonReward('friends', 1, 3, true, 3) - dungeonReward('friends', 1, 3, true, 0)).toBe(3);
   });
 
   it('いちばん ふかい きろくは へらない', () => {
@@ -180,6 +173,6 @@ describe('きょうの ダンジョン: 1日 1回の ごほうび', () => {
     expect(dungeonRecordBonus(5, 4)).toBe(0);
     expect(dungeonRecordBonus(5, 6)).toBe(DUNGEON_RECORD_BONUS);
     expect(dungeonRecordBonus(6, 9)).toBe(DUNGEON_RECORD_BONUS);
-    expect(DUNGEON_RECORD_BONUS).toBe(10);
+    expect(DUNGEON_RECORD_BONUS).toBe(3);
   });
 });

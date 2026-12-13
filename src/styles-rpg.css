@@ -793,11 +793,11 @@
   font-size: 14px;
 }
 
-/* ───────── リザルト: はらした かず・げんきボーナス・ノーダウンおうかん ───────── */
+/* ───────── リザルト: はらした かず・ノーダウンおうかん ───────── */
 
 .result-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-top: 6px;
   padding: 6px 0;
@@ -833,10 +833,6 @@
 
 .result-stats .result-stat-cleared {
   background: #eadcff;
-}
-
-.result-stats .result-stat-genki {
-  background: #ffe0ea;
 }
 
 .result-card:has(.result-stats) .result-plus {

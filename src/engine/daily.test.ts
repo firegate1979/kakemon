@@ -172,7 +172,7 @@ describe('7マスの スタンプカード', () => {
     expect(stampsOnCard(15)).toBe(1);
   });
 
-  it('4こめで メダル+10、7こめで いろちがい かくてい。ほかの マスは スタンプだけ', () => {
+  it('4こめで メダル+5、7こめで いろちがい かくてい。ほかの マスは スタンプだけ', () => {
     let s = freshDaily();
     const grants = [];
     for (let i = 1; i <= 7; i++) {
@@ -183,7 +183,7 @@ describe('7マスの スタンプカード', () => {
     expect(grants.map((g) => g.stampNo)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(grants.map((g) => g.medalBonus)).toEqual([0, 0, 0, STAMP_MEDAL_BONUS, 0, 0, 0]);
     expect(STAMP_MEDAL_AT).toBe(4);
-    expect(STAMP_MEDAL_BONUS).toBe(10);
+    expect(STAMP_MEDAL_BONUS).toBe(5);
     expect(grants.map((g) => g.shinyBoost)).toEqual([false, false, false, false, false, false, true]);
     expect(s.shinyBoost).toBe(true);
     expect(s.stamps).toBe(7);
@@ -197,7 +197,7 @@ describe('7マスの スタンプカード', () => {
       s = r.state;
       got[i] = { medal: r.grant.medalBonus, shiny: r.grant.shinyBoost };
     }
-    expect(got[11]).toEqual({ medal: 10, shiny: false });
+    expect(got[11]).toEqual({ medal: 5, shiny: false });
     expect(got[14]).toEqual({ medal: 0, shiny: true });
     expect(got[8]).toEqual({ medal: 0, shiny: false });
   });

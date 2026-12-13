@@ -3,7 +3,7 @@ import { Mon } from '../monsters/Mon';
 import { frontierDan, isGraduated, nextPreviewDan } from '../engine/challenge';
 import { PARTNER_SKILLS } from '../engine/partnerSkills';
 import { SHOP_ITEMS, shopWins } from '../engine/shop';
-import { sosDans } from '../engine/reviewCare';
+import { sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
 import { divisionUnlocked } from '../engine/division';
 import { monsterPowerForDan } from '../engine/scale';
 import { rarityOf } from '../data/monsters';
@@ -166,7 +166,7 @@ export function MapScreen() {
       </dialog>}
       <footer className="world-map-footer">
         <p role="status" className={note ? 'world-map-message' : undefined}>
-          {note ?? (layout.nodes.some(({ dan }) => sos.has(dan)) ? '⚡ SOS！ モヤが ふえたよ！ おたすけ メダル さいだい15まい' : 'しまを タップして ぼうけんへ！')}
+          {note ?? (layout.nodes.some(({ dan }) => sos.has(dan)) ? `⚡ SOS！ モヤが ふえたよ！ おたすけ クリアで メダル ${SOS_MEDAL_CAP}まい` : 'しまを タップして ぼうけんへ！')}
         </p>
       </footer>
     </div>

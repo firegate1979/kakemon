@@ -1,14 +1,14 @@
 import { HapticButton } from '../components/HapticButton';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
 import { questRank, wallRank } from '../engine/enemyStars';
-import { isGraduated } from '../engine/challenge';
+import { adventureMedalCap, isGraduated } from '../engine/challenge';
 import { shopItem } from '../engine/shop';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
 import { divisionDans, divisionEncounter, makeDivisionQuestions } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
-import { sosDans } from '../engine/reviewCare';
+import { sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
 import { makeSansu, questionSymbol, sansuLevel } from '../engine/sansu';
 import type { Question } from '../engine/types';
 import { DailyCapsule } from '../components/daily';
@@ -54,7 +54,7 @@ import {
   type SugorokuNode,
   type SugorokuNodeId,
 } from '../engine/quest';
-import { FORECAST_LABEL, NUSHI_TILE, WALL_REWARD, wallEnemyId, wallWon, type WallTile } from '../engine/wall';
+import { FORECAST_LABEL, NUSHI_TILE, WALL_REWARD, wallEnemyId, wallMedals, wallWon, type WallTile } from '../engine/wall';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { BADGE_DROP, focusScrollOffset, piecePoint, questLayout, roadPath, TILE_DEPTH, tileBox } from '../layout/questLayout';
@@ -918,7 +918,7 @@ export function QuestScreen() {
                 <p className="event-desc">
                   ちょっと つよい てきと 12もん しょうぶ！
                   <br />
-                  {sos ? '⚡ おたすけ ボーナス・メダルは 15まいまで！' : cruise ? 'おさらいクルーズ・メダルは 8まいまで！' : 'クリアで メダルの チャンス＆サイコロ！'}
+                  {sos ? `⚡ おたすけ クリアで メダル ${SOS_MEDAL_CAP}まい！` : cruise ? `おさらいクルーズ・メダルは ${adventureMedalCap(false, true)}まいまで！` : 'クリアで メダルの チャンス＆サイコロ！'}
                 </p>
                 <div className="dialog-buttons">
                   <button
@@ -1044,12 +1044,12 @@ export function QuestScreen() {
                 <p className="wall-dialog-rule">
                   {isNushiModal ? 'たおせるまで つづく！ げんきが 0 に なる まえに たおそう！' : '9もん までに モヤを 0 に できたら かち！'}
                 </p>
-                {!outlook.won && (WALL_REWARD[wallModal].medals > 0 || WALL_REWARD[wallModal].mon) && (
+                {!outlook.won && (
                   <p className="wall-dialog-reward">
                     はじめて かつと：{' '}
                     <b>
                       {WALL_REWARD[wallModal].mon ? `${wallEnemyMon.name}（★2）＋ ` : ''}
-                      メダル {WALL_REWARD[wallModal].medals}
+                      メダル {wallMedals(wallModal, true, true, 0, 9)}〜{wallMedals(wallModal, true, true, 9, 9)}まい
                     </b>
                   </p>
                 )}

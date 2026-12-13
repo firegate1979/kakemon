@@ -158,8 +158,8 @@ describe('M3 てっぺん神殿', () => {
       const after = useGame.getState().save;
       expect(after.currentDan).toBe(early.currentDan);
       expect(after.stages).toEqual(early.stages);
-      expect(after.medals - early.medals).toBeGreaterThanOrEqual(15);
-      expect(after.medals - early.medals).toBeLessThanOrEqual(16);
+      expect(after.medals - early.medals).toBeGreaterThanOrEqual(9);
+      expect(after.medals - early.medals).toBeLessThanOrEqual(10);
       expect(after.advanced).toMatchObject({ templeCleared: true, templeCelebrated: true, d3Celebrated: true });
       expect(Object.keys(after.advanced.m3)).toHaveLength(9);
       useGame.getState().setAdvancedMode('m3', 'off');
