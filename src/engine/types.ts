@@ -33,6 +33,7 @@ export interface Question {
   a: number;
   b: number;
   prey?: boolean;
+  guest?: string;
   answer: number;
   choices: number[];
 }

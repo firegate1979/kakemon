@@ -753,7 +753,7 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
     ...(orbAdvanced ? { orbCount: orbs + 1, missOrb: true } : {}),
   };
   const event: MissEvent = { type: 'miss', chosen, correctAnswer: q.answer, orbAdvanced, orbs: orbsLit(state) };
-  if (s.firstAdventure || s.difficulty === 'easy' || opts.encounter || s.dizzy || field.every((e) => e.hp <= 0)) return { state, event };
+  if (currentQuestion(s).guest || s.firstAdventure || s.difficulty === 'easy' || opts.encounter || s.dizzy || field.every((e) => e.hp <= 0)) return { state, event };
 
   const unit = s.team.unit ?? BASE_UNIT;
   const streakMul = Math.min(1 + s.misses * 0.5, s.difficulty === 'hard' ? 2.5 : 2);
@@ -816,7 +816,7 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
 export function answer(s: BattleState, choice: number, opts: AnswerOptions = {}): { state: BattleState; event: BattleEvent } {
   if (s.finished) throw new Error('battle already finished');
   const q = currentQuestion(s);
-  const usedHint = s.hintUsed || opts.usedHint === true;
+  const usedHint = !!q.guest || s.hintUsed || opts.usedHint === true;
   if (choice !== q.answer) return answerMiss(s, q, choice, opts, usedHint);
 
   const retry = s.misses > 0;

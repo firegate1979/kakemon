@@ -1,3 +1,4 @@
+import { ParentMastery } from './ParentMastery';
 import { shopItem } from '../engine/shop';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
@@ -21,7 +22,6 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const save = useGame((s) => s.save);
   const setReducedFx = useGame((s) => s.setReducedFx);
   const setDifficulty = useGame((s) => s.setDifficulty);
-  const setSansuMode = useGame((s) => s.setSansuMode);
   const setQuickPace = useGame((s) => s.setQuickPace);
   const setWallThrill = useGame((s) => s.setWallThrill);
   const resetAll = useGame((s) => s.resetAll);
@@ -91,7 +91,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
     if (!file) return;
     void file.text().then(tryImport, () => setBackupNote('ファイルを読めませんでした。'));
   };
-  const [tab, setTab] = useState<0 | 1>(0); // たてむきだけ: 2つの列をタブで切りかえる
+  const [tab, setTab] = useState<0 | 1 | 2>(0);
 
   const recent = save.log.slice(-6).reverse();
   const totalSeconds = save.log.reduce((s, r) => s + r.seconds, 0);
@@ -108,15 +108,17 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="parent-tabs">
-          <button className={`btn btn-small${tab === 0 ? ' btn-on' : ''}`} onClick={() => setTab(0)}>
-            プレイ記録
+          <button className={`btn btn-small${tab === 0 ? ' btn-on' : ''}`} onClick={() => setTab(0)} aria-pressed={tab !== 2 && tab === 0}><span className="parent-tab-wide">記録・設定</span><span className="parent-tab-narrow">プレイ記録</span>
           </button>
-          <button className={`btn btn-small${tab === 1 ? ' btn-on' : ''}`} onClick={() => setTab(1)}>
+          <button className={`btn btn-small${tab === 1 ? ' btn-on' : ''}`} onClick={() => setTab(1)} aria-pressed={tab === 1}>
             定着・設定
+          </button>
+          <button className={'btn btn-small' + (tab === 2 ? ' btn-on' : '')} onClick={() => setTab(2)} aria-pressed={tab === 2}>
+            四則習熟マップ
           </button>
         </div>
 
-        <div className={`parent-body parent-tab-${tab}`} data-scroll>
+        {tab === 2 ? <ParentMastery save={save} /> : <div className={`parent-body parent-tab-${tab}`} data-scroll>
           <section className="parent-col" data-scroll>
             <h3>プレイ記録</h3>
             <ul className="parent-stats">
@@ -252,17 +254,6 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <span className="toggle-knob" />
                 <span className="toggle-text">{save.wallThrill ? 'ON' : 'OFF'}</span>
               </button>
-            </div>
-            <div className="parent-row parent-row-stack">
-              <div>
-                <b>いろんな けいさんを まぜる</b>
-                <p>2回目からのぼうけんで、ふつうはたしひき3〜4問。わりざんをおぼえたら、たしひきとわりざんで4〜5問になります。おおいはさらに1問、やさしいは2問で、たしひきの難しさをおさえます。</p>
-              </div>
-              <span className="segmented" role="group" aria-label="いろんな けいさんを まぜる">
-                {([['off', 'OFF'], ['easy', 'やさしい'], ['normal', 'ふつう'], ['more', 'おおい']] as const).map(([mode, label]) => (
-                  <button key={mode} className={`segmented-btn${save.sansuMode === mode ? ' segmented-on' : ''}`} onClick={() => setSansuMode(mode)} aria-pressed={save.sansuMode === mode}>{label}</button>
-                ))}
-              </span>
             </div>
             <div className="parent-row parent-row-stack">
               <b>はやうちの めやす</b>
@@ -442,7 +433,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             </div>
             <p className="parent-note">データはこの端末の中（localStorage）だけに保存され、外部には送信されません。音は一切出ません。</p>
           </section>
-        </div>
+        </div>}
       </div>
     </div>
   );

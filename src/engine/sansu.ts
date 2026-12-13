@@ -6,6 +6,7 @@ export type SansuOp = 'add' | 'sub';
 export interface SansuProgress {
   level: QuestionLevel;
   recent: boolean[];
+  byOp?: Partial<Record<SansuOp, boolean[]>>;
   atLevel: boolean[];
   missStreak?: number;
 }
@@ -23,23 +24,32 @@ export function cleanSansu(value?: Partial<SansuProgress>, legacy = false): Sans
     return { level: proven ? mapped : 1, recent, atLevel: [] };
   }
   const missStreak = value?.missStreak;
+  const add = scores(value?.byOp?.add, 10);
+  const sub = scores(value?.byOp?.sub, 10);
   return {
     level: level !== undefined && QUESTION_LEVELS.includes(level) ? level : 0,
     recent,
+    ...(add.length || sub.length ? { byOp: { add, sub } } : {}),
     atLevel: scores(value?.atLevel, 5),
     ...(missStreak === 1 || missStreak === 2 ? { missStreak } : {}),
   };
 }
 
-export function sansuLevel(mode: SansuMode, progress: SansuProgress): QuestionLevel {
+export function sansuLevel(mode: SansuMode, progress: SansuProgress, fixed?: QuestionLevel | null): QuestionLevel {
+  if (fixed != null) return fixed;
   return mode === 'easy' && progress.level > 3 ? 3 : progress.level;
 }
 
-export function recordSansu(progress: SansuProgress, results: readonly QuestionResult[]): SansuProgress {
+export function recordSansu(progress: SansuProgress, results: readonly QuestionResult[], fixed?: QuestionLevel | null): SansuProgress {
   const arithmetic = results.filter((r) => r.op === 'add' || r.op === 'sub');
   if (arithmetic.length === 0) return progress;
   let { level, atLevel, missStreak = 0 } = progress;
   const recent = [...progress.recent, ...arithmetic.map((r) => r.firstTryCorrect)].slice(-10);
+  const byOp = { ...progress.byOp };
+  for (const op of ['add', 'sub'] as const) {
+    byOp[op] = [...(byOp[op] ?? []), ...arithmetic.filter((r) => r.op === op).map((r) => r.firstTryCorrect)].slice(-10);
+  }
+  if (fixed != null) return { ...progress, recent, byOp };
   for (const result of arithmetic) {
     if (result.level !== level) continue;
     missStreak = result.firstTryCorrect ? 0 : missStreak + 1;
@@ -58,7 +68,7 @@ export function recordSansu(progress: SansuProgress, results: readonly QuestionR
       missStreak = 0;
     }
   }
-  return { level, recent, atLevel, ...(missStreak ? { missStreak } : {}) };
+  return { level, recent, byOp, atLevel, ...(missStreak ? { missStreak } : {}) };
 }
 
 export function sansuQuestion(op: SansuOp, level: QuestionLevel, a: number, b: number, rng: Rng): Question {

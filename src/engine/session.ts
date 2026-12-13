@@ -1,6 +1,6 @@
 import { dungeonRank, minionStars, type EncounterRank, type EnemyStars } from './enemyStars';
-import { arithmeticBlend } from './curriculum';
-import { makeDivisionQuestions, type DivisionSource } from './division';
+import { arithmeticBlend, type MathMix } from './curriculum';
+import { divisionQuestion, makeDivisionQuestions, type DivisionSource } from './division';
 import { markPrey, type MissedFact } from './battleBonuses';
 import { makeSansu, sansuLevel, type SansuMode, type SansuProgress } from './sansu';
 import { initialMastery } from './mastery';
@@ -9,7 +9,7 @@ import { shuffle, type Rng } from './rng';
 import { STAGE_ORDER } from '../data/stages';
 import type { MonType, Rarity } from '../data/monsters';
 import { BASE_UNIT, hpUnitOf, islandPower, unitOf } from './scale';
-import { DAN, isMultiplication, MULTIPLIERS, type MasteryMap, type Question, type QuestionOp, type QuestionResult } from './types';
+import { DAN, isMultiplication, MULTIPLIERS, type MasteryMap, type Question, type QuestionLevel, type QuestionOp, type QuestionResult } from './types';
 
 /** ぼうけん1回の問題数（かならず 12問 出る）。 */
 export const SESSION_LENGTH = 12;
@@ -238,7 +238,9 @@ const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : 
 
 export interface PlanOptions {
   encounter?: EncounterRank;
-  sansu?: { mode: SansuMode; progress: SansuProgress };
+  sansu?: { mode: SansuMode; progress: SansuProgress; fixed?: QuestionLevel | null; mix?: MathMix };
+  care?: ReviewSource & { setbacks?: readonly number[]; sos?: boolean };
+  guest?: { dan: number; id: string };
   division?: DivisionSource;
   firstAdventure?: boolean;
   arithmeticVenue?: 'dungeon' | 'calculation';
@@ -418,7 +420,7 @@ export function resultsByDan(questions: readonly Question[], results: readonly Q
   results.forEach((r, i) => {
     // 問題が わからない 結果は いまの しまの もの（1つも すてない）
     const question = questions[repeat ? i % questions.length : i];
-    if (!isMultiplication(r.op) || !isMultiplication(question?.op)) return;
+    if (question?.guest || !isMultiplication(r.op) || !isMultiplication(question?.op)) return;
     const dan = question?.a ?? fallbackDan;
     const list = out.get(dan);
     if (list) list.push(r);
@@ -438,19 +440,52 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
   const mixed = (opts.mix?.length ?? 0) > 1;
   const first = !opts.arithmeticVenue && !mixed && (opts.firstAdventure ?? isFirstEver(mastery));
   // おさらいなし（さいしょの しま）は いままでと まったく 同じ 出題。おさらいの 選択肢は その問題の だんから 作る
+  const care = first ? undefined : opts.care;
+  const review = care && !care.sos && care.dan !== dan ? care : opts.review;
   const slots: Slot[] = mixed
     ? buildMixOrder(opts.mix ?? [], rng)
-    : !first && opts.review
-      ? buildReviewOrder(mastery, opts.review, dan, rng)
+    : !first && review && !care?.sos
+      ? buildReviewOrder(mastery, review, dan, rng)
       : buildOrder(first ? initialMastery() : mastery, rng).map((b) => ({ dan, b }));
   const questions = slots.map((slot) => makeQuestion(slot.b, ADVENTURE_CHOICES, rng, slot.dan));
-  if (opts.sansu && !first) {
-    const { mode, progress } = opts.sansu;
+  const reservedCare = new Set<number>();
+  let pairedDivision = false;
+  if (care) {
+    const inner = slots.map((slot, i) => ({ ...slot, i })).slice(1, -1);
+    const repeated = inner.filter((slot) => slots.filter((q) => q.dan === slot.dan && q.b === slot.b).length > 1);
+    const eligible = opts.division?.dans.includes(care.dan) === true;
+    const weak = byWeakness(care.mastery, rng).sort((a, b) =>
+      Number(care.setbacks?.includes(b)) - Number(care.setbacks?.includes(a)));
+    if (care.sos && eligible) {
+      // SOS revisits all nine products and three inverses from the same island.
+      const inverses = weak.slice(0, 3).map((b) => divisionQuestion(care.dan, b, rng));
+      const products = shuffle(rng, MULTIPLIERS).map((b) => makeQuestion(b, ADVENTURE_CHOICES, rng, care.dan));
+      questions.splice(0, SESSION_LENGTH, ...products.slice(0, 3), inverses[0], ...products.slice(3, 6), inverses[1],
+        ...products.slice(6, 8), inverses[2], products[8]);
+      [3, 7, 10].forEach((i) => reservedCare.add(i));
+    } else {
+      const home = inner.filter((slot) => slot.dan === care.dan);
+      const candidates = [...home, ...repeated, ...inner];
+      const product = home.find((slot) => slot.b === weak[0]) ?? candidates[0];
+      const inverse = eligible ? candidates.find((slot) => slot.i !== product.i) : undefined;
+      questions[product.i] = makeQuestion(weak[0], ADVENTURE_CHOICES, rng, care.dan);
+      reservedCare.add(product.i);
+      if (inverse) {
+        questions[inverse.i] = divisionQuestion(care.dan, weak[0], rng);
+        reservedCare.add(inverse.i);
+        pairedDivision = true;
+      }
+    }
+  }
+  if (opts.sansu && !first && !care?.sos) {
+    const { mode, progress, fixed, mix } = opts.sansu;
     const hasDivision = (opts.division?.dans.length ?? 0) > 0;
-    const ops = arithmeticBlend(mode, progress, hasDivision, opts.arithmeticVenue ?? 'adventure', rng);
-    const level = sansuLevel(mode, progress);
+    const ops = arithmeticBlend(mode, progress, hasDivision, opts.arithmeticVenue ?? 'adventure', rng, mix);
+    if (pairedDivision && ops.includes('div')) ops.splice(ops.indexOf('div'), 1);
+    const level = sansuLevel(mode, progress, fixed);
+    const available = slots.slice(1, -1).map((_, i) => i + 1).filter((i) => !reservedCare.has(i));
+    ops.splice(available.length);
     const divisions = opts.division ? makeDivisionQuestions(opts.division, ops.filter((op) => op === 'div').length, rng) : [];
-    const available = slots.slice(1, -1).map((_, i) => i + 1);
     // 島の未習得の九九を優先しながら、混ぜる問題をなるべく均等に置く。
     const reserved = new Set([slots[0], slots.at(-1)!].filter((slot) => slot.dan === dan).map((slot) => slot.b));
     const priority = slots.map(({ dan: slotDan, b }) =>
@@ -472,7 +507,11 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
       questions[i] = op === 'div' ? divisions.shift()! : makeSansu(rng, level, dan, op);
     });
   }
-  if (opts.prey && !first) markPrey(questions, opts.prey.history, opts.prey.limit, rng, opts.division?.dans);
+  if (opts.prey && !first) markPrey(questions, opts.prey.history, opts.prey.limit, rng, opts.division?.dans, reservedCare);
+  if (opts.guest && !first && !opts.arithmeticVenue && !care?.sos) {
+    const entry = [1, 2, 5][Math.floor(rng() * 3)];
+    questions[SESSION_LENGTH - 1] = { ...makeQuestion(entry, ADVENTURE_CHOICES, rng, opts.guest.dan), guest: opts.guest.id };
+  }
   // てきの モヤは こたえの 数と つりあう だんに 合わせる（ミックス出題は 平均の だん）
   const scaleDan = mixed ? mixScaleDan(slots) : dan;
   const tierAt = (i: number): EnemyTier | null => {

@@ -27,6 +27,7 @@ import { useGame } from '../store/gameStore';
 export function ResultScreen() {
   const save = useGame((s) => s.save);
   const summary = useGame((s) => s.summary);
+  const selectIsland = useGame((s) => s.selectIsland);
   const go = useGame((s) => s.go);
   const setFusionBase = useGame((s) => s.setFusionBase);
   const [kukuShown, setKukuShown] = useState(false);
@@ -119,6 +120,7 @@ export function ResultScreen() {
   // ぬしを たおして ひらいた 次の しま
   const newIsland = summary.unlockedDan !== null && summary.unlockedDan !== undefined ? stageOf(summary.unlockedDan) : null;
   const review = summary.review;
+  const scout = save.upwardInvites ? summary.scoutDan : undefined;
   // きょうの ダンジョン: はじめての クリアは たからばこ（れんしゅうは きろく だけ）
   const dungeon = summary.dungeon;
   const dungeonTheme = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
@@ -219,11 +221,11 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 580 - (summary.landfall || summary.graduatedDans?.length ? 42 : 0) - (notice ? 68 : 0) - (!retreated && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (retreated ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 580 - (scout !== undefined ? 86 : 0) - (summary.landfall || summary.graduatedDans?.length ? 42 : 0) - (notice ? 68 : 0) - (!retreated && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (retreated ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
-    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${retreated ? ' result-retreat' : ''}`}>
+    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${retreated ? ' result-retreat' : ''}${scout !== undefined ? ' result-with-scout' : ''}`}>
       <Backdrop variant={wallLost ? 'boss' : dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
       <header className="home-head">
         {retreated ? (
@@ -255,6 +257,11 @@ export function ResultScreen() {
       <div className="result-challenge" aria-live="polite">
         {summary.graduatedDans?.map((graduated) => <strong key={graduated} className="graduation-ribbon">🎓 {graduated}のしま マスターそつぎょう！</strong>)}
         {summary.landfall && <strong className="landfall-result">🎁 はつじょうりく タマゴばこ <br />{MONS[summary.landfall.id].name} ＋メダル{LANDFALL_MEDALS}</strong>}
+        {summary.rescuedIsland && <strong className="graduation-ribbon">⚡ モヤが はれたよ！ おたすけ だいせいこう！</strong>}
+        {summary.guest && <strong className="graduation-ribbon">
+          ✨ {MONS[summary.guest.id].name}{summary.guest.joined ? 'が ひとあしさきに なかまに！'
+            : summary.guest.medals > 0 ? 'から メダル +' + summary.guest.medals + '！' : 'が あそびに きたよ！'}
+        </strong>}
         {summary.starVictory && <strong className="graduation-ribbon">👑 ★5 げきは！</strong>}
         {retreated && (summary.enemyStars ?? 1) >= 3 && <div className="challenge-reward">
           <EnemyStarBadge stars={summary.enemyStars!} compact /> なかまを そだてて リベンジしよう！
@@ -263,6 +270,18 @@ export function ResultScreen() {
         {summary.challengeEquipment && <span className="challenge-reward">🔥 {shopItem(summary.challengeEquipment.id)?.name} ゲット！</span>}
         {summary.challengeShard && <span className="challenge-reward">🔥 🌈しんわの かけら +1</span>}
       </div>
+
+      {scout !== undefined && (
+        <section className="scout-invite" aria-label="あいぼうの おさそい">
+          <Mon id={partnerId} size={64} className="scout-partner" bob={!save.reducedFx} />
+          <div className="scout-bubble">
+            <p>{dan}のだん バッチリだね！ ✨ つぎの しまに つよい かけモンを みつけたよ！</p>
+            <button className="btn scout-button" onClick={() => selectIsland(scout)}>
+              🌟 {scout}のしまへ いってみる！
+            </button>
+          </div>
+        </section>
+      )}
 
       <div className="result-main">
         <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>

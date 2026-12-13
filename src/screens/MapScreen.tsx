@@ -2,6 +2,7 @@ import { Mon } from '../monsters/Mon';
 import { frontierDan, isGraduated, nextPreviewDan } from '../engine/challenge';
 import { PARTNER_SKILLS } from '../engine/partnerSkills';
 import { SHOP_ITEMS, shopWins } from '../engine/shop';
+import { sosDans } from '../engine/reviewCare';
 import { divisionUnlocked } from '../engine/division';
 import { monsterPowerForDan } from '../engine/scale';
 import { rarityOf } from '../data/monsters';
@@ -33,6 +34,7 @@ export function MapScreen() {
   const layout = worldMapLayout(continent, portrait, h);
   const open = new Set(STAGES.filter((s) => s.playable && stageProgress(save, s.dan).unlocked).map((s) => s.dan));
   const next = frontierDan(save);
+  const sos = new Set(sosDans(save));
   const previewDan = nextPreviewDan(save);
   const previewStage = previewDan === null ? null : stageOf(previewDan);
   const previewRare = previewStage?.wildIds.find((id) => rarityOf(id) === 3);
@@ -92,7 +94,7 @@ export function MapScreen() {
           const total = collectible.length + Number(!!stage.bossId);
           const found = ownedCount(save.collection, collectible) + Number(progress.bossDefeated);
           const status = locked ? (peek ? 'つぎのしま チラみせ' : stage.playable ? 'モヤの 中' : 'じゅんびちゅう')
-            : [here && 'いま ここ', target && 'さいぜんせん ボーナス', graduated && 'マスターそつぎょう', `ずかん ${found}/${total}`].filter(Boolean).join('、');
+            : [here && 'いま ここ', target && 'さいぜんせん ボーナス', sos.has(dan) ? 'SOS！ モヤが ふえたよ！ おたすけボーナス' : graduated && 'マスターそつぎょう', `ずかん ${found}/${total}`].filter(Boolean).join('、');
           return (
             <button key={dan} type="button" data-dan={dan} data-locked={locked} aria-current={here ? 'location' : undefined}
               aria-label={`${dan}のだん ${stage.place}、${stage.type}、${status}`}
@@ -103,7 +105,8 @@ export function MapScreen() {
                   {dan}
                   {peek && stage.bossId && <span className="map-peek-silhouette"><Mon id={stage.bossId} size={31} silhouette />{previewRare && <Mon id={previewRare} size={24} silhouette />}</span>}
                   {target && <svg className="world-map-flag" viewBox="0 0 34 34"><path d="M8 31V4h23l-7 7 7 8H8" fill="#ffdc65" stroke="#233255" strokeWidth="2.6" strokeLinejoin="round" /></svg>}
-                  {graduated && <span className="world-map-crown"><CrownIcon size={26} /></span>}
+                  {sos.has(dan) ? <span className="world-map-sos">⚡ SOS！</span>
+                    : graduated && <span className="world-map-crown"><CrownIcon size={26} /></span>}
                 </span>
                 <span className="world-map-caption">
                   <span className="world-map-place">{stage.place}</span>
@@ -137,7 +140,7 @@ export function MapScreen() {
       </dialog>}
       <footer className="world-map-footer">
         <p role="status" className={note ? 'world-map-message' : undefined}>
-          {note ?? 'しまを タップして ぼうけんへ！'}
+          {note ?? (layout.nodes.some(({ dan }) => sos.has(dan)) ? '⚡ SOS！ モヤが ふえたよ！ おたすけ メダル さいだい15まい' : 'しまを タップして ぼうけんへ！')}
         </p>
       </footer>
     </div>

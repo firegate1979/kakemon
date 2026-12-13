@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Backdrop } from '../components/ui';
 import { PARTNER_KEYS, partnerMonId } from '../data/monsters';
 import { stageOf } from '../data/stages';
@@ -10,6 +10,7 @@ import { ParentMenu } from './ParentMenu';
 
 const LOGO_TAPS = 5;
 const LOGO_WINDOW_MS = 3000;
+const PARENT_HOLD_MS = 900;
 
 export function TitleScreen() {
   const save = useGame((s) => s.save);
@@ -19,14 +20,23 @@ export function TitleScreen() {
   const [confirmNew, setConfirmNew] = useState(false);
   const { portrait } = useStage();
   const taps = useRef<number[]>([]);
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHold = () => clearTimeout(hold.current);
+  useEffect(() => () => clearTimeout(hold.current), []);
   const hasSave = hasSaveData(save);
 
   // ロゴを5回タップ → 保護者用かくしメニュー
   const onLogo = () => {
     if (confirmNew) return;
+    cancelHold();
+    hold.current = setTimeout(() => {
+      taps.current = [];
+      setMenu(true);
+    }, PARENT_HOLD_MS);
     const now = performance.now();
     taps.current = [...taps.current.filter((t) => now - t < LOGO_WINDOW_MS), now];
     if (taps.current.length >= LOGO_TAPS) {
+      cancelHold();
       taps.current = [];
       setMenu(true);
     }
@@ -39,7 +49,7 @@ export function TitleScreen() {
   return (
     <div className={`screen title-screen${hasSave ? ' title-has-save' : ''}`}>
       <Backdrop variant="day" />
-      <div className="title-logo" onPointerDown={onLogo}>
+      <div className="title-logo" onPointerDown={onLogo} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}>
         <svg viewBox="0 0 760 240" width={760} height={240} aria-label="かけモン">
           <defs>
             <linearGradient id="logo-fill" x1="0" y1="0" x2="0" y2="1">

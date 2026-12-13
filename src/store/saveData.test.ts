@@ -509,16 +509,19 @@ describe('セーブデータの後方互換', () => {
         'dupStreak',
         'evoPoints',
         'plus',
+        'fixedSansuLevel',
         'gachaCount',
         'introDans',
         'introDone',
         'lastFusion',
         'log',
         'masteryByDan',
+        'mathMix',
         'medals',
         'missedFacts',
         'personalTimes',
         'quickPace',
+        'reviewCare',
         'sansu',
         'sansuMode',
         'partner',
@@ -535,6 +538,7 @@ describe('セーブデータの後方互換', () => {
         'stages',
         'stamps',
         'totalMedals',
+        'upwardInvites',
         'wallThrill',
       ].sort(),
     );
@@ -772,4 +776,22 @@ describe('すごろくマップの セーブ（v5）: 後方互換と こわれ�
     expect(dirty.stages[1].sugorokuBranch).toBeUndefined();
     expect(dirty.stages[1].sugorokuClaimed).toEqual(['n1']);
   });
+});
+
+it('v10 の四則設定と学習記録を保持し、復習時計とオーバーライドを安全に初期化する', () => {
+  const save = mergeSave({
+    saveVersion: 10, sansuMode: 'more', sessionCount: 80, medals: 42,
+    sansu: { level: 3, recent: [true, false], atLevel: [] },
+  });
+  expect(save).toMatchObject({
+    sansuMode: 'more', mathMix: 'generous', sessionCount: 80, medals: 42,
+    fixedSansuLevel: null, upwardInvites: true, sansu: { level: 3, recent: [true, false] },
+    reviewCare: { completed: 0, lastPlayed: {}, setbacks: {} },
+  });
+  const mixed = mergeSave({ ...save, fixedSansuLevel: 5, upwardInvites: false,
+    reviewCare: { completed: 9, lastPlayed: { 1: 2, 10: 15 }, setbacks: { 1: [2, 2, 50] } } });
+  expect(mixed).toMatchObject({ fixedSansuLevel: 5, upwardInvites: false,
+    reviewCare: { completed: 9, lastPlayed: { 1: 2 }, setbacks: { 1: [2] } } });
+  expect(mixed.reviewCare.lastPlayed[10]).toBeUndefined();
+  expect(mergeSave(mixed)).toEqual(mixed);
 });

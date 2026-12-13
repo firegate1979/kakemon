@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
 import { divisionDans, divisionEncounter, makeDivisionQuestions } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
+import { sosDans } from '../engine/reviewCare';
 import { makeSansu, questionSymbol, sansuLevel } from '../engine/sansu';
 import type { Question } from '../engine/types';
 import { DailyCapsule } from '../components/daily';
@@ -159,6 +160,7 @@ export function QuestScreen() {
   const needBranch = needsBranchChoice(at, progress.sugorokuBranch, walls, progress.bossDefeated);
   const canSwitchBranch = SUGOROKU_MAP[at].step <= SUGOROKU_MAP[SUGOROKU_FORK_NODE].step && !progress.bossDefeated;
   const remainingSteps = stepsToGoal(at);
+  const sos = sosDans(save).includes(dan);
   const cruise = isGraduated(save, dan);
 
   const [note, setNote] = useState<string | null>(null);
@@ -172,7 +174,7 @@ export function QuestScreen() {
   const [calculationHint, setCalculationHint] = useState(false);
   const [calculationMiss, setCalculationMiss] = useState(false);
   const showCalculation = (node: SugorokuNodeId, tile: CalculationTile) => {
-    const level = sansuLevel(save.sansuMode, save.sansu);
+    const level = sansuLevel(save.sansuMode, save.sansu, save.fixedSansuLevel);
     const question = useGame.getState().save.stages[dan]?.sugorokuClaimed?.includes(node)
       ? null
       : tile === 'division'
@@ -446,6 +448,11 @@ export function QuestScreen() {
         <header className="home-head">
           <h1 className="home-title outlined">{island.name}</h1>
           <div className="quest-head-status">
+            {sos && (
+              <button className="btn btn-small sos-quest" onClick={() => startBattle('adventure', { kind: 'quest', tile: 1 })}>
+                ⚡ SOS！ おたすけへ
+              </button>
+            )}
             <span className="quest-goal-pill">
               {progress.bossDefeated ? 'ぬし クリア！' : remainingSteps === 0 ? 'ぬしの まえ！' : `ぬしまで あと ${remainingSteps}マス`}
             </span>
@@ -705,7 +712,7 @@ export function QuestScreen() {
             <button className="btn btn-primary quest-main-btn btn-ready" onClick={onAdventureButton} disabled={busy}>
               <AdventureIcon size={stage.portrait ? 30 : 42} />
               <span className="quest-main-text">
-                <span className="btn-main">{cruise ? 'おさらいクルーズ' : 'ぼうけん（12もん）'}</span>
+                <span className="btn-main">{sos ? '⚡ おたすけ ぼうけん' : cruise ? 'おさらいクルーズ' : 'ぼうけん（12もん）'}</span>
                 <span className="btn-sub">
                   {at === SUGOROKU_GOAL && !openBoss ? `あと ${9 - lit}もん おぼえると ぬし解放！` : 'クリアで サイコロ+1 ／ ノーミスで +2！'}
                 </span>
@@ -718,7 +725,7 @@ export function QuestScreen() {
             <button className="btn quest-sub-btn" onClick={onAdventureButton} disabled={busy}>
               <AdventureIcon size={stage.portrait ? 22 : 30} />
               <span>
-                <b>{cruise ? 'おさらいクルーズ' : 'ぼうけん'}</b>
+                <b>{sos ? '⚡ おたすけ ぼうけん' : cruise ? 'おさらいクルーズ' : 'ぼうけん'}</b>
                 <small>{stage.portrait ? 'サイコロ+1〜2' : '12もんで サイコロ+1〜2'}</small>
               </span>
               {dailyOpen && <DailyCapsule fog size={stage.portrait ? 26 : 34} />}
@@ -910,7 +917,7 @@ export function QuestScreen() {
                 <p className="event-desc">
                   ちょっと つよい てきと 12もん しょうぶ！
                   <br />
-                  {cruise ? 'おさらいクルーズ・メダルは 8まいまで！' : 'クリアで メダルの チャンス＆サイコロ！'}
+                  {sos ? '⚡ おたすけ ボーナス・メダルは 15まいまで！' : cruise ? 'おさらいクルーズ・メダルは 8まいまで！' : 'クリアで メダルの チャンス＆サイコロ！'}
                 </p>
                 <div className="dialog-buttons">
                   <button

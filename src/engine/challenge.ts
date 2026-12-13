@@ -1,14 +1,14 @@
 import { rarityOf } from '../data/monsters';
-import { PLAYABLE_DANS, stageOf } from '../data/stages';
+import { nextPlayableDan, PLAYABLE_DANS, stageOf } from '../data/stages';
 import type { Collection } from './gacha';
-import { allMastered } from './mastery';
+import { allMastered, masteredCount } from './mastery';
 import { awardEquipment } from './equipmentRewards';
 import type { Rng } from './rng';
 import { LIMITED_EQUIPMENT, type ShopState } from './shop';
 import type { MasteryMap } from './types';
 
 interface Progress {
-  stages: Readonly<Record<number, { unlocked: boolean; bossDefeated: boolean }>>;
+  stages: Readonly<Record<number, { unlocked: boolean; bossDefeated: boolean; graduationCelebrated?: boolean }>>;
   masteryByDan: Readonly<Record<number, MasteryMap>>;
 }
 
@@ -16,11 +16,31 @@ export const CHALLENGER_GOAL = 10;
 export const LANDFALL_MEDALS = 10;
 
 export function isGraduated(save: Progress, dan: number): boolean {
-  return save.stages[dan]?.bossDefeated === true && allMastered(save.masteryByDan[dan] ?? {});
+  return save.stages[dan]?.bossDefeated === true && (save.stages[dan]?.graduationCelebrated === true || allMastered(save.masteryByDan[dan] ?? {}));
 }
 
 export function frontierDan(save: Progress): number | null {
   return PLAYABLE_DANS.find((dan) => save.stages[dan]?.unlocked && !isGraduated(save, dan)) ?? null;
+}
+
+export function scoutDan(save: Progress, dan: number, completedAdventure: boolean, firstTry: number, quick: number): number | null {
+  const immediate = nextPlayableDan(dan);
+  const front = frontierDan(save);
+  const next = immediate !== null && save.stages[immediate]?.unlocked ? immediate
+    : front !== null && PLAYABLE_DANS.indexOf(front) > PLAYABLE_DANS.indexOf(dan) ? front : null;
+  const mastered = save.stages[dan]?.bossDefeated && masteredCount(save.masteryByDan[dan] ?? {}) >= 7;
+  return mastered || (completedAdventure && firstTry >= 10 && quick >= 4) ? next : null;
+}
+
+export function guestFor(save: Progress & { collection: Collection }, dan: number, rng: Rng) {
+  if (isGraduated(save, dan) || masteredCount(save.masteryByDan[dan] ?? {}) < 6) return undefined;
+  const next = nextPlayableDan(dan);
+  if (next === null) return undefined;
+  const pool = stageOf(next).wildIds.filter((id) => rarityOf(id) === 1);
+  const unseen = pool.filter((id) => !save.collection[id]?.seen && !save.collection[id]?.count);
+  if (!pool.length || (unseen.length < pool.length && rng() >= 0.5)) return undefined;
+  const candidates = unseen.length ? unseen : pool;
+  return { dan: next, id: candidates[Math.floor(rng() * candidates.length)] };
 }
 
 export function nextPreviewDan(save: Progress): number | null {

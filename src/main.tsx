@@ -22,6 +22,7 @@ import './styles-world-map.css';
 import './styles-shop.css';
 import './styles-division.css';
 import './styles-challenge.css';
+import './styles-mastery.css';
 
 installInputGuard();
 

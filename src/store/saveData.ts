@@ -1,5 +1,8 @@
 import { CHALLENGER_GOAL, isGraduated } from '../engine/challenge';
 import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engine/shop';
+import { cleanReviewCare, freshReviewCare, type ReviewCare } from '../engine/reviewCare';
+import type { MathMix } from '../engine/curriculum';
+import { QUESTION_LEVELS, type QuestionLevel } from '../engine/types';
 import { DIVISION_DANS, divisionUnlocked, type DivisionMastery } from '../engine/division';
 import { cleanSansu, DEFAULT_SANSU, type SansuMode, type SansuProgress } from '../engine/sansu';
 import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type QuickPace } from '../engine/battleBonuses';
@@ -88,7 +91,7 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
@@ -141,6 +144,10 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   powerUp: boolean;
   adventureRevenge: boolean;
   sansuMode: SansuMode;
+  mathMix: MathMix;
+  fixedSansuLevel: QuestionLevel | null;
+  upwardInvites: boolean;
+  reviewCare: ReviewCare;
   sansu: SansuProgress;
   quickPace: QuickPace;
   personalTimes: PersonalTimes;
@@ -216,6 +223,10 @@ export function freshSave(): SaveData {
     powerUp: false,
     adventureRevenge: false,
     sansuMode: 'normal',
+    mathMix: 'standard',
+    fixedSansuLevel: null,
+    upwardInvites: true,
+    reviewCare: freshReviewCare(),
     sansu: DEFAULT_SANSU,
     quickPace: 'normal',
     personalTimes: {},
@@ -516,7 +527,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     if (previous?.landfallClaimed === true || (beforeChallenge && (stage.bossDefeated || (stage.adventureStarted && completed)))) {
       stage.landfallClaimed = true;
     }
-    if (previous?.graduationCelebrated === true || (beforeChallenge && isGraduated({ stages, masteryByDan }, dan))) {
+    if (previous?.graduationCelebrated === true || isGraduated({ stages, masteryByDan }, dan)) {
       stage.graduationCelebrated = true;
     }
   }
@@ -525,6 +536,16 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   const introDans = Array.isArray(rest.introDans) ? STAGE_ORDER.filter((dan) => (rest.introDans as unknown[]).includes(dan)) : [];
   if (fromBefore && rest.introDone === true && !introDans.includes(LEGACY_DAN)) introDans.push(LEGACY_DAN);
 
+  const reviewCare = cleanReviewCare(rest.reviewCare);
+  if (!rest.reviewCare) {
+    // Old saves have mastery timestamps but no count of finished adventures.
+    // Begin the seven-session clock here and retain known post-graduation drops.
+    for (const dan of STAGE_ORDER) {
+      if (!stages[dan].graduationCelebrated) continue;
+      const setbacks = MULTIPLIERS.filter((b) => masteryByDan[dan][b].level === 1);
+      if (setbacks.length) reviewCare.setbacks[dan] = setbacks;
+    }
+  }
   const collection = awardKuku(cleanCollection(rest.collection), stages, masteryByDan);
   const legacyProgress = cleanFusionProgress(legacyFusionPoints, undefined, true);
   const progress = cleanFusionProgress(rest.evoPoints, rest.plus, count(rest.saveVersion) < 9);
@@ -573,6 +594,11 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     powerUp: rest.powerUp === true,
     adventureRevenge: rest.adventureRevenge === true,
     sansuMode: rest.sansuMode === 'off' || rest.sansuMode === 'easy' || rest.sansuMode === 'more' ? rest.sansuMode : 'normal',
+    mathMix: rest.mathMix === 'focus' || rest.mathMix === 'generous' || rest.mathMix === 'standard'
+      ? rest.mathMix : rest.sansuMode === 'more' ? 'generous' : rest.sansuMode === 'easy' ? 'focus' : 'standard',
+    fixedSansuLevel: rest.fixedSansuLevel != null && QUESTION_LEVELS.includes(rest.fixedSansuLevel) ? rest.fixedSansuLevel : null,
+    upwardInvites: rest.upwardInvites !== false,
+    reviewCare,
     sansu: cleanSansu(rest.sansu, beforeSansuStages),
     quickPace: rest.quickPace === 'relaxed' ? 'relaxed' : 'normal',
     personalTimes: cleanTimes(rest.personalTimes, beforeSansuStages),

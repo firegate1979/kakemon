@@ -1,14 +1,28 @@
 import { shuffle, type Rng } from './rng';
 import type { SansuMode, SansuOp, SansuProgress } from './sansu';
 
+export type MathMix = 'standard' | 'focus' | 'generous';
+
 export function arithmeticBlend(
   mode: SansuMode,
   progress: SansuProgress,
   division: boolean,
   venue: 'adventure' | 'dungeon' | 'calculation',
   rng: Rng,
+  mix?: MathMix,
 ): (SansuOp | 'div')[] {
   if (mode === 'off') return [];
+  if (mix) {
+    const count = venue === 'calculation' ? ({ focus: 4, standard: 7, generous: 9 })[mix]
+      : venue === 'dungeon' ? ({ focus: 1, standard: 3, generous: 5 })[mix]
+      : ({ focus: 1, standard: 2, generous: 4 })[mix];
+    const divided = division ? mix === 'focus' ? Number(rng() < 0.35)
+      : venue === 'calculation' ? Math.floor(count / 2) : mix === 'generous' ? 2 : 1 : 0;
+    const first = rng() < 0.5;
+    const arithmetic = Array.from({ length: count - divided }, (_, i): SansuOp =>
+      (i % 2 === 0) === first ? 'add' : 'sub');
+    return shuffle(rng, [...arithmetic, ...Array<'div'>(divided).fill('div')]);
+  }
   if (venue === 'calculation') {
     return shuffle(rng, division
       ? ['add', 'add', 'sub', 'sub', 'div', 'div', 'div', 'div']

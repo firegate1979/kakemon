@@ -1,10 +1,11 @@
 import { EnemyStarBadge } from '../components/ChallengeBadges';
-import { dungeonDans, frontierDan } from '../engine/challenge';
+import { dungeonDans, frontierDan, guestFor } from '../engine/challenge';
 import { questRank } from '../engine/enemyStars';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
 import { playHaptic, specialHaptic } from '../fx/haptics';
+import { dueDans, sosDans } from '../engine/reviewCare';
 import { divisionDans, divisionEncounter } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
 import { equipmentEffects } from '../engine/shop';
@@ -161,13 +162,16 @@ export function BattleScreen() {
   const strongMoya = !isBoss && venue.kind === 'quest' && venue.strong === true;
   const tier = tileTier(venue.kind === 'quest' ? venue.tile : 1);
   // おさらい: 2つめの しまからは、まえの しま（ひらいている時）の 3問が まざる
+  const sos = !isBoss && !dungeon && sosDans(save).includes(dan);
+  const careDan = sos ? dan : !isBoss && !firstAdventure ? dueDans(save)[0] : undefined;
   const reviewDan = prevDan(dan);
   const review = !isBoss && reviewDan !== null && stageOf(reviewDan).playable && stageProgress(save, reviewDan).unlocked ? { dan: reviewDan, mastery: masteryOf(save, reviewDan) } : undefined;
   // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
   // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう。ミックス出題の時は 問題の だんの 平均に そろえる
   const [equipment] = useState(() => save.shop.equipment);
   const [{ enemyIds, team, initial }] = useState(() => {
-    const mixSources = dungeon ? dans.map((d) => ({ dan: d, mastery: masteryOf(save, d) })) : [];
+    const reviewDans = dungeon && careDan !== undefined ? [...new Set([...dans, careDan])] : dans;
+    const mixSources = dungeon ? reviewDans.map((d) => ({ dan: d, mastery: masteryOf(save, d) })) : [];
     const mixed = mixSources.length > 1;
     // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
     const pool = mixed ? mixSources.flatMap((s) => stageOf(s.dan).wildIds) : island.wildIds;
@@ -178,7 +182,10 @@ export function BattleScreen() {
       dan,
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review: dungeon ? undefined : review,
-      sansu: { mode: save.sansuMode, progress: save.sansu },
+      sansu: { mode: save.sansuMode, progress: save.sansu, fixed: save.fixedSansuLevel, mix: save.mathMix },
+      care: careDan === undefined ? undefined
+        : { dan: careDan, mastery: masteryOf(save, careDan), setbacks: save.reviewCare.setbacks[careDan], sos },
+      guest: !isBoss && !dungeon && !sos && !firstAdventure && save.upwardInvites ? guestFor(save, dan, Math.random) : undefined,
       division: { dans: divisionDans(save.stages), mastery: save.divMasteryByDan },
       firstAdventure,
       encounter: dungeon ? undefined : questRank(dan, tier.level, strongMoya, firstAdventure),
@@ -425,7 +432,7 @@ export function BattleScreen() {
     if (!retryQuestion) {
       // であい: おぼえ度0の問題は、ブロック図を最初から見せる
       // （おさらいの 問題は その だんの おぼえ度で 見る）
-      const auto = !isNushi && (firstAdventure || isEncounter(question));
+      const auto = !isNushi && (!!question.guest || firstAdventure || isEncounter(question));
       if (auto) s = markHint(s);
       battleRef.current = s;
       setHintOpen(auto);
@@ -460,6 +467,8 @@ export function BattleScreen() {
     setBanner(
       revenge && state.enemyIndex === 0
         ? 'リベンジ！ モヤが 10% うすいよ！'
+        : sos && state.enemyIndex === 0
+        ? '⚡ おたすけ ボーナス！ モヤを はらそう！'
         : isNushi
         ? `${island.name}の ぬし ${name}${withMinions}！`
         : wallTile !== null
@@ -1697,7 +1706,7 @@ export function BattleScreen() {
         <div className={`question-panel${q.a > 10 ? ' question-three-digits' : ''}${showQuestion ? '' : ' question-hidden'}`}>
           {q.prey ? (
             <span className="q-review q-prey">{phase === 'anim' && revealed && picked === q.answer && battleRef.current.results.at(-1)?.preyCleared ? '🎯にがてこくふく！' : '🎯えもの！'}</span>
-          ) : isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
+          ) : !q.guest && isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
           <span key={qKey} className="question-inner">
             <span className="q-num">{q.a}</span>
             <span className="q-op">{questionSymbol(q.op)}</span>
@@ -1904,7 +1913,13 @@ export function BattleScreen() {
           })}
 
         {hintOpen && showQuestion && (
-          <div className={`hint-card${isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${phase === 'teach' ? ' hint-teach' : ''}`}>
+          <div className={`hint-card${isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${q.guest ? ' hint-guest' : ''}${phase === 'teach' ? ' hint-teach' : ''}`}>
+            {q.guest && (
+            <span className="guest-banner" role="status">
+              <span className="guest-portrait"><Mon id={q.guest} size={55} bob={!reduced} /></span>
+              <span>✨ つぎの しまから あそびに きた！<small>{MONS[q.guest].name} ・ はんげき なし</small></span>
+            </span>
+            )}
             {isMultiplication(q.op) ? <>
             {/* ブロックは「だんの 数」この れつ。10この れつは 小さく ならべる（とびかぞえの 字は そのまま） */}
             <BlockDiagram

@@ -36,7 +36,7 @@ export function recordTimes(times: PersonalTimes, questions: readonly Question[]
   results.forEach((result, i) => {
     const question = questions[i];
     const ms = result.elapsedMs;
-    if (!question || !result.firstTryCorrect || result.usedHint || ms === undefined || ms < 250 || ms > 60000) return;
+    if (!question || question.guest || !result.firstTryCorrect || result.usedHint || ms === undefined || ms < 250 || ms > 60000) return;
     const group = timeGroup(question);
     const previous = updated[group] ?? baseTime(group);
     updated[group] = Math.round(previous * 0.8 + ms * 0.2);
@@ -88,7 +88,7 @@ export function recordMissedFacts(previous: readonly MissedFact[], questions: re
   const updated = new Map(previous.map((q) => [factKey(q), q]));
   results.forEach((result, i) => {
     const q = questions[i];
-    if (!q) return;
+    if (!q || q.guest) return;
     const key = factKey(q);
     if (result.firstTryCorrect && !q.prey) return;
     updated.delete(key);
@@ -97,7 +97,7 @@ export function recordMissedFacts(previous: readonly MissedFact[], questions: re
   return [...updated.values()].slice(-PREY_HISTORY_SIZE);
 }
 
-export function markPrey(questions: Question[], history: readonly MissedFact[], limit: number, rng: Rng, eligibleDivisionDans: readonly number[] = []): void {
+export function markPrey(questions: Question[], history: readonly MissedFact[], limit: number, rng: Rng, eligibleDivisionDans: readonly number[] = [], protectedSlots: ReadonlySet<number> = new Set()): void {
   let remaining = limit;
   // A fact already in this plan can become prey without replacing any island question.
   for (const fact of history.slice().reverse()) {
@@ -114,14 +114,14 @@ export function markPrey(questions: Question[], history: readonly MissedFact[], 
     if (questions.some((q) => factKey(q) === factKey(fact))) continue;
     if (fact.op === 'div') {
       if (!eligibleDivisionDans.includes(fact.b) || !isDivisionFact(fact.a, fact.b)) continue;
-      const i = questions.findIndex((q) => q.op === 'div' && !q.prey);
+      const i = questions.findIndex((q, i) => q.op === 'div' && !q.prey && !protectedSlots.has(i));
       if (i === -1) continue;
       questions[i] = { ...divisionQuestion(fact.b, fact.a / fact.b, rng), prey: true };
       remaining -= 1;
       continue;
     }
     if (fact.op !== 'add' && fact.op !== 'sub') continue;
-    const i = questions.findIndex((q, index) => index > 0 && index < questions.length - 1 && !q.prey && q.op === fact.op && q.level === fact.level && (q.a < 100 || fact.a >= 100));
+    const i = questions.findIndex((q, index) => index > 0 && index < questions.length - 1 && !q.prey && !protectedSlots.has(index) && q.op === fact.op && q.level === fact.level && (q.a < 100 || fact.a >= 100));
     if (i === -1 || (fact.a >= 100 && questions[i].a < 100)) continue;
     questions[i] = { ...sansuQuestion(fact.op, fact.level as QuestionLevel, fact.a, fact.b, rng), prey: true };
     remaining -= 1;

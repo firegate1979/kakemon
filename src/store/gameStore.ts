@@ -1,4 +1,6 @@
-import { adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, LANDFALL_MEDALS, landfallMon } from '../engine/challenge';
+import { adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, LANDFALL_MEDALS, landfallMon, scoutDan } from '../engine/challenge';
+import { recordReviewCare, sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
+import type { MathMix } from '../engine/curriculum';
 import type { EnemyStars } from '../engine/enemyStars';
 import { SESSION_LENGTH } from '../engine/session';
 import { awardEquipment, rollBossEquipment, rollEncounterEquipment, rollGachaEquipment, type EquipmentReward, type GachaEquipmentMode } from '../engine/equipmentRewards';
@@ -67,7 +69,7 @@ import {
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
-import type { MasteryMap, Question, QuestionResult } from '../engine/types';
+import type { MasteryMap, Question, QuestionLevel, QuestionResult } from '../engine/types';
 import {
   bossOpen,
   defaultWallThrill,
@@ -149,6 +151,9 @@ export interface SessionSummary {
   enemyStars?: EnemyStars;
   graduatedDans?: number[];
   landfall?: DropResult;
+  scoutDan?: number;
+  rescuedIsland?: boolean;
+  guest?: { id: string; joined: boolean; medals: number };
   challengerEarned?: number;
   challengeEquipment?: EquipmentReward;
   challengeShard?: boolean;
@@ -336,6 +341,9 @@ interface GameStore {
   /** かべの スリル（じかん＆まちがい）の ON / OFF */
   setWallThrill: (on: boolean) => void;
   setSansuMode: (mode: SansuMode) => void;
+  setMathMix: (mix: MathMix) => void;
+  setFixedSansuLevel: (level: QuestionLevel | null) => void;
+  setUpwardInvites: (enabled: boolean) => void;
   setQuickPace: (pace: QuickPace) => void;
   /** がったい: ベースに そざい（1〜2ひき）を あわせる。できない時は null（なにも かわらない） */
   fuseMons: (baseId: string, materials: readonly string[]) => FusionRecord | null;
@@ -673,12 +681,14 @@ export const useGame = create<GameStore>()(
           medals: save.medals + reward,
           totalMedals: save.totalMedals + reward,
           stages: { ...save.stages, [dan]: { ...stage, sugorokuClaimed: [...claimed, node] } },
-          sansu: recordSansu(save.sansu, [result]),
+          sansu: recordSansu(save.sansu, [result], save.fixedSansuLevel),
+          ...(question ? {
+            personalTimes: recordTimes(save.personalTimes, [question], [result]),
+            missedFacts: recordMissedFacts(save.missedFacts, [{ ...question, prey: true }], [result]),
+          } : {}),
           ...(divided && question ? {
             sessionCount: save.sessionCount + 1,
             divMasteryByDan: recordDivision(save.divMasteryByDan, [question], [result], save.sessionCount + 1),
-            personalTimes: recordTimes(save.personalTimes, [question], [result]),
-            missedFacts: recordMissedFacts(save.missedFacts, [{ ...question, prey: true }], [result]),
           } : {}),
         } });
         return reward;
@@ -762,7 +772,11 @@ export const useGame = create<GameStore>()(
         const graduated = isGraduated(save, dan);
         const front = frontierDan(save) === dan;
         const regular = wallTile === null && !inDungeon;
-        const fullAdventure = won && regular && battle.results.length === SESSION_LENGTH;
+        const completedStudy = won && battle.finished && wallTile === null && battle.results.length === SESSION_LENGTH;
+        const fullAdventure = completedStudy && regular;
+        const rescuedIsland = fullAdventure && sosDans(save).includes(dan);
+        const guestId = save.upwardInvites && fullAdventure ? battle.questions[SESSION_LENGTH - 1]?.guest : undefined;
+        const joiningGuest = guestId && !save.collection[guestId]?.count ? guestId : undefined;
         const reached = battle.enemies.slice(0, battle.enemyIndex + 1);
         const defeated = reached.filter((_, i) => i < battle.enemyIndex || (battle.cleared > i));
         const enemyStars = reached.reduce<EnemyStars>((rank, enemy) => Math.max(rank, enemy.stars ?? 1) as EnemyStars, 1);
@@ -785,7 +799,10 @@ export const useGame = create<GameStore>()(
           ? rollBossEquipment(isBoss ? 'boss' : 'wall', firstTry > 0 && firstTry === battle.results.length, quickHits, Math.random)
           : won && highVictory ? rollEncounterEquipment(save.shop, Math.random) : undefined);
         const challenge = challengeReward(equipment.shop, save.challengerStars, challengerEarned, Math.random);
-        const earned = baseMedals + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + (firstLandfall ? LANDFALL_MEDALS : 0);
+        const guestMedals = guestId && !joiningGuest && !graduated ? Math.min(3, Math.max(0, 16 - baseMedals)) : 0;
+        const adventureReward = rescuedIsland ? Math.min(SOS_MEDAL_CAP, Math.max(battle.medalsEarned + 3, firstTry + 3))
+          : baseMedals + guestMedals;
+        const earned = adventureReward + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + (firstLandfall ? LANDFALL_MEDALS : 0);
         const gained = earned + grant.medalBonus + (equipment.reward?.duplicateMedals ?? 0);
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
@@ -808,8 +825,9 @@ export const useGame = create<GameStore>()(
         const bag = won ? battle.drops : rescued ? [rescued] : [];
         const eggId = firstLandfall ? landfallMon(dan, save.collection, Math.random) : undefined;
         // Add the egg first so that a simultaneous wild drop cannot hide a first discovery.
+        if (guestId) met.push(guestId);
         const { collection, results: obtained } = applyDrops(markSeen(save.collection, met),
-          [...(eggId ? [eggId] : []), ...(noDrops ? rewardMons : bag)]);
+          [...(eggId ? [eggId] : []), ...(joiningGuest ? [joiningGuest] : []), ...(noDrops ? rewardMons : bag)]);
         const landfall = eggId ? obtained[0] : undefined;
         const drops = eggId ? obtained.slice(1) : obtained;
         const wallRem = waveRemainingHp(battle);
@@ -881,10 +899,17 @@ export const useGame = create<GameStore>()(
         const graduatedDans = [dan, ...otherDans].filter((d) =>
           !save.stages[d]?.graduationCelebrated && !isGraduated(save, d) && isGraduated({ stages, masteryByDan }, d));
         for (const d of graduatedDans) stages[d] = { ...stages[d], graduationCelebrated: true };
+        const invited = save.upwardInvites && won && !inDungeon && !rescuedIsland
+          ? scoutDan({ stages, masteryByDan }, dan, fullAdventure, firstTry, quickHits) : null;
+        const reviewCare = recordReviewCare(save, masteryByDan, battle.questions, battle.results.length,
+          completedStudy, bossFirstDefeat ? dan : null, rescuedIsland ? dan : null);
+        const answeredQuestions = isEndless(battle) && battle.questions.length > 0
+          ? battle.results.map((_, i) => battle.questions[i % battle.questions.length])
+          : battle.questions;
         const withKuku = awardKuku(collection, stages, masteryByDan);
         const shinwa = grantMythShards({ ...save, mythShards: save.mythShards + challenge.shards }, {
           dungeonDay: won && inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
-          rematchDay: isBoss && stage.bossDefeated && eligibleRematch(save, dan) ? today : undefined,
+          rematchDay: isBoss && stage.bossDefeated && (eligibleRematch(save, dan) || sosDans(save).includes(dan)) ? today : undefined,
           starDay: won && starVictory && !inDungeon && !graduated && !stage.bossDefeated &&
             today > save.mythStarDay && Math.random() < 0.25 ? today : undefined,
           stampCardCompleted: grant.shinyBoost,
@@ -894,6 +919,9 @@ export const useGame = create<GameStore>()(
           retreated: !won,
           enemyStars,
           graduatedDans,
+          ...(invited !== null ? { scoutDan: invited } : {}),
+          ...(rescuedIsland ? { rescuedIsland } : {}),
+          ...(guestId ? { guest: { id: guestId, joined: !!joiningGuest, medals: guestMedals } } : {}),
           ...(landfall ? { landfall } : {}),
           challengerEarned,
           ...(challenge.reward ? { challengeEquipment: challenge.reward } : {}),
@@ -951,9 +979,10 @@ export const useGame = create<GameStore>()(
             challengerStars: challenge.stars,
             party: obtained.reduce((party, drop) => joinParty(party, drop.id), save.party),
             sessionCount: sessionId,
-            sansu: recordSansu(save.sansu, battle.results),
-            personalTimes: recordTimes(save.personalTimes, battle.questions, battle.results),
-            missedFacts: recordMissedFacts(save.missedFacts, battle.questions, battle.results),
+            reviewCare,
+            sansu: recordSansu(save.sansu, battle.results, save.fixedSansuLevel),
+            personalTimes: recordTimes(save.personalTimes, answeredQuestions, battle.results),
+            missedFacts: recordMissedFacts(save.missedFacts, answeredQuestions, battle.results),
             medals: save.medals + gained,
             totalMedals: save.totalMedals + gained,
             dice: Math.min(MAX_DICE, save.dice + diceEarned),
@@ -1090,6 +1119,9 @@ export const useGame = create<GameStore>()(
 
       setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty, wallThrill: defaultWallThrill(difficulty) } })),
 
+      setMathMix: (mathMix) => set((s) => ({ save: { ...s.save, mathMix, sansuMode: 'normal' } })),
+      setFixedSansuLevel: (fixedSansuLevel) => set((s) => ({ save: { ...s.save, fixedSansuLevel } })),
+      setUpwardInvites: (upwardInvites) => set((s) => ({ save: { ...s.save, upwardInvites } })),
       setSansuMode: (mode) => set((s) => ({ save: { ...s.save, sansuMode: mode } })),
       setQuickPace: (pace) => set((s) => ({ save: { ...s.save, quickPace: pace } })),
       setWallThrill: (on) => set((s) => ({ save: { ...s.save, wallThrill: on } })),

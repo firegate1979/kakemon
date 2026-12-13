@@ -1,3 +1,5 @@
+import { sosDans } from '../engine/reviewCare';
+import { makeQuestion } from '../engine/questions';
 import { dungeonDans, frontierDan } from '../engine/challenge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleState } from '../engine/battle';
@@ -1598,5 +1600,77 @@ describe('さいぜんせんと チャレンジャーほし', () => {
     useGame.getState().startBattle('boss');
     useGame.getState().completeBattle(clearedBattle(0, 'boss'), 45);
     expect(useGame.getState().save.mythRematchDay).toBe(dayKey(new Date()));
+  });
+});
+
+describe('SOSと先取りゲストのごほうび', () => {
+  function prepared() {
+    const save = freshSave();
+    save.sessionCount = 10;
+    save.stages[1] = { unlocked: true, bossUnlocked: true, bossDefeated: true, landfallClaimed: true, adventureStarted: true };
+    save.stages[10].unlocked = true;
+    for (const b of MULTIPLIERS) save.masteryByDan[1][b].level = 2;
+    return save;
+  }
+
+  function play(saveMedals: number, over: Partial<BattleState> = {}) {
+    const questions = Array.from({ length: 12 }, (_, i) => makeQuestion(i % 9 + 1, 3, () => 0.4, 1));
+    useGame.getState().startBattle('adventure');
+    useGame.getState().completeBattle(clearedBattle(saveMedals, 'adventure', { questions, ...over }), 60);
+    return useGame.getState();
+  }
+
+  it('SOSはてったいで消費せず、完走で一度だけ15枚、次は8枚に戻る', () => {
+    const save = prepared();
+    save.reviewCare.completed = 7;
+    useGame.setState({ save });
+    expect(sosDans(save)).toEqual([1]);
+    const retreat = play(21, { won: false });
+    expect(sosDans(retreat.save)).toEqual([1]);
+    expect(retreat.summary).toMatchObject({ medals: 8 });
+    const rescue = play(21);
+    expect(rescue.summary).toMatchObject({ medals: 15, rescuedIsland: true });
+    expect(rescue.save.reviewCare).toMatchObject({ completed: 8, lastPlayed: { 1: 8 } });
+    expect(sosDans(rescue.save)).toEqual([]);
+    expect(play(21).summary).toMatchObject({ medals: 8 });
+  });
+
+  it('Lv2→1 は卒業を維持したままSOSを点灯し、SOS中の誤答で連続発生しない', () => {
+    const save = prepared();
+    save.stages[1].graduationCelebrated = true;
+    useGame.setState({ save });
+    const questions = Array.from({ length: 12 }, (_, i) => makeQuestion(i % 9 + 1, 3, () => 0.4, 1));
+    const wrong = clearedBattle().results.map((result) => ({ ...result, firstTryCorrect: result.b !== 1 }));
+    const setback = play(21, { questions, results: wrong });
+    expect(setback.save.masteryByDan[1][1].level).toBe(1);
+    expect(frontierDan(setback.save)).toBe(10);
+    expect(sosDans(setback.save)).toEqual([1]);
+    const rescue = play(21, { questions, results: wrong.map((r) => ({ ...r, firstTryCorrect: r.b !== 2 })) });
+    expect(rescue.summary?.rescuedIsland).toBe(true);
+    expect(rescue.save.masteryByDan[1][2].level).toBe(1);
+    expect(sosDans(rescue.save)).toEqual([]);
+    expect(play(21).summary?.medals).toBe(8);
+  });
+
+  it('先取りゲストは完走で登録・加入し、所持済みボーナスは16枚以内', () => {
+    const save = prepared();
+    save.masteryByDan[1][8].level = 1;
+    save.masteryByDan[1][9].level = 1;
+    useGame.setState({ save });
+    const id = stageOf(10).wildIds[0];
+    const questions = Array.from({ length: 12 }, (_, i) => makeQuestion(i % 9 + 1, 3, () => 0.4, 1));
+    questions[11] = { ...makeQuestion(1, 3, () => 0.4, 10), guest: id };
+    const results = clearedBattle().results.map((r, i) => ({ ...r, b: questions[i].b, usedHint: i === 11 || i % 9 >= 7, quick: i < 4 }));
+    const first = play(14, { questions, results });
+    expect(first.summary).toMatchObject({ scoutDan: 10, guest: { id, joined: true, medals: 0 } });
+    expect(first.save.collection[id]?.count).toBe(1);
+    expect(first.save.masteryByDan[10][1].seen).toBe(0);
+    const repeat = play(12, { questions, results });
+    expect(repeat.summary).toMatchObject({ medals: 16, guest: { id, joined: false, medals: 1 } });
+    expect(repeat.save.collection[id]?.count).toBe(1);
+    useGame.getState().setUpwardInvites(false);
+    const disabled = play(12, { questions, results });
+    expect(disabled.summary?.scoutDan).toBeUndefined();
+    expect(disabled.summary?.guest).toBeUndefined();
   });
 });
