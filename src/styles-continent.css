@@ -1,35 +1,5 @@
 .is-portrait .zukan-screen .home-title { word-break: keep-all; }
 
-.map-pages {
-  position: absolute;
-  inset: 73px 14px auto;
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-}
-
-.map-pages .btn {
-  min-width: 0;
-  font-size: 20px;
-  min-height: 39px;
-  padding: 3px 12px;
-}
-
-.map-pages .btn[aria-pressed='true'] {
-  background: #ffdf69;
-}
-
-.map-screen .map-grid { top: 127px; }
-.is-portrait .map-screen .map-grid { top: 128px; }
-.is-portrait .is-portrait .zukan-screen .home-title { word-break: keep-all; }
-
-.map-pages { top: 68px; }
-.is-portrait .map-card-open { grid-template-columns: auto minmax(0, 1fr); }
-.is-portrait .map-place { white-space: normal; line-height: 1.15; }
-
-.map-theme-kaen { background: linear-gradient(#fff2c4, #ffac78); }
-.map-theme-tokei { background: linear-gradient(#eee5ff, #bba9ee); }
-.map-theme-tsukimi { background: linear-gradient(#fff9d7, #ecc5e8); }
 .bd-theme-kaen { background: linear-gradient(#963e64, #ffcb88); }
 .bd-theme-tokei { background: linear-gradient(#24214a, #a08dbb); }
 .bd-theme-tsukimi { background: linear-gradient(#53468b, #e5babb); }
@@ -44,9 +14,6 @@
 .bd-theme-tsukimi .bd-hill-near { fill: #756d9d; }
 .bd-theme-tsukimi .bd-ground { fill: #a489b7; }
 
-.map-theme-take { background: linear-gradient(#edf8bd, #9bd49c); }
-.map-theme-shinju { background: linear-gradient(#ffebfa, #9ce6e5); }
-.map-theme-kinoko { background: linear-gradient(#fff4cb, #e5b5df); }
 .bd-theme-take { background: linear-gradient(#b9e2b1, #f8edb7); }
 .bd-theme-shinju { background: linear-gradient(#b4d8f4, #ffe2dd); }
 .bd-theme-kinoko { background: linear-gradient(#686698, #e7a8a8); }
@@ -209,9 +176,6 @@
 .calculation-choices { display: flex; justify-content: center; gap: 8px; }
 .calculation-choices .btn { min-width: 76px; font-size: 24px; }
 
-.map-theme-ryukazan { background: linear-gradient(#ffe0ab, #f19a7a); }
-.map-theme-hyoga { background: linear-gradient(#f3fdff, #a0dfe9); }
-.map-theme-yozora { background: linear-gradient(#ede2ff, #ada0e1); }
 .bd-theme-ryukazan { background: linear-gradient(#573458, #ed846a); }
 .bd-theme-hyoga { background: linear-gradient(#618bbd, #c3f7fd); }
 .bd-theme-yozora { background: linear-gradient(#211a44, #52417b); }

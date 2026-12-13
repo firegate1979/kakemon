@@ -110,10 +110,10 @@ describe('でんせつの たいりく', () => {
     };
     const first = renderMap(1);
     expect(first).toContain('aria-pressed="true">はじまりの しまじま');
-    expect(first.match(/class="map-card /g)).toHaveLength(10);
+    expect(first.match(/class="world-map-node"/g)).toHaveLength(10);
     const continent = renderMap(11);
     expect(continent).toContain('aria-pressed="true">でんせつの たいりく');
-    expect(continent.match(/class="map-card /g)).toHaveLength(9);
+    expect(continent.match(/class="world-map-node"/g)).toHaveLength(9);
     expect(continent).not.toContain("じゅんびちゅう");
   });
 

@@ -18,6 +18,7 @@ import './styles-roster.css';
 import './styles-skills.css';
 import './styles-shinwa.css';
 import './styles-continent.css';
+import './styles-world-map.css';
 import './styles-shop.css';
 import './styles-division.css';
 

@@ -1,23 +1,19 @@
 import { useState } from 'react';
+import { WorldMapArt } from '../components/WorldMapArt';
+import { BookIcon, HomeIcon } from '../components/icons';
+import { CrownIcon } from '../components/ui';
 import { ShopMedals } from '../components/ShopNavigation';
-import { CrownIcon, TypeBadge } from '../components/ui';
 import { CONTINENT_MONS } from '../data/continentMons';
-import { MONS } from '../data/monsters';
-import { CONTINENT_ORDER, FIRST_ISLAND_ORDER, prevDan, stageOf, STAGE_ORDER, type StageDef } from '../data/stages';
+import { TYPE_COLOR } from '../data/monsters';
+import { prevDan, stageOf, STAGES } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
 import { useStage } from '../layout/StageContext';
-import { tallness } from '../layout/stage';
-import { Mon } from '../monsters/Mon';
+import { MAP_HIT, worldMapLayout } from '../layout/worldMap';
 import { useGame } from '../store/gameStore';
 import { hasSaveData, stageProgress } from '../store/saveData';
 
-type IslandState = 'open' | 'fog' | 'soon';
+const REGIONS = ['はじまりの しまじま', 'でんせつの たいりく'] as const;
 
-/**
- * しまえらび（ちず）: 地域ごとに しまが 順番に ならぶ（よこむき 5×2・たてむき 2×5）。
- * - ひらいた しまを タップすると、その しまの すごろくマップへ 直接 すすむ（はじめての しまは とびいしから）。ぬしを たおすと 次の しまの モヤが はれる。
- * - 1まいに: だんの 数・ばしょの 名前・ぞくせい・ぬし（かげ／おうかん）・ずかんの すすみぐあい。
- */
 export function MapScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
@@ -25,110 +21,81 @@ export function MapScreen() {
   const { portrait, h } = useStage();
   const [note, setNote] = useState<string | null>(null);
   const [continent, setContinent] = useState(save.currentDan > 10);
-  const k = portrait ? tallness(h) : 0;
-  const artSize = portrait ? Math.round(70 + 32 * k) : 104;
+  const layout = worldMapLayout(continent, portrait, h);
+  const open = new Set(STAGES.filter((s) => s.playable && stageProgress(save, s.dan).unlocked).map((s) => s.dan));
+  const next = STAGES.find((s) => open.has(s.dan) && !stageProgress(save, s.dan).bossDefeated)?.dan;
+  const home = hasSaveData(save);
 
-  const stateOf = (s: StageDef): IslandState => (!s.playable ? 'soon' : stageProgress(save, s.dan).unlocked ? 'open' : 'fog');
-
-  const onPick = (s: StageDef) => {
-    const state = stateOf(s);
-    if (state === 'open') {
-      selectIsland(s.dan);
+  function pick(dan: number) {
+    if (open.has(dan)) {
+      selectIsland(dan);
       return;
     }
-    const before = prevDan(s.dan);
-    setNote(
-      state === 'soon'
-        ? 'この しまは まだ モヤの 中。もうすこし まってね！'
-        : before !== null
-          ? `${before}のしまの ぬしを たおすと モヤが はれるよ！`
-          : 'まだ モヤの 中だよ',
-    );
-  };
+    const previous = prevDan(dan);
+    setNote(!stageOf(dan).playable ? 'もうすこし まってね！'
+      : previous === null ? 'まだ モヤの 中だよ' : `${previous}のしまの ぬしを たおすと モヤが はれるよ！`);
+  }
 
   return (
-    <div className="screen map-screen">
-      <div className="map-sea" aria-hidden="true" />
-      <header className="home-head">
-        <h1 className="home-title outlined">しまえらび</h1>
+    <div className={`screen map-screen${continent ? ' map-continent' : ''}`}>
+      <header className="world-map-head">
+        <button type="button" className="world-map-home" onClick={() => go(home ? 'home' : 'title')}>
+          <HomeIcon size={24} />{home ? 'ホーム' : 'もどる'}
+        </button>
+        <h1>ぼうけんの ちず</h1>
         <ShopMedals value={save.medals} />
+        <nav className="map-pages" aria-label="ちずの ページ">
+          {REGIONS.map((region, i) => (
+            <button key={region} type="button" aria-pressed={continent === Boolean(i)}
+              onClick={() => { setContinent(Boolean(i)); setNote(null); }}>{region}</button>
+          ))}
+        </nav>
       </header>
 
-      <div className="map-pages" role="group" aria-label="ちずの ページ">
-        <button type="button" className="btn btn-small" aria-pressed={!continent} onClick={() => { setContinent(false); setNote(null); }}>はじまりの しまじま</button>
-        <button type="button" className="btn btn-small" aria-pressed={continent} onClick={() => { setContinent(true); setNote(null); }}>でんせつの たいりく</button>
-      </div>
-      <div className="map-grid" aria-label={continent ? 'でんせつの たいりく' : 'はじまりの しまじま'}>
-        {(continent ? CONTINENT_ORDER : FIRST_ISLAND_ORDER).map((dan) => {
-          const s = stageOf(dan);
-          const state = stateOf(s);
-          const progress = stageProgress(save, s.dan);
-          const here = state === 'open' && s.dan === save.currentDan;
-          const roster = CONTINENT_MONS[s.dan as keyof typeof CONTINENT_MONS];
-          const collectible = roster ? [...s.wildIds, roster.legendId, roster.kiwamiId] : s.wildIds;
-          const total = collectible.length + Number(!!s.bossId);
+      <section className="world-map" aria-label={REGIONS[Number(continent)]} style={{ width: layout.width, height: layout.height }}>
+        <WorldMapArt layout={layout} continent={continent} portrait={portrait} open={open} />
+        {layout.nodes.map(({ dan, x, y }) => {
+          const stage = stageOf(dan);
+          const progress = stageProgress(save, dan);
+          const here = dan === save.currentDan && open.has(dan);
+          const target = dan === next;
+          const locked = !open.has(dan);
+          const roster = CONTINENT_MONS[dan as keyof typeof CONTINENT_MONS];
+          const collectible = roster ? [...stage.wildIds, roster.legendId, roster.kiwamiId] : stage.wildIds;
+          const total = collectible.length + Number(!!stage.bossId);
           const found = ownedCount(save.collection, collectible) + Number(progress.bossDefeated);
+          const status = locked ? (stage.playable ? 'モヤの 中' : 'じゅんびちゅう')
+            : [here && 'いま ここ', target && 'つぎの ぼうけん', progress.bossDefeated && 'ぬしを たおした', `ずかん ${found}/${total}`].filter(Boolean).join('、');
           return (
-            <button
-              key={s.dan}
-              className={`map-card map-card-${state} map-theme-${s.theme}${here ? ' map-card-here' : ''}`}
-              onClick={() => onPick(s)}
-              aria-label={state === 'open' ? `${s.name} ${s.place}` : `${s.name}（${state === 'soon' ? 'じゅんびちゅう' : 'まだ モヤの 中'}）`}
-            >
-              <span className="map-step">{STAGE_ORDER.indexOf(s.dan) + 1}</span>
-              <span className={`map-name${s.dan >= 10 ? ' map-name-wide' : ''}`}>
-                <b>{s.dan}</b>のしま
+            <button key={dan} type="button" data-dan={dan} data-locked={locked} aria-current={here ? 'location' : undefined}
+              aria-label={`${dan}のだん ${stage.place}、${stage.type}、${status}`}
+              className="world-map-node" onClick={() => pick(dan)}
+              style={{ left: x - MAP_HIT.width / 2, top: y - MAP_HIT.top, width: MAP_HIT.width, height: MAP_HIT.top + MAP_HIT.bottom }}>
+              <span className="world-map-node-info" aria-hidden="true">
+                <span className={`world-map-pin${here ? ' world-map-pin-here' : ''}`} style={{ background: locked ? undefined : TYPE_COLOR[stage.type] }}>
+                  {dan}
+                  {target && <svg className="world-map-flag" viewBox="0 0 34 34"><path d="M8 31V4h23l-7 7 7 8H8" fill="#ffdc65" stroke="#233255" strokeWidth="2.6" strokeLinejoin="round" /></svg>}
+                  {progress.bossDefeated && <span className="world-map-crown"><CrownIcon size={26} /></span>}
+                </span>
+                <span className="world-map-caption">
+                  <span className="world-map-place">{stage.place}</span>
+                  <span className="world-map-meta">
+                    {locked ? <span>{stage.playable ? '◆ モヤの中' : 'じゅんびちゅう'}</span> : <>
+                      <span className="world-map-type" style={{ background: TYPE_COLOR[stage.type] }}>{stage.type}</span>
+                      <span className="world-map-zukan"><BookIcon size={16} /> {found}/{total}</span>
+                    </>}
+                  </span>
+                </span>
               </span>
-              {state === 'open' ? (
-                <>
-                  <span className="map-place">{s.place}</span>
-                  <span className="map-boss">
-                    {s.bossId && <Mon id={s.bossId} size={artSize} silhouette={!progress.bossDefeated} gems={9} bob={here} />}
-                    {progress.bossDefeated && (
-                      <span className="map-crown" aria-label="ぬしを たおした">
-                        <CrownIcon size={portrait ? 26 : 30} />
-                      </span>
-                    )}
-                    {progress.bossDefeated && s.bossId && <span className="map-boss-name">{MONS[s.bossId].name}</span>}
-                  </span>
-                  <span className="map-info">
-                    <TypeBadge type={s.type} />
-                    <span className="map-zukan" aria-label={`ずかん ${found} / ${total}`}>
-                      <span className="map-zukan-label">ずかん</span>
-                      <svg className="map-zukan-icon" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
-                        <path d="M3 5 C6 3.500 9 3.500 12 5.500 C15 3.500 18 3.500 21 5 V19 C18 17.500 15 17.500 12 19.500 C9 17.500 6 17.500 3 19 Z" fill="#fff" stroke="#241445" strokeWidth={2.2} strokeLinejoin="round" />
-                        <path d="M12 5.500 V19.500" stroke="#241445" strokeWidth={2} />
-                      </svg>
-                      <b>{found}</b>/{total}
-                    </span>
-                  </span>
-                  {here && <span className="map-here">いま ここ</span>}
-                </>
-              ) : (
-                <>
-                  <span className="map-fog" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                  <span className="map-mystery">？</span>
-                  <span className="map-lock">{state === 'soon' ? 'じゅんびちゅう' : 'モヤモヤ…'}</span>
-                </>
-              )}
             </button>
           );
         })}
-      </div>
-
-      {note && (
-        <p key={note} className="map-note" onAnimationEnd={() => setNote(null)}>
-          {note}
+      </section>
+      <footer className="world-map-footer">
+        <p role="status" className={note ? 'world-map-message' : undefined}>
+          {note ?? 'しまを タップして ぼうけんへ！'}
         </p>
-      )}
-
-      <button className="btn btn-small map-back" onClick={() => go(hasSaveData(save) ? 'home' : 'title')}>
-        {hasSaveData(save) ? 'ホームへ' : 'もどる'}
-      </button>
+      </footer>
     </div>
   );
 }
