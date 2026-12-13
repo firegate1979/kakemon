@@ -20,8 +20,9 @@ export function installInputGuard(): () => void {
     if (!inside(e, 'textarea, input:not([data-haptic-switch])')) e.preventDefault();
   };
   /** たてに スクロールできる所（保護者メニュー）では、ゆびの うごきを 止めない。 */
-  const preventUnlessScrollable = (e: Event) => {
-    if (!inside(e, '[data-scroll], textarea, [data-haptic-switch]')) e.preventDefault();
+  const preventUnlessScrollable = (e: TouchEvent) => {
+    if (e.touches.length > 1
+      || !inside(e, '[data-scroll], textarea, [data-haptic-switch]')) e.preventDefault();
   };
 
   const onTouchStart = (e: TouchEvent) => {
@@ -66,7 +67,7 @@ export function installInputGuard(): () => void {
 
   const listeners: [EventTarget, string, EventListener][] = [
     [document, 'touchstart', onTouchStart as EventListener],
-    [document, 'touchmove', preventUnlessScrollable],
+    [document, 'touchmove', preventUnlessScrollable as EventListener],
     [document, 'gesturestart', prevent],
     [document, 'gesturechange', prevent],
     [document, 'gestureend', prevent],

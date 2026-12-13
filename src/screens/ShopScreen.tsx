@@ -22,9 +22,10 @@ export function ShopScreen() {
   const shop = save.shop;
   const wish = shopItem(shop.wish);
   const initial = wish ?? shopItem(SHOP_SLOTS.map((category) => shop.equipment[category]).find(Boolean));
-  const [slot, setSlot] = useState<ShopSlot>(initial?.slot ?? 'weapon');
+  const [slot, setSlot] = useState<ShopSlot | 'all'>(initial?.slot ?? 'all');
   const [selected, setSelected] = useState<ShopItemId | null>(initial?.id ?? null);
   const [confirmation, setConfirmation] = useState<'buy' | 'equip' | null>(null);
+  const catalog = useRef<HTMLUListElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const item = shopItem(selected);
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
@@ -54,18 +55,19 @@ export function ShopScreen() {
         <ShopMedals value={save.medals} />
       </header>
       <div className="shop-categories" role="group" aria-label="そうびの しゅるい">
-        {SHOP_SLOTS.map((category) => (
+        {(['all', ...SHOP_SLOTS] as const).map((category) => (
           <button key={category} type="button" aria-pressed={slot === category} onClick={() => {
             setBeforeEquip(undefined);
             setSlot(category);
             setSelected(null);
+            if (catalog.current) catalog.current.scrollTop = 0;
           }}>
-            {SLOT_LABELS[category]}{shop.equipment[category] && <span className="shop-equipped-dot" aria-label="そうびちゅう" />}
+            {category === 'all' ? 'すべて' : SLOT_LABELS[category]}{category !== 'all' && shop.equipment[category] && <span className="shop-equipped-dot" aria-label="そうびちゅう" />}
           </button>
         ))}
       </div>
       <div className="shop-body">
-        <section className="shop-preview" aria-label="あいぼうの そうび">
+        <section className="shop-preview" data-scroll aria-label="あいぼうの そうび">
           <div className={`shop-preview-art${item ? ' equipment-frame' : ''}`} data-rarity={item?.rarity}>
             <Mon id={partnerId} equipment={preview} size={portrait ? 158 : 196} />
           </div>
@@ -99,8 +101,8 @@ export function ShopScreen() {
             </div>
           )}
         </section>
-        <ul className="shop-catalog" data-scroll aria-label={SLOT_LABELS[slot]}>
-          {EQUIPMENT_CATALOG.filter((entry) => entry.slot === slot).map((entry) => {
+        <ul className="shop-catalog" data-scroll ref={catalog} aria-label={slot === 'all' ? 'すべての そうび' : SLOT_LABELS[slot]}>
+          {EQUIPMENT_CATALOG.filter((entry) => slot === 'all' || entry.slot === slot).map((entry) => {
             const hasItem = shop.owned.includes(entry.id);
             const limited = entry.source !== 'shop';
             return (
@@ -114,7 +116,7 @@ export function ShopScreen() {
                   </div>
                   <span className="shop-product-meta">
                     <EquipmentStars rarity={entry.rarity} />
-                    {shop.equipment[slot] === entry.id ? 'つけてる' : hasItem ? 'もってる' : limited ? 'げんてい' : (
+                    {shop.equipment[entry.slot] === entry.id ? 'つけてる' : hasItem ? 'もってる' : limited ? 'げんてい' : (
                       <span>{itemAvailable(entry, save.stages, shop) ? <MedalIcon size={19} /> : <span aria-label="まだ かえない">🔒</span>} {entry.price}</span>
                     )}
                   </span>

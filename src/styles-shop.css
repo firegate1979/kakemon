@@ -58,9 +58,19 @@
 .wish-chip progress { width: 100%; height: 10px; accent-color: #754ac8; }
 .shop-header .shop-wallet:has(.wish-chip) { flex-wrap: wrap; justify-content: end; }
 .shop-back { padding: 10px 16px; background: #fff; color: var(--shop-violet); font-size: 20px; white-space: nowrap; }
-.shop-categories { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px; border-radius: 20px; background: #fffafc; border: 2px solid var(--shop-line); }
+.shop-categories { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; border-radius: 20px; background: #fffafc; border: 2px solid var(--shop-line); }
 .shop-equipped-dot { display: inline-block; width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: #68d492; }
-.shop-body { display: grid; grid-template-columns: 44% 1fr; gap: 20px; flex: 1; min-height: 0; }
+.shop-body { display: grid; grid-template-columns: 44% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 20px; flex: 1 1 0; min-height: 0; }
+.shop-preview, .shop-catalog, .party-gear-list {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.shop-preview button, .shop-product, .party-gear-list button { touch-action: pan-y; }
+
 .shop-preview {
   display: flex;
   flex-direction: column;
@@ -92,7 +102,7 @@
 .shop-buy:disabled { background: #e8e0f4; color: #513e68; opacity: 1; }
 .shop-wish { background: #ffefc3; color: #603b66; }
 .shop-wish[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #a970b9; }
-.shop-catalog { display: grid; align-content: start; gap: 8px; list-style: none; margin: 0; padding: 0; overflow: auto; touch-action: pan-y; min-width: 0; }
+.shop-catalog { display: grid; align-content: start; gap: 8px; list-style: none; margin: 0; padding: 2px 3px 18px; min-width: 0; }
 .shop-product {
   display: flex;
   min-height: 60px;
@@ -128,7 +138,8 @@
 .is-portrait .shop-header { min-height: 58px; flex-wrap: wrap; }
 .is-portrait .shop-switch button, .is-portrait .shop-categories button { font-size: 20px; padding: 9px 10px; }
 .is-portrait .shop-categories { gap: 2px; }
-.is-portrait .shop-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+.is-portrait .shop-categories button { padding-inline: 0; font-size: 18px; }
+.is-portrait .shop-body { grid-template-columns: 1fr; grid-template-rows: fit-content(56%) minmax(0, 1fr); gap: 10px; }
 .is-portrait .shop-preview { padding: 9px 12px; box-shadow: none; }
 .is-portrait .shop-preview-art { min-height: 158px; }
 .is-portrait .shop-product { min-height: 52px; }
@@ -163,7 +174,6 @@
 .shop-product > .shop-product-meta { display: grid; justify-items: end; gap: 2px; font-size: 15px; }
 .shop-product-meta svg { vertical-align: middle; }
 .shop-product[aria-pressed="true"] { outline: 2px solid #594398; outline-offset: -4px; }
-.shop-catalog { padding: 2px; }
 
 .party-equipment {
   display: flex;
@@ -180,8 +190,12 @@
   font-size: 15px;
   cursor: pointer;
 }
-.party-equipment .equipment-frame { padding: 1px 5px; border-radius: 8px; }
-.party-equipment-slot { margin-right: 4px; }
+.party-equipment-badge {
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #ffe8a0;
+  box-shadow: 0 0 8px #f6be5a;
+}
 .is-portrait .party-equipment { font-size: 13px; }
 
 .equipment-reward-dialog {
@@ -243,3 +257,56 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+
+.party-gear-dialog {
+  inset: 0;
+  width: min(560px, calc(100vw - 20px));
+  height: min(660px, calc(100dvh - 24px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 12px;
+  border: 2px solid #b793e2;
+  border-radius: 22px;
+  background: #fff7ff;
+  color: #3d315d;
+  overflow: hidden;
+}
+.party-gear-dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.party-gear-dialog::backdrop { background: #211834a0; }
+.party-gear-header, .party-gear-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.party-gear-header { justify-content: space-between; }
+.party-gear-header h2 { font-size: clamp(17px, 4.8vw, 24px); }
+.party-gear-header .btn, .party-gear-footer .btn { min-height: 44px; font-size: 16px; }
+.party-gear-preview { justify-content: center; }
+.party-gear-preview > .mon { flex: none; }
+.party-gear-preview .team-power-panel { flex: 1; min-width: 0; }
+.party-gear-preview .team-power-stats { flex-wrap: wrap; }
+.party-gear-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+}
+.party-gear-slots > div {
+  padding: 4px 8px;
+  background: #efe4ff;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.party-gear-slots dt { color: #614185; }
+.party-gear-slots dd { margin: 0; overflow-wrap: anywhere; }
+.party-gear-list { display: grid; align-content: start; gap: 6px; padding: 3px 3px 16px; }
+.party-gear-list .shop-product { min-height: 56px; padding: 6px 8px; }
+.party-gear-list .shop-product b { font-size: 16px; }
+.party-gear-list .shop-product-meta, .party-gear-list small { font-size: 12px; }
+.party-gear-list .equipment-icon { width: 40px; }
+.party-gear-footer { text-align: center; }

@@ -3,7 +3,7 @@ import { START_DAN, STAGE_ORDER } from '../data/stages';
 export const SHOP_SLOTS = ['weapon', 'shield', 'charm', 'costume'] as const;
 export type ShopSlot = (typeof SHOP_SLOTS)[number];
 export const SLOT_LABELS: Record<ShopSlot, string> = {
-  weapon: '⚔ ぶき', shield: '🛡 たて', charm: '🍀 おまもり', costume: '👑 きせかえ',
+  weapon: '⚔ ぶき', shield: '🛡 たて', charm: '🍀 おまもり', costume: '👑 あたま',
 };
 
 type ShopEffect = {
