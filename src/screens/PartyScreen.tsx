@@ -188,6 +188,7 @@ export function PartyScreen() {
         <div className="party-left">
           <section className="party-team">
             <div className="party-slot party-slot-partner">
+              <PartyEquipment partnerId={partnerId} power={power} />
               <div className="party-slot-art">
                 <Mon id={partnerId} equipment={save.shop.equipment} size={portrait ? 44 : 58} bob />
               </div>
@@ -253,8 +254,6 @@ export function PartyScreen() {
               );
             })}
           </section>
-
-          <PartyEquipment partnerId={partnerId} power={power} />
 
           <div className="party-power" aria-label="パーティの ちから">
             {swapping ? (

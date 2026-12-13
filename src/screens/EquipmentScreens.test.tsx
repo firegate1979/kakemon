@@ -49,6 +49,7 @@ it('puts every product in the scroll-enabled catalog and filters without losing 
 it('equips owned gear in all four slots, updates power, removes gear and links to the shop', () => {
   render(<PartyScreen />);
   const open = screen.getByRole('button', { name: /そうび/ });
+  expect(open.closest('.party-slot-partner')).toBeTruthy();
   expect(within(open).getByRole('img')).toBeTruthy();
   fireEvent.click(open);
   const panel = within(screen.getByRole('dialog', { name: 'あいぼうの そうび' }));

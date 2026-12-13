@@ -24,12 +24,13 @@ export function PartyEquipment({ partnerId, power }: { partnerId: string; power:
 
   return (
     <>
-      <button type="button" className="party-equipment" aria-haspopup="dialog" onClick={() => {
+      <button type="button" className="party-equipment" aria-haspopup="dialog" aria-label="あいぼうの そうび" onClick={(e) => {
+        e.stopPropagation();
         setPrevious(undefined);
         dialog.current?.showModal();
         if (list.current) list.current.scrollTop = 0;
       }}>
-        <b>⚔ そうび</b>
+        <b>⚔そうび</b>
         {hasEmptySlot && <span className="party-equipment-badge" role="img" aria-label="つけられる そうびが あるよ">✨</span>}
       </button>
       <dialog ref={dialog} className="party-gear-dialog" aria-labelledby="party-gear-title">
