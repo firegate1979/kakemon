@@ -54,6 +54,8 @@ export function installInputGuard(): () => void {
 
   let lastClick = 0;
   const onClick = (e: MouseEvent) => {
+    // The native switch is activated synchronously inside the original tap.
+    if (inside(e, '[data-haptic-switch]')) return;
     const now = performance.now();
     if (now - lastClick < CLICK_GAP_MS) {
       stop(e);

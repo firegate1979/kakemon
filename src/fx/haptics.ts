@@ -25,6 +25,7 @@ export function playHaptic(kind: keyof typeof patterns, reducedEffects: boolean,
 
     const label = document.createElement('label');
     label.setAttribute('aria-hidden', 'true');
+    label.setAttribute('data-haptic-switch', '');
     label.style.cssText = 'position:fixed;left:-100px;top:0;opacity:0;pointer-events:none';
     const input = document.createElement('input');
     input.type = 'checkbox';

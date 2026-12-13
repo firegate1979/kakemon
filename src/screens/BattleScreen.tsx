@@ -2060,7 +2060,7 @@ export function BattleScreen() {
         {feverKey > 0 && (
           <div key={`fev-${feverKey}`} className="fever-burst">
             フィーバー！
-            <small>メダル 2ばい</small>
+            <small>{isBoss ? 'メダル 2ばい' : 'なかまに なりやすい'}</small>
           </div>
         )}
 
