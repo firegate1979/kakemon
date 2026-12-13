@@ -1,3 +1,5 @@
+import { EquipmentRewardDialog, EquipmentStars } from '../components/EquipmentReward';
+import { shopItem } from '../engine/shop';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, useId, type CSSProperties } from 'react';
 import { DailyCapsule } from '../components/daily';
@@ -153,6 +155,7 @@ export function GachaScreen() {
   const batchRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const [stage, setStage] = useState<Stage>('idle');
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');
   const [starsLit, setStarsLit] = useState(0);
@@ -428,6 +431,12 @@ export function GachaScreen() {
     }
   };
 
+  const equipmentRewards = (batch.length ? batch : result ? [result] : []).flatMap((draw) =>
+    draw.equipmentReward ? [draw.equipmentReward] : [],
+  );
+  useEffect(() => {
+    if (stage === 'reveal') setEquipmentOpen(true);
+  }, [stage]);
   const mon = result ? MONS[result.id] : null;
   const playing = stage === 'rolling' || stage === 'silhouette';
   const inParty = result ? isInParty(save.party, result.id) : false;
@@ -535,17 +544,23 @@ export function GachaScreen() {
         <section className="gacha-batch" ref={batchRef} aria-label="5れんガチャの けっか">
           <h2>{playing ? `${opened} / 5 オープン` : '5れんの けっか'}</h2>
           <div className="gacha-batch-grid">
-            {batch.map((draw, index) => (
-              <div className={`gacha-batch-card${index < opened ? ` gacha-batch-${draw.light}` : ''}`} key={index}>
-                {index < opened ? <>
-                  <Mon id={draw.id} size={fit.portrait ? 84 : 105} shiny={draw.shiny} aura />
-                  <strong>{MONS[draw.id].name}</strong>
-                  <RarityStars rarity={draw.rarity} size={14} />
-                  {draw.isNew && <small>NEW!</small>}
-                  {draw.shiny && <small>✦ いろちがい</small>}
-                </> : <Capsule light={index === opened ? batchLight : 'white'} />}
-              </div>
-            ))}
+            {batch.map((draw, index) => {
+              const gear = shopItem(draw.equipmentReward?.id);
+              return (
+                <div className={`gacha-batch-card${index < opened ? ` gacha-batch-${draw.light}` : ''}`} key={index}>
+                  {index < opened ? <>
+                    <Mon id={draw.id} size={fit.portrait ? 84 : 105} shiny={draw.shiny} aura />
+                    <strong>{MONS[draw.id].name}</strong>
+                    <RarityStars rarity={draw.rarity} size={14} />
+                    {draw.isNew && <small>NEW!</small>}
+                    {draw.shiny && <small>✦ いろちがい</small>}
+                    {gear && <small className="equipment-frame gacha-equipment-tag" data-rarity={gear.rarity}>
+                      <EquipmentStars rarity={gear.rarity} /> そうび
+                    </small>}
+                  </> : <Capsule light={index === opened ? batchLight : 'white'} />}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -680,6 +695,9 @@ export function GachaScreen() {
             ホームへ
           </button>
         </div>
+      )}
+      {stage === 'reveal' && equipmentOpen && equipmentRewards.length > 0 && (
+        <EquipmentRewardDialog rewards={equipmentRewards} close={() => setEquipmentOpen(false)} />
       )}
       {playing && <button className="skip-note gacha-skip" onClick={onSkip}>タップで スキップ</button>}
     </div>

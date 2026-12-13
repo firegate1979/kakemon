@@ -1,3 +1,4 @@
+import { EquipmentRewardDialog } from '../components/EquipmentReward';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StampCard } from '../components/daily';
@@ -27,6 +28,7 @@ export function ResultScreen() {
   const setFusionBase = useGame((s) => s.setFusionBase);
   const [kukuShown, setKukuShown] = useState(false);
   const [shownMedals, setShownMedals] = useState(0);
+  const [equipmentShown, setEquipmentShown] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
   const { portrait, h: stageH } = useStage();
 
@@ -517,6 +519,9 @@ export function ResultScreen() {
         </div>
       )}
       {summary.kukuJoined && dropsDone && !kukuShown && <ShinwaBirth id={KUKU_REWARD} close={() => setKukuShown(true)} />}
+      {summary.equipmentReward && dropsDone && (!summary.kukuJoined || kukuShown) && !equipmentShown && (
+        <EquipmentRewardDialog boss rewards={[summary.equipmentReward]} close={() => setEquipmentShown(true)} />
+      )}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { EquipmentStars } from '../components/EquipmentReward';
+import { SHOP_SLOTS, SLOT_LABELS, shopItem } from '../engine/shop';
 import { useEffect, useRef, useState } from 'react';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
@@ -236,6 +238,19 @@ export function PartyScreen() {
               );
             })}
           </section>
+
+          <button type="button" className="party-equipment" onClick={() => go('shop')}>
+            <b>あいぼうの そうび ›</b>
+            {SHOP_SLOTS.map((slot) => {
+              const item = shopItem(save.shop.equipment[slot]);
+              return item && (
+                <span key={slot} className="equipment-frame" data-rarity={item.rarity} title={item.name}>
+                  <span className="party-equipment-slot">{SLOT_LABELS[slot]}</span>
+                  <EquipmentStars rarity={item.rarity} />
+                </span>
+              );
+            })}
+          </button>
 
           <div className="party-power" aria-label="パーティの ちから">
             {swapping ? (

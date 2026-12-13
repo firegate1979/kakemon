@@ -1,3 +1,4 @@
+import { awardEquipment, rollBossEquipment, rollGachaEquipment, type EquipmentReward, type GachaEquipmentMode } from '../engine/equipmentRewards';
 import { buyItem, itemAvailable, SHOP_SLOTS, shopItem, undoPurchase, type ShopItemId, type ShopSlot } from '../engine/shop';
 import { recordSansu, type SansuMode } from '../engine/sansu';
 import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battleBonuses';
@@ -191,6 +192,7 @@ export interface SessionSummary {
   noMissDice: boolean;
   /** つよいモヤマス クリアの ボーナス メダル（medals に ふくまれる） */
   strongBonus: number;
+  equipmentReward: EquipmentReward | null;
   quickHits: number;
   preyClears: number;
 }
@@ -222,9 +224,34 @@ export function gachaPool(save: Pick<SaveData, 'stages'>): string[] {
 /** ガチャ1回の結果（チケットで タダだったか・いろちがい かくてい・確率2倍を つかったか も わかる）。 */
 export interface GachaDraw extends GachaResult {
   shardsEarned: number;
+  equipmentReward: EquipmentReward | null;
   free: boolean;
   boosted: boolean;
   rateUp: boolean;
+}
+
+function gachaEquipment(save: SaveData, mode: GachaEquipmentMode, count: number) {
+  let shop = save.shop;
+  let medals = 0;
+  const rewards = Array.from({ length: count }, () => {
+    const award = awardEquipment(shop, rollGachaEquipment(mode, Math.random));
+    shop = award.shop;
+    medals += award.reward?.duplicateMedals ?? 0;
+    return award.reward;
+  });
+  const shardsEarned = mileageShards(save.gachaCount, count);
+  return {
+    save: {
+      ...save,
+      shop,
+      medals: save.medals + medals,
+      totalMedals: save.totalMedals + medals,
+      gachaCount: save.gachaCount + count,
+      mythShards: save.mythShards + shardsEarned,
+    },
+    rewards,
+    shardsEarned,
+  };
 }
 
 const LOG_LIMIT = 60;
@@ -423,7 +450,7 @@ export const useGame = create<GameStore>()(
       }),
 
       setShopWish: (id) => set(({ save }) => {
-        if (id !== null && (!shopItem(id) || save.shop.owned.includes(id))) return {};
+        if (id !== null && (shopItem(id)?.source !== 'shop' || save.shop.owned.includes(id))) return {};
         return { save: { ...save, shop: { ...save.shop, wish: id } } };
       }),
 
@@ -693,8 +720,12 @@ export const useGame = create<GameStore>()(
         const noMissDice = diceEarned >= 2;
         const strongBonus = won && wallTile === null && battleVenue.kind === 'quest' && battleVenue.strong ? STRONG_MOYA_BONUS : 0;
         // バトルの メダル ＋ ダンジョン・かべ・つよいモヤの ごほうび（リザルトで いっしょに 数える）
+        const quickHits = battle.results.filter((r) => r.quick).length;
+        const equipment = awardEquipment(save.shop, won && wallTile !== null
+          ? rollBossEquipment(isBoss ? 'boss' : 'wall', firstTry > 0 && firstTry === battle.results.length, quickHits, Math.random)
+          : undefined);
         const earned = battle.medalsEarned + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + strongBonus;
-        const gained = earned + grant.medalBonus;
+        const gained = earned + grant.medalBonus + (equipment.reward?.duplicateMedals ?? 0);
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
         const met = wallEnemyHere
@@ -819,7 +850,8 @@ export const useGame = create<GameStore>()(
           diceEarned,
           noMissDice,
           strongBonus,
-          quickHits: battle.results.filter((r) => r.quick).length,
+          quickHits,
+          equipmentReward: equipment.reward,
           preyClears: battle.results.filter((r) => r.preyCleared).length,
         };
         set({
@@ -832,6 +864,7 @@ export const useGame = create<GameStore>()(
             masteryByDan,
             stages,
             collection: withKuku,
+            shop: equipment.shop,
             party: drops.reduce((party, drop) => joinParty(party, drop.id), save.party),
             sessionCount: sessionId,
             sansu: recordSansu(save.sansu, battle.results),
@@ -857,11 +890,12 @@ export const useGame = create<GameStore>()(
         const { save } = get();
         try {
           const { state, results } = drawFive(save, gachaPool(save), Math.random, wildRarityOf, stageOf(save.currentDan).wildIds);
-          const shardsEarned = mileageShards(save.gachaCount, results.length);
-          set({ save: { ...save, ...state, gachaCount: save.gachaCount + results.length, mythShards: save.mythShards + shardsEarned } });
+          const equipment = gachaEquipment({ ...save, ...state }, 'five', results.length);
+          set({ save: equipment.save });
           return results.map((result, index) => ({
             ...result, free: false, boosted: false, rateUp: false,
             shardsEarned: mileageShards(save.gachaCount + index, 1),
+            equipmentReward: equipment.rewards[index],
           }));
         } catch {
           return null;
@@ -885,8 +919,9 @@ export const useGame = create<GameStore>()(
             wildRarityOf,
             stageOf(save.currentDan).wildIds,
           );
-          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
-          return { ...result, free, boosted, rateUp, shardsEarned: mileageShards(save.gachaCount, 1) };
+          const equipment = gachaEquipment({ ...save, ...gacha, ...daily }, 'daily', 1);
+          set({ save: equipment.save });
+          return { ...result, free, boosted, rateUp, equipmentReward: equipment.rewards[0], shardsEarned: equipment.shardsEarned };
         } catch {
           return null;
         }
@@ -911,8 +946,9 @@ export const useGame = create<GameStore>()(
               wildRarityOf,
               { cost: GACHA_COST, pickupIds: stageOf(save.currentDan).wildIds },
             );
-            set({ save: { ...save, ...gacha, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
-            return { ...result, free: false, boosted: false, rateUp: false, shardsEarned: mileageShards(save.gachaCount, 1) };
+            const equipment = gachaEquipment({ ...save, ...gacha }, 'single', 1);
+            set({ save: equipment.save });
+            return { ...result, free: false, boosted: false, rateUp: false, equipmentReward: equipment.rewards[0], shardsEarned: equipment.shardsEarned };
           }
           const { gacha, daily, result, free, boosted, rateUp } = drawWithTicket(
             {
@@ -928,8 +964,9 @@ export const useGame = create<GameStore>()(
             wildRarityOf,
             stageOf(save.currentDan).wildIds,
           );
-          set({ save: { ...save, ...gacha, ...daily, gachaCount: save.gachaCount + 1, mythShards: save.mythShards + mileageShards(save.gachaCount, 1) } });
-          return { ...result, free, boosted, rateUp, shardsEarned: mileageShards(save.gachaCount, 1) };
+          const equipment = gachaEquipment({ ...save, ...gacha, ...daily }, free ? 'daily' : 'single', 1);
+          set({ save: equipment.save });
+          return { ...result, free, boosted, rateUp, equipmentReward: equipment.rewards[0], shardsEarned: equipment.shardsEarned };
         } catch {
           return null;
         }

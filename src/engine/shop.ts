@@ -19,10 +19,21 @@ type ShopEffect = {
   revive?: boolean;
 };
 
+export type EquipmentRarity = 1 | 2 | 3 | 4 | 5;
+export type EquipmentSource = 'shop' | 'gacha' | 'wall' | 'boss';
+
+export const EQUIPMENT_HINTS = {
+  gacha: 'ガチャから まれに でる！',
+  wall: 'おおモヤに かつと まれに でる！',
+  boss: 'ぬしバトルに かつと まれに でる！',
+} as const;
+
 interface CatalogItem {
   id: string;
   slot: ShopSlot;
   name: string;
+  rarity: EquipmentRarity;
+  source: EquipmentSource;
   price: number;
   wins: number;
   description: string;
@@ -30,31 +41,43 @@ interface CatalogItem {
 }
 
 export const SHOP_ITEMS = [
-  { id: 'stick', slot: 'weapon', name: 'きのぼう', price: 12, wins: 1, description: 'いっぱつ せいかいで ついげき +3', effect: { pursuit: 3 } },
-  { id: 'flame-sword', slot: 'weapon', name: 'ほのおのけん', price: 28, wins: 2, description: 'いっぱつ せいかいで ついげき +6', effect: { pursuit: 6 } },
-  { id: 'lightning-spear', slot: 'weapon', name: 'いなずまのやり', price: 48, wins: 3, description: 'ついげき +8・はやうちで さらに +10', effect: { pursuit: 8, quickPursuit: 10 } },
-  { id: 'ice-hammer', slot: 'weapon', name: 'こおりのハンマー', price: 68, wins: 5, description: 'いっぱつ せいかいで ついげき +14', effect: { pursuit: 14 } },
-  { id: 'rainbow-sword', slot: 'weapon', name: 'にじのけん', price: 98, wins: 8, description: 'いっぱつ せいかいで ついげき +20', effect: { pursuit: 20 } },
-  { id: 'shell-shield', slot: 'shield', name: 'かいがらのたて', price: 12, wins: 1, description: 'こうげきと はんげきを −2', effect: { defense: 2 } },
-  { id: 'guard-shield', slot: 'shield', name: 'まもりのたて', price: 28, wins: 2, description: 'こうげきと はんげきを −4', effect: { defense: 4 } },
-  { id: 'dragon-shield', slot: 'shield', name: 'ドラゴンのたて', price: 58, wins: 4, description: 'こうげきと はんげきを −7', effect: { defense: 7 } },
-  { id: 'light-shield', slot: 'shield', name: 'ひかりのたて', price: 88, wins: 7, description: 'ダメージ −10・さいしょの 1かいは さらに はんぶん', effect: { defense: 10, openBarrier: true } },
-  { id: 'lucky', slot: 'charm', name: 'ラッキーおまもり', price: 20, wins: 1, description: 'バトルの メダルが 10% アップ（さいてい +1）', effect: { lucky: true } },
-  { id: 'life', slot: 'charm', name: 'いのちのおまもり', price: 26, wins: 1, description: 'さいだい げんきが 20% アップ', effect: { hpBoost: true } },
-  { id: 'peace', slot: 'charm', name: 'あんしんおまもり', price: 34, wins: 2, description: 'バトルごとに はんげきを 1かい ふせぐ', effect: { counterGuard: true } },
-  { id: 'quick', slot: 'charm', name: 'はやうちおまもり', price: 42, wins: 3, description: 'はやうちの めやすが 1びょう のびる', effect: { quickMs: 1000 } },
-  { id: 'prey', slot: 'charm', name: 'えもののおまもり', price: 55, wins: 4, description: 'えもの +1もん・こくふく メダルが さらに +2', effect: { preyBoost: true } },
-  { id: 'revive', slot: 'charm', name: 'ふっかつの はね', price: 80, wins: 6, description: 'てったいの かわりに 1かいだけ げんき まんたん', effect: { revive: true } },
-  { id: 'ribbon', slot: 'costume', name: 'おおきな リボン', price: 10, wins: 1, description: 'あたまに ピンクの リボン' },
-  { id: 'star-hat', slot: 'costume', name: 'ほしの ぼうし', price: 18, wins: 1, description: 'あたまに キラキラの ほしぼうし' },
-  { id: 'sunglasses', slot: 'costume', name: 'おしゃれ サングラス', price: 24, wins: 2, description: 'まんまる レンズで おしゃれ' },
-  { id: 'flower-crown', slot: 'costume', name: 'おはなの かんむり', price: 30, wins: 2, description: 'あたまに いろとりどりの おはな' },
-  { id: 'gold-crown', slot: 'costume', name: 'きんの かんむり', price: 48, wins: 3, description: 'ぴかぴかの おうかん' },
-  { id: 'rainbow-cape', slot: 'costume', name: 'にじの マント', price: 64, wins: 5, description: 'せなかに ふわりと にじの マント' },
-  { id: 'season-aura', slot: 'costume', name: 'ほのおと ゆきの オーラ', price: 90, wins: 7, description: 'ほのおと ゆきが あいぼうを つつむ' },
+  { id: 'stick', slot: 'weapon', name: 'きのぼう', rarity: 1, source: 'shop', price: 12, wins: 1, description: 'いっぱつ せいかいで ついげき +3', effect: { pursuit: 3 } },
+  { id: 'flame-sword', slot: 'weapon', name: 'ほのおのけん', rarity: 2, source: 'shop', price: 28, wins: 2, description: 'いっぱつ せいかいで ついげき +6', effect: { pursuit: 6 } },
+  { id: 'lightning-spear', slot: 'weapon', name: 'いなずまのやり', rarity: 2, source: 'shop', price: 48, wins: 3, description: 'ついげき +8・はやうちで さらに +10', effect: { pursuit: 8, quickPursuit: 10 } },
+  { id: 'ice-hammer', slot: 'weapon', name: 'こおりのハンマー', rarity: 3, source: 'shop', price: 68, wins: 5, description: 'いっぱつ せいかいで ついげき +14', effect: { pursuit: 14 } },
+  { id: 'rainbow-sword', slot: 'weapon', name: 'にじのけん', rarity: 4, source: 'shop', price: 98, wins: 8, description: 'いっぱつ せいかいで ついげき +20', effect: { pursuit: 20 } },
+  { id: 'shell-shield', slot: 'shield', name: 'かいがらのたて', rarity: 1, source: 'shop', price: 12, wins: 1, description: 'こうげきと はんげきを −2', effect: { defense: 2 } },
+  { id: 'guard-shield', slot: 'shield', name: 'まもりのたて', rarity: 2, source: 'shop', price: 28, wins: 2, description: 'こうげきと はんげきを −4', effect: { defense: 4 } },
+  { id: 'dragon-shield', slot: 'shield', name: 'ドラゴンのたて', rarity: 3, source: 'shop', price: 58, wins: 4, description: 'こうげきと はんげきを −7', effect: { defense: 7 } },
+  { id: 'light-shield', slot: 'shield', name: 'ひかりのたて', rarity: 4, source: 'shop', price: 88, wins: 7, description: 'ダメージ −10・さいしょの 1かいは さらに はんぶん', effect: { defense: 10, openBarrier: true } },
+  { id: 'lucky', slot: 'charm', name: 'ラッキーおまもり', rarity: 1, source: 'shop', price: 20, wins: 1, description: 'バトルの メダルが 10% アップ（さいてい +1）', effect: { lucky: true } },
+  { id: 'life', slot: 'charm', name: 'いのちのおまもり', rarity: 1, source: 'shop', price: 26, wins: 1, description: 'さいだい げんきが 20% アップ', effect: { hpBoost: true } },
+  { id: 'peace', slot: 'charm', name: 'あんしんおまもり', rarity: 2, source: 'shop', price: 34, wins: 2, description: 'バトルごとに はんげきを 1かい ふせぐ', effect: { counterGuard: true } },
+  { id: 'quick', slot: 'charm', name: 'はやうちおまもり', rarity: 2, source: 'shop', price: 42, wins: 3, description: 'はやうちの めやすが 1びょう のびる', effect: { quickMs: 1000 } },
+  { id: 'prey', slot: 'charm', name: 'えもののおまもり', rarity: 3, source: 'shop', price: 55, wins: 4, description: 'えもの +1もん・こくふく メダルが さらに +2', effect: { preyBoost: true } },
+  { id: 'revive', slot: 'charm', name: 'ふっかつの はね', rarity: 4, source: 'shop', price: 80, wins: 6, description: 'てったいの かわりに 1かいだけ げんき まんたん', effect: { revive: true } },
+  { id: 'ribbon', slot: 'costume', name: 'おおきな リボン', rarity: 1, source: 'shop', price: 10, wins: 1, description: 'あたまに ピンクの リボン' },
+  { id: 'star-hat', slot: 'costume', name: 'ほしの ぼうし', rarity: 1, source: 'shop', price: 18, wins: 1, description: 'あたまに キラキラの ほしぼうし' },
+  { id: 'sunglasses', slot: 'costume', name: 'おしゃれ サングラス', rarity: 2, source: 'shop', price: 24, wins: 2, description: 'まんまる レンズで おしゃれ' },
+  { id: 'flower-crown', slot: 'costume', name: 'おはなの かんむり', rarity: 2, source: 'shop', price: 30, wins: 2, description: 'あたまに いろとりどりの おはな' },
+  { id: 'gold-crown', slot: 'costume', name: 'きんの かんむり', rarity: 2, source: 'shop', price: 48, wins: 3, description: 'ぴかぴかの おうかん' },
+  { id: 'rainbow-cape', slot: 'costume', name: 'にじの マント', rarity: 3, source: 'shop', price: 64, wins: 5, description: 'せなかに ふわりと にじの マント' },
+  { id: 'season-aura', slot: 'costume', name: 'ほのおと ゆきの オーラ', rarity: 4, source: 'shop', price: 90, wins: 7, description: 'ほのおと ゆきが あいぼうを つつむ' },
 ] as const satisfies readonly CatalogItem[];
 
-export type ShopItemId = (typeof SHOP_ITEMS)[number]['id'];
+export const LIMITED_EQUIPMENT = [
+  { id: 'comet-spear', slot: 'weapon', name: 'すいせいの やり', rarity: 3, source: 'gacha', price: 0, wins: 0, description: 'ついげき +11・はやうちで さらに +15', effect: { pursuit: 11, quickPursuit: 15 } },
+  { id: 'miracle-feather', slot: 'charm', name: 'きせきの はねおまもり', rarity: 4, source: 'gacha', price: 0, wins: 0, description: 'さいだい げんき +20%・てったいまえに 1かい ぜんかい', effect: { hpBoost: true, revive: true } },
+  { id: 'legend-sword', slot: 'weapon', name: 'でんせつの たいけん', rarity: 5, source: 'gacha', price: 0, wins: 0, description: 'ついげき +24・はやうちで さらに +8', effect: { pursuit: 24, quickPursuit: 8 } },
+  { id: 'mist-cloak', slot: 'costume', name: 'おおモヤの マント', rarity: 3, source: 'wall', price: 0, wins: 0, description: 'モヤの マントで こうげきと はんげきを −2', effect: { defense: 2 } },
+  { id: 'moon-shield', slot: 'shield', name: 'つきの たて', rarity: 4, source: 'wall', price: 0, wins: 0, description: 'ダメージ −8・はんげきを 1かい ふせぐ', effect: { defense: 8, counterGuard: true } },
+  { id: 'boss-crown', slot: 'costume', name: 'ぬしの おうかん', rarity: 3, source: 'boss', price: 0, wins: 0, description: 'ぬしの おうかんで いっぱつ せいかいの ついげき +2', effect: { pursuit: 2 } },
+  { id: 'sun-shield', slot: 'shield', name: 'たいようの たて', rarity: 4, source: 'boss', price: 0, wins: 0, description: 'ダメージ −11・さいしょの 1かいは さらに はんぶん', effect: { defense: 11, openBarrier: true } },
+  { id: 'myth-shield', slot: 'shield', name: 'しんわの たて', rarity: 5, source: 'boss', price: 0, wins: 0, description: 'ダメージ −13・さいしょは はんぶん・はんげきを 1かい ふせぐ', effect: { defense: 13, openBarrier: true, counterGuard: true } },
+] as const satisfies readonly CatalogItem[];
+
+export const EQUIPMENT_CATALOG = [...SHOP_ITEMS, ...LIMITED_EQUIPMENT];
+export type ShopItemId = (typeof EQUIPMENT_CATALOG)[number]['id'];
 export type ShopItem = CatalogItem & { id: ShopItemId };
 export type Equipment = Partial<Record<ShopSlot, ShopItemId>>;
 
@@ -67,7 +90,7 @@ export interface ShopState {
 }
 
 export function shopItem(id: unknown): ShopItem | undefined {
-  return SHOP_ITEMS.find((item) => item.id === id);
+  return EQUIPMENT_CATALOG.find((item) => item.id === id);
 }
 
 export function freshShop(): ShopState {
@@ -80,20 +103,21 @@ function record(value: unknown): Record<string, unknown> {
 
 export function cleanShop(value: unknown): ShopState {
   const raw = record(value);
-  const owned = SHOP_ITEMS.filter((item) => Array.isArray(raw.owned) && raw.owned.includes(item.id)).map((item) => item.id);
+  const owned = EQUIPMENT_CATALOG.filter((item) => Array.isArray(raw.owned) && raw.owned.includes(item.id)).map((item) => item.id);
   const equipment: Equipment = {};
   for (const slot of SHOP_SLOTS) {
     const item = shopItem(record(raw.equipment)[slot]);
     if (item?.slot === slot && owned.includes(item.id)) equipment[slot] = item.id;
   }
-  const wish = shopItem(raw.wish)?.id ?? null;
+  const wishItem = shopItem(raw.wish);
+  const wish = wishItem?.source === 'shop' ? wishItem.id : null;
   const purchase = record(raw.lastPurchase);
   const bought = shopItem(purchase.id);
   const previous = shopItem(purchase.previous);
   return {
     legacyAccess: raw.legacyAccess === true,
     owned, equipment, wish: wish && !owned.includes(wish) ? wish : null,
-    lastPurchase: bought && owned.includes(bought.id) && purchase.price === bought.price
+    lastPurchase: bought?.source === 'shop' && owned.includes(bought.id) && purchase.price === bought.price
       ? { id: bought.id, price: bought.price, previous: previous?.slot === bought.slot && previous.id !== bought.id && owned.includes(previous.id) ? previous.id : null }
       : null,
   };
@@ -114,14 +138,20 @@ export function shopOpen(stages: Progress, shop: ShopState): boolean {
 }
 
 export function itemAvailable(item: ShopItem, stages: Progress, shop: ShopState): boolean {
-  return shopOpen(stages, shop) && Math.max(1, shopWins(stages)) >= item.wins;
+  return item.source === 'shop' && shopOpen(stages, shop) && Math.max(1, shopWins(stages)) >= item.wins;
 }
 
 export function equipmentEffects(equipment: Equipment): ShopEffect {
-  return Object.assign({}, ...SHOP_SLOTS.map((slot) => {
+  const effects: ShopEffect = {};
+  for (const slot of SHOP_SLOTS) {
     const item = shopItem(equipment[slot]);
-    return item?.slot === slot ? item.effect : undefined;
-  }));
+    if (item?.slot !== slot || !item.effect) continue;
+    const { pursuit, defense, ...flags } = item.effect;
+    Object.assign(effects, flags);
+    if (pursuit !== undefined) effects.pursuit = (effects.pursuit ?? 0) + pursuit;
+    if (defense !== undefined) effects.defense = (effects.defense ?? 0) + defense;
+  }
+  return effects;
 }
 
 export function buyItem(shop: ShopState, item: ShopItem): ShopState {

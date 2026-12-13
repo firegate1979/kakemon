@@ -4,6 +4,55 @@ import { SHOP_SLOTS, shopItem, type Equipment, type ShopItemId } from '../engine
 const star = 'M0 -12 L3 -4 12 0 3 4 0 12 -3 4 -12 0 -3 -4Z';
 
 const art: Record<ShopItemId, ReactNode> = {
+  'comet-spear': <>
+    <path d="M-16 39 L19 -35 24 -31 -9 43Z" fill="#8777cd" />
+    <path d="M-7 -6 Q-20 -29 22 -48 Q4 -33 7 -13 L22 -48 Q22 -23 -7 -6Z" fill="#95defb" />
+    <path d={star} transform="translate(21 -25) scale(.85)" fill="#fff8b5" />
+    <path d={star} transform="translate(-12 4) scale(.48)" fill="#c6f9ff" stroke="none" />
+  </>,
+  'legend-sword': <>
+    <path d="M-17 34 L-6 9 6 13 -6 40Z" fill="#8c56bf" />
+    <path d="M-8 12 L-4 -17 24 -51 30 -23 8 15Z" fill="#ffe28d" />
+    <path d="M0 9 L7 -18 24 -42 23 -22 6 9Z" fill="#fff9d8" stroke="none" />
+    <path d="M-15 3 L1 10 21 10 13 21 -13 16Z" fill="#ffb8dd" />
+    <path d={star} transform="translate(15 13) scale(.65)" fill="#baf4ff" />
+    <path d={star} transform="translate(31 -11) scale(.35)" fill="#fff9d2" stroke="none" />
+  </>,
+  'miracle-feather': <>
+    <path d="M0 15 Q-23 5 -22 -14 Q-14 -13 -12 -6 Q-9 -20 -4 -15 L0 4 Q4 -20 10 -15 L12 -6 Q16 -16 22 -14 Q23 5 0 15Z" fill="#fff1f8" />
+    <path d={star} transform="scale(.85)" fill="#ffd481" stroke="#9a618d" />
+    <circle cy="1" r="3" fill="#eb90cb" stroke="none" />
+  </>,
+  'mist-cloak': <>
+    <path d="M-33 -27 Q0 -6 33 -27 Q48 -13 48 10 Q88 15 75 37 Q63 53 38 43 Q17 63 -4 49 Q-30 62 -51 45 Q-84 57 -84 34 Q-91 12 -55 9 Q-48 -14 -33 -27Z" fill="#a092dd" />
+    <path d="M-72 33 Q-59 15 -35 31 Q-20 39 0 29 Q21 19 41 29 Q56 38 67 26" stroke="#e8d8ff" fill="none" />
+    <path d={star} transform="translate(-63 4) scale(.55)" fill="#fff5c2" stroke="none" />
+    <path d={star} transform="translate(66 6) scale(.7)" fill="#cff2ff" stroke="none" />
+  </>,
+  'moon-shield': <>
+    <path d="M0 -30 Q14 -24 28 -17 L24 9 Q15 24 0 31 Q-16 25 -24 8 L-28 -17Z" fill="#95bffa" />
+    <path d="M5 -15 Q-9 -7 -3 5 Q2 13 16 10 Q6 24 -8 15 Q-23 4 -13 -10 Q-5 -18 5 -15Z" fill="#f5edbb" />
+    <path d={star} transform="translate(10 -7) scale(.5)" fill="#ecfcff" stroke="none" />
+  </>,
+  'boss-crown': <>
+    <path d="M-30 13 L-35 -9 -17 -4 -10 -24 0 -13 10 -24 17 -4 35 -9 30 13 Q0 24 -30 13Z" fill="#ffcf72" />
+    <path d="M-26 11 Q0 19 26 11" stroke="#fff3b7" />
+    <path d={star} transform="translate(0 1) scale(.9)" fill="#d19af9" />
+    <circle cx="-21" cy="5" r="3" fill="#9fe7fb" /><circle cx="21" cy="5" r="3" fill="#9fe7fb" />
+  </>,
+  'sun-shield': <>
+    <path d="M0 -33 L8 -23 23 -26 23 -13 34 -6 27 5 30 19 15 21 0 34 -15 21 -30 19 -27 5 -34 -6 -23 -13 -23 -26 -8 -23Z" fill="#ffba65" />
+    <circle r="21" fill="#fff0a0" />
+    <path d={star} transform="scale(1.3)" fill="#fd975e" />
+    <circle r="5" fill="#fffad9" stroke="none" />
+  </>,
+  'myth-shield': <>
+    <path d="M0 -34 L17 -25 32 -24 26 -4 26 13 0 33 -26 13 -26 -4 -32 -24 -17 -25Z" fill="#ffe099" />
+    <path d="M0 -25 L20 -15 19 10 0 24 -19 10 -20 -15Z" fill="#a99bf1" />
+    <path d="M0 -16 L10 -3 5 10 0 16 -5 10 -10 -3Z" fill="#bcf7ff" />
+    <path d={star} transform="translate(-24 -23) scale(.62)" fill="#fffbe3" stroke="none" />
+    <path d={star} transform="translate(26 3) scale(.52)" fill="#fffbe3" stroke="none" />
+  </>,
   stick: <>
     <path d="M-11 34 L12 -39 Q16 -48 22 -43 L23 -37 16 -16 27 -23 30 -18 13 -5 0 38 Q-7 44 -11 34Z" fill="#b97342" />
     <path d="M-5 30 L16 -36" stroke="#f5c685" />
@@ -144,8 +193,24 @@ export function EquipmentArt({ equipment, partnerId, behind = false }: { equipme
   return SHOP_SLOTS.map((slot) => {
     const item = shopItem(equipment[slot]);
     if (item?.slot !== slot) return null;
-    const background = item.id === 'rainbow-cape' || item.id === 'season-aura';
-    if (background !== behind) return null;
+    const background = item.id === 'rainbow-cape' || item.id === 'season-aura' || item.id === 'mist-cloak';
+    if (background !== behind) {
+      if (item.source === 'shop') return null;
+      if (item.id === 'mist-cloak') {
+        return <g key={slot} data-equipment-glow={item.id} transform={`translate(100 ${anchor.chest + 15})`} aria-hidden="true">
+          <path d={star} fill="#dfc0fa" stroke="#805aaa" />
+          <circle r="3" fill="#fff4c1" />
+        </g>;
+      }
+      const x = slot === 'weapon' ? 171 : slot === 'shield' ? 29 : 100;
+      const y = slot === 'costume' ? anchor.head + 8 : anchor.sides;
+      return (
+        <g key={slot} data-equipment-glow={item.id} aria-hidden="true" fill={item.rarity === 5 ? '#ffe387' : '#d4b1ff'}>
+          <ellipse cx={x} cy={y} rx="27" ry="34" opacity=".48" />
+          <path d={star} transform={`translate(${x} ${Math.max(8, y - 38)}) scale(.7)`} />
+        </g>
+      );
+    }
     const position = {
       weapon: `translate(168 ${anchor.sides - 6}) scale(.94)`,
       shield: `translate(41 ${anchor.sides + 4}) scale(.94)`,
@@ -158,4 +223,17 @@ export function EquipmentArt({ equipment, partnerId, behind = false }: { equipme
       </g>
     );
   });
+}
+
+export function EquipmentIcon({ id, silhouette = false }: { id: ShopItemId; silhouette?: boolean }) {
+  const slot = shopItem(id)?.slot;
+  const wide = id === 'mist-cloak' || id === 'rainbow-cape' || id === 'season-aura';
+  const viewBox = wide ? '-90 -35 180 97' : slot === 'weapon' ? '-23 -55 65 103' : '-40 -38 80 76';
+  return (
+    <svg className={`equipment-icon${silhouette ? ' equipment-silhouette' : ''}`} viewBox={viewBox} aria-hidden="true">
+      <g fill="none" stroke="#4e3859" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+        {art[id]}
+      </g>
+    </svg>
+  );
 }

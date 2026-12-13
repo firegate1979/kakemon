@@ -1376,3 +1376,56 @@ describe('Phase 4B.5 の ごほうび', () => {
     expect(mergeSave(migrated)).toMatchObject({ mythShards: 5, mythBossGift: true });
   });
 });
+
+describe('装備のボーナス報酬', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useGame.setState({ battleVenue: DEFAULT_VENUE });
+  });
+
+  it('単発・デイリーの排出、重複還元、チケットを同時に保存する', () => {
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.094);
+    useGame.setState({ save: { ...fresh5(), medals: 20, dailyTickets: 1 } });
+    const first = useGame.getState().drawGacha({ mode: 'medal' });
+    expect(first?.equipmentReward).toEqual({ id: 'legend-sword', duplicateMedals: 0 });
+    expect(useGame.getState().save).toMatchObject({ medals: 0, dailyTickets: 1, gachaCount: 1, shop: { owned: ['legend-sword'] } });
+    rng.mockReturnValue(0.104);
+    expect(useGame.getState().drawDailyGacha()?.equipmentReward).toEqual({ id: 'legend-sword', duplicateMedals: 25 });
+    expect(useGame.getState().save).toMatchObject({ medals: 25, totalMedals: 25, dailyTickets: 0, gachaCount: 2 });
+    expect(useGame.getState().drawDailyGacha()).toBeNull();
+  });
+
+  it('5連のモンスター5体と天井、同じ5連中の重複還元を維持する', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.108);
+    useGame.setState({ save: { ...fresh5(), medals: 90 } });
+    const results = useGame.getState().drawFiveGacha()!;
+    expect(results).toHaveLength(5);
+    expect(results[4].rarity).toBeGreaterThanOrEqual(2);
+    expect(results.map((result) => result.equipmentReward)).toEqual(
+      [0, 25, 25, 25, 25].map((duplicateMedals) => ({ id: 'legend-sword', duplicateMedals })),
+    );
+    expect(useGame.getState().save).toMatchObject({ medals: 100, totalMedals: 100, gachaCount: 5, shop: { owned: ['legend-sword'] } });
+    expect(useGame.getState().buyEquipment('legend-sword')).toBe(false);
+  });
+
+  it('ぬし初回・再戦、おおモヤの勝利で付与し、敗北・通常戦では付与しない', () => {
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.227);
+    useGame.setState({ save: bossOpen(fresh5()), battleVenue: NUSHI_VENUE });
+    const play = (mode: BattleState['mode'], won: boolean) =>
+      useGame.getState().completeBattle(clearedBattle(0, mode, { won }), 60);
+    play('boss', true);
+    expect(useGame.getState().screen).toBe('evolve');
+    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'myth-shield', duplicateMedals: 0 });
+    play('boss', true);
+    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'myth-shield', duplicateMedals: 25 });
+    rng.mockReturnValue(0.12);
+    useGame.setState({ battleVenue: { kind: 'wall', tile: 3 } });
+    play('boss', true);
+    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'moon-shield', duplicateMedals: 0 });
+    play('boss', false);
+    expect(useGame.getState().summary?.equipmentReward).toBeNull();
+    play('adventure', true);
+    expect(useGame.getState().summary?.equipmentReward).toBeNull();
+    expect(useGame.getState().save.shop.owned).toEqual(['myth-shield', 'moon-shield']);
+  });
+});

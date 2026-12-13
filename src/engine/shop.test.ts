@@ -112,6 +112,18 @@ describe('そうびの バトル効果', () => {
     expect(answer(start, 15, { elapsedMs: 2000, quickThresholdMs: 4000 }).event).toMatchObject({ quick: true, partnerPursuit: 18 });
   });
 
+  it('限定装備のついげき・防御・おまもりが実戦に反映される', () => {
+    const geared = battle({ weapon: 'legend-sword', shield: 'myth-shield', charm: 'miracle-feather', costume: 'boss-crown' });
+    expect(geared.partyHp).toBe(120);
+    expect(answer(geared, 15, { elapsedMs: 2000, quickThresholdMs: 4000 }).event)
+      .toMatchObject({ quick: true, partnerPursuit: 34 });
+    const guarded = answer(geared, 20);
+    expect(guarded.event).toMatchObject({ counter: { damage: 0 } });
+    expect(answer(guarded.state, 20).event).toMatchObject({ counter: { barrierHalved: true } });
+    expect(answer(battle({ costume: 'mist-cloak' }), 15).state.partyHp)
+      .toBeGreaterThan(answer(battle(), 15).state.partyHp);
+  });
+
   it('たては通常攻撃とカウンターの両方を軽減する', () => {
     for (const item of SHOP_ITEMS.filter((entry) => entry.slot === 'shield')) {
       const start = battle({ shield: item.id });
