@@ -1,23 +1,23 @@
 import type { Rng } from './rng';
 import { LIMITED_EQUIPMENT, SHOP_ITEMS, type EquipmentRarity, type ShopItem, type ShopItemId, type ShopState } from './shop';
 
-export type GachaEquipmentMode = 'single' | 'daily' | 'five';
 type Rates = Partial<Record<EquipmentRarity, number>>;
 
-// Each row is an unconditional chance per draw in percent. The rest is no award.
-const GACHA_RATES: Record<GachaEquipmentMode, Rates> = {
-  single: { 1: 4, 2: 3, 3: 1.5, 4: 0.8, 5: 0.2 },
-  daily: { 1: 4, 2: 3, 3: 2, 4: 1.1, 5: 0.4 },
-  five: { 1: 4, 2: 3.5, 3: 2, 4: 1.1, 5: 0.4 },
-};
+const GACHA_RATES: Rates = { 1: 2.5, 2: 1.8, 3: 0.8, 4: 0.3, 5: 0.1 };
+const ENCOUNTER_RATES: Rates = { 3: 3, 4: 0.8, 5: 0.2 };
+const BOSS_RATES: Rates = { 3: 6, 4: 1.5, 5: 0.4 };
+const BOSS_REMATCH_RATES: Rates = { 3: 3, 4: 0.75, 5: 0.2 };
 
-function rollFrom(pool: readonly ShopItem[], rates: Rates, rng: Rng): ShopItem | undefined {
+/** Keep each rarity's probability even when its bucket is locked or empty. */
+export function rollEquipment(pool: readonly ShopItem[], rates: Rates, maxRarity: EquipmentRarity, rng: Rng): ShopItem | undefined {
   const roll = rng() * 100;
   let boundary = 0;
-  for (const [rarity, chance] of Object.entries(rates)) {
-    boundary += chance;
+  for (const rarity of [1, 2, 3, 4, 5] as const) {
+    boundary += rates[rarity] ?? 0;
     if (roll >= boundary) continue;
-    const items = pool.filter((item) => item.rarity === Number(rarity));
+    if (rarity > maxRarity) return undefined;
+    const items = pool.filter((item) => item.rarity === rarity);
+    if (!items.length) return undefined;
     return items.length === 1 ? items[0] : items[Math.floor(rng() * items.length)];
   }
   return undefined;
@@ -28,22 +28,20 @@ const gachaPool = [
   ...LIMITED_EQUIPMENT.filter((item) => item.source === 'gacha'),
 ];
 
-export function rollGachaEquipment(mode: GachaEquipmentMode, rng: Rng): ShopItem | undefined {
-  return rollFrom(gachaPool, GACHA_RATES[mode], rng);
+export function rollGachaEquipment(maxRarity: EquipmentRarity, rng: Rng): ShopItem | undefined {
+  return rollEquipment(gachaPool, GACHA_RATES, maxRarity, rng);
 }
 
-export function rollBossEquipment(source: 'wall' | 'boss', noMiss: boolean, quickHits: number, rng: Rng): ShopItem | undefined {
-  const bonus = Number(noMiss) + Number(quickHits >= 3);
-  const rates = source === 'boss'
-    ? { 3: 16 + bonus, 4: 5 + bonus * 0.5, 5: 1 }
-    : { 3: 9 + bonus, 4: 3 + bonus * 0.5 };
-  return rollFrom(LIMITED_EQUIPMENT.filter((item) => item.source === source), rates, rng);
+export function rollBossEquipment(source: 'wall' | 'boss', firstWin: boolean, maxRarity: EquipmentRarity, rng: Rng): ShopItem | undefined {
+  const pool = LIMITED_EQUIPMENT.filter((item) => item.source === source || (source === 'wall' && item.rarity === 5));
+  const rates = source === 'wall' ? ENCOUNTER_RATES : firstWin ? BOSS_RATES : BOSS_REMATCH_RATES;
+  return rollEquipment(pool, rates, maxRarity, rng);
 }
 
 /** 強敵の勝利報酬。所持済み装備をメダルに換えない。 */
-export function rollEncounterEquipment(shop: ShopState, rng: Rng): ShopItem | undefined {
-  const pool = LIMITED_EQUIPMENT.filter((item) => item.rarity >= 3 && !shop.owned.includes(item.id));
-  return pool.length && rng() < 0.12 ? pool[Math.floor(rng() * pool.length)] : undefined;
+export function rollEncounterEquipment(shop: ShopState, maxRarity: EquipmentRarity, rng: Rng): ShopItem | undefined {
+  const pool = LIMITED_EQUIPMENT.filter((item) => !shop.owned.includes(item.id));
+  return rollEquipment(pool, ENCOUNTER_RATES, maxRarity, rng);
 }
 
 const DUPLICATE_MEDALS = { 1: 2, 2: 3, 3: 5, 4: 6, 5: 8 } as const;

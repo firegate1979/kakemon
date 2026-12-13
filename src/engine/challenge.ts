@@ -2,9 +2,9 @@ import { rarityOf } from '../data/monsters';
 import { nextPlayableDan, PLAYABLE_DANS, stageOf } from '../data/stages';
 import type { Collection } from './gacha';
 import { allMastered, masteredCount } from './mastery';
-import { awardEquipment } from './equipmentRewards';
+import { awardEquipment, rollEquipment } from './equipmentRewards';
 import type { Rng } from './rng';
-import { LIMITED_EQUIPMENT, type ShopState } from './shop';
+import { EQUIPMENT_CATALOG, type EquipmentRarity, type ShopState } from './shop';
 import type { MasteryMap } from './types';
 
 interface Progress {
@@ -80,11 +80,15 @@ export function landfallMon(dan: number, collection: Collection, rng: Rng): stri
   return candidates[Math.floor(rng() * candidates.length)];
 }
 
-export function challengeReward(shop: ShopState, stars: number, earned: number, rng: Rng) {
+export function challengeReward(shop: ShopState, stars: number, earned: number, maxRarity: EquipmentRarity, rng: Rng) {
   const total = stars + earned;
-  const missing = LIMITED_EQUIPMENT.filter((item) => !shop.owned.includes(item.id));
   const full = total >= CHALLENGER_GOAL;
-  const item = full ? missing[Math.floor(rng() * missing.length)] : undefined;
+  const missing = EQUIPMENT_CATALOG.filter((item) => item.rarity <= maxRarity && !shop.owned.includes(item.id));
+  const basic = missing.filter((item) => item.rarity <= 3);
+  const dream = full && basic.length > 0 && maxRarity >= 4
+    ? rollEquipment(missing, { 4: 3, 5: 0.5 }, maxRarity, rng)
+    : undefined;
+  const item = dream ?? (full && basic.length > 0 ? basic[Math.floor(rng() * basic.length)] : undefined);
   return {
     ...awardEquipment(shop, item),
     stars: total % CHALLENGER_GOAL,

@@ -89,6 +89,7 @@ export interface BattlePlan {
   difficulty?: Difficulty;
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。わたさない時は いつもの バトル */
   wall?: WallRules;
+  defenseCap?: boolean;
   questions: Question[];
   deepQuestions?: Readonly<Partial<Record<number, Question>>>;
   /** 出てくる順。たりなくならないよう 問題数ぶん ある（1問で 1体 はらしても 足りる） */
@@ -110,20 +111,20 @@ export interface BattlePlan {
  * - 9問目までに モヤを 0 に できたら かち（さいごの 問題で かってに はれない）。
  * - ふっかつの時は げんきを はんぶんに もどし、てきの モヤも すこし もどる。
  *
- * ■ ぬし（endless: たおせるまで つづく）
- * - 問題数の かぎりは ない。さいしょの 1しゅうは ×1〜×9 を 1回ずつ、そのあとは ばらばらに めぐる。
+ * ■ ぬし（9問 × 2しゅう）
+ * - 2しゅうで ×1〜×9 を 2回ずつ。18問で たおせなければ てったい。
  * - ぬしの モヤを 0 に できたら かち（1しゅうめの とちゅうで 0 に したら「ふらふら」。9問目の フィニッシュで おわる）。
  * - ふっかつと てったいの 回数の ルールは ほかの バトルと 同じ。
  *
  * ■ thrill（保護者メニューで ON/OFF）: かんがえこむと てきが ちからを ためる。
  */
 export interface WallRules {
-  /** げんきが 0 に なった時に もどる モヤ（さいだいの モヤに たいする わりあい）。endless では つかわない */
+  /** げんきが 0 に なった時に もどる モヤ（さいだいの モヤに たいする わりあい）。nushi では つかわない */
   regen: number;
   /** スリル（じかん＆まちがい）が はたらくか */
   thrill: boolean;
-  /** ぬしバトル: かつか てったいするまで 問題が つづく。 */
-  endless?: boolean;
+  /** ぬしバトル: 2しゅうめで ほんきに なる。 */
+  nushi?: boolean;
   /**
    * ぬしバトル: 1しゅう（9問）ごとに ぬしが おこって、モヤモヤだまが これだけ つよく なる（しまの たんいの 数字）。
    * ながびくほど きびしく なるので、まもる だけでは かてない（はやく・せいかくに こたえると ゆうり）。
@@ -624,7 +625,7 @@ export function buildTemple(mastery: MasteryMap, rng: Rng, opts: PlanOptions): B
   if (opts.prey) markPrey(questions, opts.prey.history, opts.prey.limit, rng);
   const plan = buildAdventure(mastery, rng, { ...opts, firstAdventure: false, review: undefined,
     care: undefined, guest: undefined, sansu: undefined, advanced: undefined, prey: undefined });
-  return { ...plan, dan: opts.dan ?? 19, questions };
+  return { ...plan, dan: opts.dan ?? 19, questions, defenseCap: true };
 }
 
 export function withAdventureRevenge(plan: BattlePlan): BattlePlan {

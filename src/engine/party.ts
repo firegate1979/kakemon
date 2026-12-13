@@ -122,7 +122,7 @@ export function teamStats(
     specialHits: (awakened ? 5 : evolved ? EVOLVED_SPECIAL_HITS : BASE_SPECIAL_HITS) + sum('sp'),
   };
   if (equipment) {
-    const gear = equipmentEffects(equipment);
+    const gear = equipmentEffects(equipment, unit);
     stats.gear = gear;
     stats.defense += gear.defense ?? 0;
     if (gear.hpBoost) stats.maxHp = Math.ceil(stats.maxHp * 1.2);
@@ -141,9 +141,11 @@ export function teamPower(team: TeamStats) {
 export type TeamPower = ReturnType<typeof teamPower>;
 
 /** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5。ほかの しまは たんい ぶん）。 */
-export function damageTaken(attack: number, defense: number, unit: number = BASE_UNIT): number {
+export function damageTaken(attack: number, defense: number, unit: number = BASE_UNIT, wallRawAttack?: number): number {
   if (attack <= 0) return 0;
-  return Math.max(Math.min(scaled(MIN_ENEMY_DAMAGE, unit), attack), attack - defense);
+  const minimum = scaled(MIN_ENEMY_DAMAGE, unit);
+  const floor = wallRawAttack === undefined ? Math.min(minimum, attack) : Math.max(minimum, Math.round(wallRawAttack * 0.35));
+  return Math.max(floor, attack - defense);
 }
 
 /** 「パーティの ちから」メーター 4本（なかま画面）。 */

@@ -2,16 +2,17 @@ import { sosDans } from '../engine/reviewCare';
 import { makeQuestion } from '../engine/questions';
 import { dungeonDans, frontierDan } from '../engine/challenge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BattleState } from '../engine/battle';
+import { answer, createBattle, currentQuestion, type BattleState } from '../engine/battle';
 import { LEGEND_IDS, MYTH_IDS, WILD_IDS } from '../data/monsters';
 import { dayKey } from '../engine/daily';
 import { FIRST_ISLAND_ORDER, STAGE_ORDER, stageOf } from '../data/stages';
 import { DUNGEON_RECORD_BONUS, dungeonThemeOf, type DungeonTheme } from '../engine/dungeon';
+import { seededRng } from '../engine/rng';
 import { GACHA_COST } from '../engine/gacha';
 import { SOLO_TEAM } from '../engine/party';
 import { SUGOROKU_GOAL, SUGOROKU_START } from '../engine/quest';
 import { MULTIPLIERS } from '../engine/types';
-import { wallEnemy, type WallTile } from '../engine/wall';
+import { buildWall, wallEnemy, type WallTile } from '../engine/wall';
 import { DEFAULT_VENUE, gachaPool, NUSHI_VENUE, useGame, wallOutlook } from './gameStore';
 import { freshSave, mergeSave, openDans, stageProgress, sugorokuNodeOf, type SaveData } from './saveData';
 
@@ -468,7 +469,7 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     useGame.setState({ save: { ...save(), collection: has({ tebukuron: 1, chikutan: 1, tentogo: 1, hitoden: 1, hanago: 1 }) } });
     useGame.getState().autoParty();
     expect(save().party).toHaveLength(2);
-    expect(wallOutlook(save(), 3).forecast.ratio).toBeGreaterThan(1);
+    expect(wallOutlook(save(), 3).forecast.ratio).toBeGreaterThan(0.8);
     // ぬしを たおした しま: かべは もう ない → いままでどおり（ぬしの子も 入る）
     useGame.setState({ save: { ...bossOpen(save(), true), party: [] } });
     useGame.getState().autoParty();
@@ -987,7 +988,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     wallBattle(3, true, 10);
     expect(stage5()).toMatchObject({ wall3: true, bossDefeated: false, bossUnlocked: false });
     expect(stage5().wall6).toBeUndefined();
-    expect(summary().wall).toEqual({ tile: 3, won: true, remaining: 0, maxHp: 257, firstWin: true, rewardMon: { id: 'koinobon', isNew: true, count: 1 }, revengeNext: 0, revengeMax: false });
+    expect(summary().wall).toEqual({ tile: 3, won: true, remaining: 0, maxHp: 426, firstWin: true, rewardMon: { id: 'koinobon', isNew: true, count: 1 }, revengeNext: 0, revengeMax: false });
     expect(summary()).toMatchObject({ medals: 12, mode: 'boss', total: 9, bossFirstDefeat: false, drops: [] });
     expect(save().medals).toBe(12);
     expect(save().collection.koinobon).toMatchObject({ count: 1, seen: true });
@@ -1025,7 +1026,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
   it('負けても メダル・おぼえ度は もちかえる。クリアごほうびは なし。「あと ○○」と リベンジが のこる', () => {
     const before = save().masteryByDan[5];
     wallBattle(3, false, 11, 120);
-    expect(summary().wall).toEqual({ tile: 3, won: false, remaining: 120, maxHp: 257, firstWin: false, rewardMon: null, revengeNext: 12, revengeMax: false });
+    expect(summary().wall).toEqual({ tile: 3, won: false, remaining: 120, maxHp: 426, firstWin: false, rewardMon: null, revengeNext: 8, revengeMax: false });
     expect(summary()).toMatchObject({ medals: 3, total: 9, firstTry: 9, bossFirstDefeat: false, bossJustUnlocked: false });
     expect(save()).toMatchObject({ medals: 3, totalMedals: 3, dailyTickets: 0, stamps: 0, sessionCount: 1 });
     expect(summary().daily).toMatchObject({ granted: false, ticketAdded: false, stampNo: 0 });
@@ -1040,18 +1041,18 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     expect(useGame.getState().screen).toBe('result');
   });
 
-  it('リベンジ: 負けるたびに −12%（さいだい −36%）。かつと もどる', () => {
+  it('リベンジ: 負けるたびに −8%（さいだい −24%）。かつと もどる', () => {
     wallBattle(3, false);
-    expect(summary().wall).toMatchObject({ revengeNext: 12, revengeMax: false });
+    expect(summary().wall).toMatchObject({ revengeNext: 8, revengeMax: false });
     expect(wallOutlook(save(), 3).enemy.hp).toBe(wallEnemy(5, 3, 'normal', 1).hp);
+    wallBattle(3, false);
+    expect(summary().wall).toMatchObject({ revengeNext: 16, revengeMax: false });
     wallBattle(3, false);
     expect(summary().wall).toMatchObject({ revengeNext: 24, revengeMax: false });
     wallBattle(3, false);
-    expect(summary().wall).toMatchObject({ revengeNext: 36, revengeMax: false });
-    wallBattle(3, false);
-    expect(summary().wall).toMatchObject({ revengeNext: 36, revengeMax: true });
+    expect(summary().wall).toMatchObject({ revengeNext: 24, revengeMax: true });
     expect(stage5().wallLosses).toEqual({ 3: 4 });
-    expect(wallOutlook(save(), 3)).toMatchObject({ losses: 4, revenge: 36, won: false });
+    expect(wallOutlook(save(), 3)).toMatchObject({ losses: 4, revenge: 24, won: false });
     expect(wallOutlook(save(), 3).enemy.hp).toBe(wallEnemy(5, 3, 'normal', 3).hp);
     wallBattle(3, true);
     expect(stage5().wallLosses).toBeUndefined();
@@ -1064,7 +1065,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     wallBattle(7, false, 15, 200);
     expect(stage5()).toMatchObject({ bossDefeated: false, wall3: true, wall6: true, wallLosses: { 7: 1 } });
     expect(summary()).toMatchObject({ bossFirstDefeat: false, partnerEvolved: false, unlockedDan: null, medals: 3 });
-    expect(summary().wall).toMatchObject({ tile: 7, won: false, remaining: 200, maxHp: 443, revengeNext: 12 });
+    expect(summary().wall).toMatchObject({ tile: 7, won: false, remaining: 200, maxHp: 968, revengeNext: 8 });
     expect(useGame.getState().screen).toBe('result');
     expect(save().partnerStage).toBe(1);
     expect(openDans(save())).toEqual([1, 5]);
@@ -1073,7 +1074,7 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     wallBattle(7, true, 20);
     expect(summary()).toMatchObject({ bossFirstDefeat: true, partnerEvolved: true, unlockedDan: 2 });
     expect(summary().wall).toMatchObject({ tile: 7, won: true, firstWin: true });
-    expect(stage5()).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 6, graduationCelebrated: true });
+    expect(stage5()).toMatchObject({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 6, graduationCelebrated: true, wallEquipDays: { 7: dayKey(new Date()) } });
     expect(useGame.getState().screen).toBe('evolve');
     expect(useGame.getState().joinParty('gotchi')).toBe(true);
   });
@@ -1090,8 +1091,8 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
   it('かべの 予報: いまの パーティで みこむ。なかまを そろえると よく なる', () => {
     const solo = wallOutlook(save(), 3);
     expect(solo).toMatchObject({ tile: 3, won: false, losses: 0, revenge: 0 });
-    expect(solo.enemy).toMatchObject({ id: 'koinobon', hp: 257 });
-    expect(solo.forecast.level).toBe('even');
+    expect(solo.enemy).toMatchObject({ id: 'koinobon', hp: 426 });
+    expect(solo.forecast.level).toBe('hard');
     expect(solo.reason.length).toBeGreaterThan(0);
     const has = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, { count, kizuna: 0, shiny: false, seen: true }]));
     useGame.setState({ save: { ...save(), collection: has({ hanago: 1, hitoden: 1, tentogo: 1 }) } });
@@ -1514,52 +1515,96 @@ describe('装備のボーナス報酬', () => {
   });
 
   it('単発・デイリーの排出、重複還元、チケットを同時に保存する', () => {
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.094);
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
     useGame.setState({ save: { ...fresh5(), medals: 20, dailyTickets: 1 } });
     const first = useGame.getState().drawGacha({ mode: 'medal' });
-    expect(first?.equipmentReward).toEqual({ id: 'legend-sword', duplicateMedals: 0 });
-    expect(useGame.getState().save).toMatchObject({ medals: 0, dailyTickets: 1, gachaCount: 1, shop: { owned: ['legend-sword'] } });
-    rng.mockReturnValue(0.104);
-    expect(useGame.getState().drawDailyGacha()?.equipmentReward).toEqual({ id: 'legend-sword', duplicateMedals: 8 });
-    expect(useGame.getState().save).toMatchObject({ medals: 8, totalMedals: 8, dailyTickets: 0, gachaCount: 2 });
+    expect(first?.equipmentReward).toEqual({ id: 'stick', duplicateMedals: 0 });
+    expect(useGame.getState().save).toMatchObject({ medals: 0, dailyTickets: 1, gachaCount: 1, shop: { owned: ['stick'] } });
+    rng.mockReturnValue(0);
+    expect(useGame.getState().drawDailyGacha()?.equipmentReward).toEqual({ id: 'stick', duplicateMedals: 2 });
+    expect(useGame.getState().save).toMatchObject({ medals: 2, totalMedals: 2, dailyTickets: 0, gachaCount: 2 });
     expect(useGame.getState().drawDailyGacha()).toBeNull();
   });
 
   it('5連のモンスター5体と天井、同じ5連中の重複還元を維持する', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.108);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     useGame.setState({ save: { ...fresh5(), medals: 90 } });
     const results = useGame.getState().drawFiveGacha()!;
     expect(results).toHaveLength(5);
     expect(results[4].rarity).toBeGreaterThanOrEqual(2);
     expect(results.map((result) => result.equipmentReward)).toEqual(
-      [0, 8, 8, 8, 8].map((duplicateMedals) => ({ id: 'legend-sword', duplicateMedals })),
+      [0, 2, 2, 2, 2].map((duplicateMedals) => ({ id: 'stick', duplicateMedals })),
     );
-    expect(useGame.getState().save).toMatchObject({ medals: 32, totalMedals: 32, gachaCount: 5, shop: { owned: ['legend-sword'] } });
-    expect(useGame.getState().buyEquipment('legend-sword')).toBe(false);
+    expect(useGame.getState().save).toMatchObject({ medals: 8, totalMedals: 8, gachaCount: 5, shop: { owned: ['stick'] } });
+    expect(useGame.getState().buyEquipment('stick')).toBe(false);
   });
 
-  it('ぬし初回・再戦、おおモヤの勝利で付与し、敗北・通常戦では付与しない', () => {
-    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.227);
-    useGame.setState({ save: bossOpen(fresh5()), battleVenue: NUSHI_VENUE });
+  it('applies the new rarity on the fifth boss win and limits each wall rematch to the first win per day', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 13, 12));
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const initial = bossOpen(fresh5());
+    for (const dan of [1, 10, 2, 3]) initial.stages[dan].bossDefeated = true;
+    useGame.setState({ save: initial, battleVenue: NUSHI_VENUE });
     const play = (mode: BattleState['mode'], won: boolean) =>
       useGame.getState().completeBattle(clearedBattle(0, mode, { won }), 60);
     play('boss', true);
-    expect(useGame.getState().screen).toBe('evolve');
-    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'myth-shield', duplicateMedals: 0 });
+    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'boss-crown', duplicateMedals: 0 });
     play('boss', true);
-    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'myth-shield', duplicateMedals: 8 });
-    rng.mockReturnValue(0.12);
+    expect(useGame.getState().summary?.equipmentReward).toBeNull();
+    vi.setSystemTime(new Date(2026, 11, 14, 12));
+    useGame.setState(({ save }) => ({ save: mergeSave(save) }));
+    play('boss', true);
+    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'boss-crown', duplicateMedals: 5 });
     useGame.setState({ battleVenue: { kind: 'wall', tile: 3 } });
     play('boss', true);
-    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'moon-shield', duplicateMedals: 0 });
-    useGame.setState(({ save }) => ({ save: { ...save, challengerStars: 0 } }));
+    expect(useGame.getState().summary?.equipmentReward).toEqual({ id: 'mist-cloak', duplicateMedals: 0 });
+    play('boss', true);
+    expect(useGame.getState().summary?.equipmentReward).toBeNull();
     play('boss', false);
     expect(useGame.getState().summary?.equipmentReward).toBeNull();
     useGame.setState({ battleVenue: DEFAULT_VENUE });
     play('adventure', true);
     expect(useGame.getState().summary?.equipmentReward).toBeNull();
-    expect(useGame.getState().save.shop.owned).toEqual(['myth-shield', 'moon-shield']);
   });
+
+  it.each([
+    { kind: 'quest', tile: 6, strong: true },
+    { kind: 'dungeon', day: '2026-12-13', theme: 'treasure', practice: true },
+    { kind: 'temple' },
+  ] as const)('uses the same rarity gate for $kind rewards', (venue) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const enemies = [{ hp: 0, maxHp: 300, attack: 20, stars: 4 as const }];
+    const play = () => {
+      useGame.getState().startBattle('adventure', venue);
+      useGame.getState().completeBattle(clearedBattle(0, 'adventure', { enemies, cleared: 1 }), 60);
+      return useGame.getState().summary?.equipmentReward;
+    };
+    useGame.setState({ save: fresh5() });
+    expect(play()).toBeNull();
+    const unlocked = fresh5();
+    for (const dan of FIRST_ISLAND_ORDER.slice(0, 5)) unlocked.stages[dan].bossDefeated = true;
+    useGame.setState({ save: unlocked });
+    expect(play()).toEqual({ id: 'comet-spear', duplicateMedals: 0 });
+  });
+
+  it('keeps medals, mastery, existing stamps and one challenger star after the 18th question', () => {
+    const save = { ...bossOpen(fresh5()), stamps: 2, challengerStars: 2 };
+    useGame.setState({ save, battleVenue: NUSHI_VENUE });
+    const plan = buildWall(seededRng(7), { dan: 5, tile: 7 });
+    let battle = createBattle('boss', plan, { ...SOLO_TEAM, maxHp: 9999 });
+    for (let i = 0; i < 18; i++) battle = answer(battle, currentQuestion(battle).answer).state;
+    expect(battle).toMatchObject({ won: false, questionLimitReached: true });
+    useGame.getState().completeBattle(battle, 60);
+    expect(useGame.getState().summary).toMatchObject({
+      retreated: true, total: 18, challengerEarned: 1, defeat: { questionLimitReached: true, advice: { kind: 'practice' } },
+    });
+    const after = useGame.getState().save;
+    expect(after).toMatchObject({ stamps: 2, challengerStars: 3, medals: 3 });
+    expect(after.stages[5].bossDefeated).toBe(false);
+    expect(after.masteryByDan[5][1]).toMatchObject({ seen: 2 });
+  });
+
 });
 
 it('チームの 強化値が かべバトルの 予報に 反映される', () => {
@@ -1618,7 +1663,7 @@ describe('さいぜんせんと チャレンジャーほし', () => {
     expect(useGame.getState().rollSugorokuDice({ rng: () => 0 })?.move.path).toEqual(['n6b']);
     expect(useGame.getState().save.challengerStars).toBe(9);
     useGame.getState().startBattle('boss', { kind: 'wall', tile: 6 });
-    useGame.getState().completeBattle(clearedBattle(0, 'boss', { won: false, results: [] }), 45);
+    useGame.getState().completeBattle(clearedBattle(0, 'boss', { won: false, results: [{ b: 2, firstTryCorrect: false, usedHint: false }] }), 45);
     expect(useGame.getState().summary).toMatchObject({ challengerEarned: 1, challengeEquipment: { duplicateMedals: 0 } });
     expect(useGame.getState().save.challengerStars).toBe(0);
   });

@@ -242,13 +242,14 @@ describe('おおモヤ・ぬし戦の 手ごたえバランス（ふつう vs �
   const simulateWall = (dan: number, tile: 3 | 6 | 7, difficulty: 'easy' | 'normal', party: string[], partner: PartnerKey, evolved: boolean, useSkills: boolean, seed: number) => {
     const rng = seededRng(seed);
     const plan = buildWall(rng, { dan, tile, difficulty });
-    let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS[partner].type, unitOf(dan)));
+    let s = createBattle('boss', plan, teamStats(party, evolved, undefined, PARTNERS[partner].type, unitOf(dan),
+      party.length ? { weapon: 'stick', shield: 'shell-shield', charm: 'life' } : {}, Object.fromEntries(party.map((id) => [id, 2]))));
     let guard = 0;
     while (!s.finished && guard++ < 500) {
       if (useSkills) s = smartAid(s);
       else if (canArm(s)) s = armSpecial(s);
       if (s.misses === 0 && rng() > 0.85) s = miss(s).state;
-      else s = hit(s).state;
+      else s = answer(s, currentQuestion(s).answer, { elapsedMs: rng() < 0.4 ? 2000 : 8000, quickThresholdMs: 4000 }).state;
     }
     return s;
   };

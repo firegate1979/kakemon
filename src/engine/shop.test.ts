@@ -87,6 +87,14 @@ describe('おみせ・セーブ', () => {
     expect(mergeSave({ ...save, shop } as unknown as typeof save).shop).toEqual({ ...freshShop(), owned: ['stick'] });
   });
 
+  it('refunds the original price of an item bought before the rebalance', () => {
+    const save = freshSave();
+    const shop = { ...save.shop, owned: ['flame-sword' as const], lastPurchase: { id: 'flame-sword' as const, price: 28, previous: null } };
+    useGame.setState({ save: mergeSave({ ...save, shop }) });
+    expect(useGame.getState().undoShopPurchase()).toBe(true);
+    expect(useGame.getState().save.medals).toBe(save.medals + 28);
+  });
+
   it('さいごの購入だけを返金し、買う前に使っていた装備へ戻す', () => {
     setShopSave();
     const { buyEquipment, equipItem, undoShopPurchase } = useGame.getState();
@@ -102,14 +110,25 @@ describe('おみせ・セーブ', () => {
 });
 
 describe('そうびの バトル効果', () => {
-  it('ぶきは一発正解でついげき、いなずまのやりははやうちでさらに10', () => {
+  it.each([[2, 10, 3, 5], [3, 14, 5, 8], [5, 24, 8, 13], [19, 24, 8, 13]])(
+    'unit %i scales only fixed equipment effects', (unit, pursuit, quickPursuit, defense) => {
+      const gear = { weapon: 'legend-sword', shield: 'myth-shield', charm: 'life' } as const;
+      const team = teamStats([], false, undefined, undefined, unit, gear);
+      expect(team.gear).toMatchObject({ pursuit, quickPursuit, defense, hpBoost: true });
+      expect(team.defense).toBe(defense);
+      expect(team.maxHp).toBe(24 * unit);
+      expect(equipmentEffects({ weapon: 'stick', shield: 'shell-shield' }, 2)).toEqual({ pursuit: 1, defense: 1 });
+    },
+  );
+
+  it('ぶきは一発正解でついげき、いなずまのやりははやうちでさらに5', () => {
     for (const item of SHOP_ITEMS.filter((entry) => entry.slot === 'weapon')) {
       const start = battle({ weapon: item.id });
       expect(answer(start, 15).event).toMatchObject({ partnerPursuit: item.effect.pursuit });
       expect(answer(answer(start, 20).state, 15).event).toMatchObject({ partnerPursuit: 0 });
     }
     const start = battle({ weapon: 'lightning-spear' });
-    expect(answer(start, 15, { elapsedMs: 2000, quickThresholdMs: 4000 }).event).toMatchObject({ quick: true, partnerPursuit: 18 });
+    expect(answer(start, 15, { elapsedMs: 2000, quickThresholdMs: 4000 }).event).toMatchObject({ quick: true, partnerPursuit: 13 });
   });
 
   it('限定装備のついげき・防御・おまもりが実戦に反映される', () => {

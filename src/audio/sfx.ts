@@ -19,6 +19,7 @@ export const sfx = {
     if (kind === 'sweep') return fx.impact5(t);
     return fx.impact8(t, kind === 'myth');
   }),
+  bossRage: () => bgm.playEffect((fx, t) => fx.impact8(t, true)),
   hit: (index: number) => bgm.playEffect((fx, t) => fx.hit(t, index)),
   ally: (kind: SkillKind, myth = false) => bgm.playEffect((fx, t) => {
     if (myth) {

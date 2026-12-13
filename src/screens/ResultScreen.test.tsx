@@ -30,12 +30,13 @@ it.each<{ title: RegExp; changes: Partial<SessionSummary> }>([
   { title: /ぬしバトル クリア/, changes: { mode: 'boss', wall: { ...wallWin, tile: 7 }, unlockedDan: 2 } },
   { title: /ぼうけん クリア/, changes: { scoutDan: 2 } },
   { title: /てっぺんしんでん クリア/, changes: { temple: true } },
-  { title: /あと 10/, changes: { retreated: true, wall: { ...wallWin, won: false, remaining: 10 } } },
+  { title: /あと HP 10/, changes: { retreated: true, wall: { ...wallWin, won: false, remaining: 10 },
+    defeat: { remaining: 10, maxHp: 100, power: 60, recommendedPower: 80, questionLimitReached: true, advice: { kind: 'party' } } } },
   { title: /てったい/, changes: { retreated: true, enemyStars: 4 } },
 ])('opens party with one tap from $title', ({ title, changes }) => {
   useGame.setState({ screen: 'result', summary: { ...normal, ...changes } });
   render(<ResultScreen />);
   expect(screen.getByRole('heading', { name: title })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'なかま・へんせい' }));
+  fireEvent.click(screen.getByRole('button', { name: changes.defeat ? 'なかま' : 'なかま・へんせい' }));
   expect(useGame.getState().screen).toBe('party');
 });

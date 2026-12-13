@@ -29,8 +29,9 @@ export const CHARGE_MAX = 2;
 export const CHARGE_STEP = 5;
 /** かべの スリル: 1だんかい ためるまでの 秒数（カウントダウンは 見せない）。 */
 export const CHARGE_SECONDS = 18;
-/** ぬしバトル（たおせるまで つづく）の さいしょの 1しゅう（×1〜×9 を 1回ずつ）。ここまでは かならず 出る。 */
+/** ぬしバトルの さいしょの 1しゅう（×1〜×9 を 1回ずつ）。ここまでは かならず 出る。 */
 export const FIRST_LAP = 9;
+export const NUSHI_MAX_QUESTIONS = FIRST_LAP * 2;
 
 export interface EnemyState {
   stars?: EnemyStars;
@@ -148,6 +149,8 @@ export interface BattleState {
   gaugeGain?: number;
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。ない時は いつもの バトル */
   wall?: WallRules;
+  defenseCap?: boolean;
+  questionLimitReached?: boolean;
   /** おわった時に かったか。ふつうの バトルで クリアした時は 省略。 */
   won?: boolean;
   /** リーダーの モヤモヤだまの 点灯数。 */
@@ -387,6 +390,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     orbCount: Number((enemies[0].stars ?? 1) >= 4),
     missOrb: false,
     ...(plan.wall ? { wall: { ...plan.wall }, charge: 0, regens: 0 } : {}),
+    ...(plan.defenseCap ? { defenseCap: true } : {}),
     questions: plan.questions,
     ...(plan.deepQuestions ? { deepQuestions: plan.deepQuestions } : {}),
     questionIndex: 0,
@@ -514,21 +518,21 @@ export function isFever(s: BattleState): boolean {
 
 /**
  * さいごの問題か（正解すると 自動で「みんなで フィニッシュ」）。
- * ぬしバトル（たおせるまで つづく）は、1しゅうめの とちゅうで ふらふらに した時の 9問目だけ。
+ * ぬしバトルは、1しゅうめの とちゅうで ふらふらに した時の 9問目だけ。
  */
 export function isLastQuestion(s: BattleState): boolean {
-  if (s.wall?.endless) return s.dizzy && s.results.length === FIRST_LAP - 1;
+  if (s.wall?.nushi) return s.dizzy && s.results.length === FIRST_LAP - 1;
   return s.questionIndex === s.questions.length - 1;
 }
 
-/** ぬしの いかり: いま 何しゅうめか（0 = 1しゅうめ）。たおせるまで つづく ぬしバトル だけ。 */
+/** ぬしの いかり: いま 何しゅうめか（0 = 1しゅうめ）。ぬしバトル だけ。 */
 export function rageLevel(s: Pick<BattleState, 'wall' | 'results'>): number {
-  return s.wall?.endless && s.wall.rage ? Math.floor(s.results.length / FIRST_LAP) : 0;
+  return isNushiBattle(s) && s.results.length >= FIRST_LAP ? 1 : 0;
 }
 
-/** ぬしバトル（たおせるまで つづく）か。 */
-export function isEndless(s: Pick<BattleState, 'wall'>): boolean {
-  return s.wall?.endless === true;
+/** ぬしバトルか。 */
+export function isNushiBattle(s: Pick<BattleState, 'wall'>): boolean {
+  return s.wall?.nushi === true;
 }
 
 /** いま ついている モヤモヤだま（こたえた問題数で 1つずつ つく。ふらふらの ぬしは ためない）。 */
@@ -734,7 +738,7 @@ function takeEnemyDamage(
 function wallRegen(s: BattleState, field: EnemyState[], attackerIndex: number, down: boolean, retreat: boolean) {
   const targetIndex = field[0].hp > 0 ? 0 : attackerIndex;
   const target = field[targetIndex];
-  const regen = down && !retreat && s.wall && !isEndless(s)
+  const regen = down && !retreat && s.wall && !isNushiBattle(s)
     ? Math.max(0, Math.min(target.maxHp - target.hp, Math.round(target.maxHp * s.wall.regen)))
     : 0;
   if (regen > 0) field[targetIndex] = { ...target, hp: target.hp + regen };
@@ -763,7 +767,7 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
   const streakMul = Math.min(1 + s.misses * 0.5, s.difficulty === 'hard' ? 2.5 : 2);
   const rushed = opts.elapsedMs !== undefined && opts.elapsedMs >= 0 && opts.elapsedMs <= 1500;
   const raw = Math.round(unit * 2 * streakMul * (rushed ? 1.5 : 1));
-  const reduced = damageTaken(raw, s.team.defense, unit);
+  const reduced = damageTaken(raw, s.team.defense, unit, s.wall || s.defenseCap ? raw : undefined);
   const impact = takeEnemyDamage(s, usedHint ? Math.ceil(reduced / 2) : reduced, true);
   const attackerIndex = firstAliveIndex(field);
   const { regen, enemyHpAfter } = wallRegen(s, field, attackerIndex, impact.attack.down && !impact.attack.featherRevived, impact.attack.retreat);
@@ -827,7 +831,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const fever = s.feverLeft > 0;
   const combo = retry ? 0 : s.combo + 1;
   const last = isLastQuestion(s);
-  const endless = isEndless(s);
+  const nushi = isNushiBattle(s);
   let finished = last;
   const unit = s.team.unit ?? BASE_UNIT;
   const quick = opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs + (s.team.gear?.quickMs ?? 0), retry, usedHint);
@@ -950,11 +954,13 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const isBoss = s.mode === 'boss' || !!wall;
   // ぬしは HP0 でも たおれず「ふらふら」。モヤが はれるのは さいごの問題
   // おおモヤの かべ: さいごの問題までに モヤを 0 に できていたら かち。できなければ「おしい！」で てったい
-  // ぬしの かべ（たおせるまで つづく）: 1しゅう（9問）が おわった あとは モヤが 0 に なった その場で かち
-  const killed = endless && !s.dizzy && allClearedNow && s.results.length + 1 >= FIRST_LAP;
+  // ぬしの かべ: 1しゅう（9問）が おわった あとは モヤが 0 に なった その場で かち
+  const killed = nushi && !s.dizzy && allClearedNow && s.results.length + 1 >= FIRST_LAP;
   if (killed) finished = true;
-  const enemyDefeated = wall ? (endless ? last || killed : last && (s.dizzy || allClearedNow)) : last || (!isBoss && allClearedNow);
-  const lost = !!wall && !endless && last && !enemyDefeated;
+  const enemyDefeated = wall ? (nushi ? last || killed : last && (s.dizzy || allClearedNow)) : last || (!isBoss && allClearedNow);
+  const questionLimitReached = nushi && !enemyDefeated && s.results.length + 1 >= Math.min(NUSHI_MAX_QUESTIONS, s.questions.length);
+  const lost = questionLimitReached || (!!wall && !nushi && last && !enemyDefeated);
+  if (lost) finished = true;
   const dizzied = isBoss && !finished && !s.dizzy && allClearedNow;
   const dizzy = s.dizzy || dizzied;
 
@@ -1023,7 +1029,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     const scaledAttack = enemyAttackWith(raw, af.guard, af.exposed, unit);
     const { attack, ...impact } = takeEnemyDamage(
       { ...s, barrier, barrierHalf, partyHp, downs, gearReviveUsed },
-      damageTaken(scaledAttack, s.team.defense, unit),
+      damageTaken(scaledAttack, s.team.defense, unit, wall || s.defenseCap ? raw : undefined),
     );
     ({ barrier, barrierHalf, downs, gearReviveUsed } = impact);
     const { regen, enemyHpAfter } = wallRegen(s, field, idx, attack.down && !attack.featherRevived, attack.retreat);
@@ -1141,8 +1147,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     questions,
     field: nextField,
     targetIndex: nextTarget,
-    // ぬしバトルは 問題が なくなったら あたまに もどって つづく（かぎりなし）
-    questionIndex: finished ? s.questionIndex : endless ? (s.questionIndex + 1) % s.questions.length : s.questionIndex + 1,
+    questionIndex: finished ? s.questionIndex : s.questionIndex + 1,
+    ...(questionLimitReached ? { questionLimitReached: true } : {}),
     misses: 0,
     hintUsed: false,
     combo,
@@ -1173,7 +1179,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     barrier,
     barrierHalf,
     gearReviveUsed,
-    skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length,
+    skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length + Number(!!partnerSkill),
     ...wallState,
     ...(!wall && s.charge !== undefined && moyaBreak ? { charge: chargeAfterBreak } : {}),
     orbCount: nextEnemy && (field.length > 1 || (nextField[0].stars ?? 1) >= 4)

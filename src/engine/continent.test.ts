@@ -11,7 +11,7 @@ import { initialMastery } from './mastery';
 import { makeQuestion } from './questions';
 import { buildAdventure, buildBoss } from './session';
 import { MULTIPLIERS } from './types';
-import { answer, armSpecial, canArm, canUseAllySkill, createBattle, currentQuestion, useAllySkill } from './battle';
+import { answer, armSpecial, armPartnerSkill, canArm, canUseAllySkill, createBattle, currentQuestion, useAllySkill } from './battle';
 import { teamStats } from './party';
 import { seededRng } from './rng';
 import { buildWall } from './wall';
@@ -44,23 +44,26 @@ describe('でんせつの たいりく', () => {
     expect(questions.filter((q) => q.a === 9)).toHaveLength(3);
   });
 
-  it.each([12, 15, 13, 14, 16, 18, 17, 19])('%sのしまは そだったパーティで かべを こえられる', (dan) => {
+  it.each([12, 15, 13, 14, 16, 18, 17, 19])('%sのしまは そだったパーティで かべと リベンジの ぬしを こえられる', (dan) => {
     const suggestedAllies: Partial<Record<number, string>> = { 13: 'gurenoh', 14: 'sasarion', 16: 'gurenoh', 18: 'uzumaking', 17: 'sasarion', 19: 'karyutei' };
     const allies = [suggestedAllies[dan] ?? 'uzumaking', 'sunraio'];
     for (const tile of [3, 6, 7] as const) {
       let wins = 0;
       for (let seed = 1; seed <= 20; seed++) {
         const rng = seededRng(seed);
-        const team = teamStats(allies, dan >= 17 ? 3 : true, undefined, 'みず', unitOf(dan));
-        let battle = createBattle('boss', buildWall(rng, { dan, tile }), team, 10);
+        const team = teamStats(allies, 3, undefined, 'みず', unitOf(dan),
+          { weapon: 'rainbow-sword', shield: 'light-shield', charm: 'revive' }, Object.fromEntries(allies.map((id) => [id, 5])));
+        let battle = createBattle('boss', buildWall(rng, { dan, tile, losses: tile === 7 ? 1 : 0 }), team, 10);
         for (let n = 0; !battle.finished && n < 100; n++) {
           for (const [slot, skill] of (battle.allySkills ?? []).entries()) {
             if (!canUseAllySkill(battle, slot) || skill.armed || (skill.kind === 'hp' && battle.partyHp > team.maxHp * 0.72)) continue;
             battle = useAllySkill(battle, slot)?.state ?? battle;
           }
+          if (battle.partnerGauge >= 8) battle = armPartnerSkill(battle, 'burst');
           if (canArm(battle)) battle = armSpecial(battle);
           const correct = currentQuestion(battle).answer;
-          battle = answer(battle, !battle.misses && rng() > 0.85 ? correct + 1 : correct).state;
+          const wrong = !battle.misses && rng() > 0.85;
+          battle = answer(battle, wrong ? correct + 1 : correct, { elapsedMs: rng() < 0.4 ? 2000 : 8000, quickThresholdMs: 4000 }).state;
         }
         wins += Number(battle.won === true);
       }

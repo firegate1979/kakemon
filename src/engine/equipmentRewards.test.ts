@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_ORDER } from '../data/stages';
 import { Mon } from '../monsters/Mon';
 import { freshSave, mergeSave } from '../store/saveData';
-import { awardEquipment, rollBossEquipment, rollGachaEquipment, type GachaEquipmentMode } from './equipmentRewards';
-import { equipmentEffects, EQUIPMENT_CATALOG, freshShop, itemAvailable, LIMITED_EQUIPMENT, SHOP_ITEMS } from './shop';
+import { awardEquipment, rollBossEquipment, rollEncounterEquipment, rollGachaEquipment } from './equipmentRewards';
+import { equipmentEffects, EQUIPMENT_CATALOG, freshShop, itemAvailable, LIMITED_EQUIPMENT, maxUnlockedEquipRarity, SHOP_ITEMS } from './shop';
 
 const samples = Array.from({ length: 1000 }, (_, index) => (index + 0.5) / 1000);
 
@@ -21,32 +21,32 @@ describe('そうびの レアどと ドロップ', () => {
     }
   });
 
-  it.each<[GachaEquipmentMode, number, number, number]>([
-    ['single', 95, 25, 2], ['daily', 105, 35, 4], ['five', 110, 35, 4],
-  ])('%s の装備排出率とレア度の内訳', (mode, count, rare, myth) => {
-    const items = samples.flatMap((sample) => rollGachaEquipment(mode, () => sample) ?? []);
-    expect(items).toHaveLength(count);
-    expect(items.filter((item) => item.rarity >= 3)).toHaveLength(rare);
-    expect(items.filter((item) => item.rarity === 5)).toHaveLength(myth);
-    expect(items.every((item) => item.source === (item.rarity >= 3 ? 'gacha' : 'shop'))).toBe(true);
-  });
+  it.each([[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 3], [9, 3], [10, 4], [12, 4], [13, 5]] as const)(
+    '%i boss wins unlock up to rarity %i in every reward path', (wins, cap) => {
+      const save = freshSave();
+      for (const dan of STAGE_ORDER.slice(0, wins)) save.stages[dan].bossDefeated = true;
+      expect(maxUnlockedEquipRarity(save.stages)).toBe(cap);
+      for (const sample of samples) {
+        const rng = () => sample;
+        expect(rollGachaEquipment(cap, rng)?.rarity ?? 0).toBeLessThanOrEqual(cap);
+        expect(rollBossEquipment('boss', true, cap, rng)?.rarity ?? 0).toBeLessThanOrEqual(cap);
+        expect(rollBossEquipment('wall', true, cap, rng)?.rarity ?? 0).toBeLessThanOrEqual(cap);
+        expect(rollEncounterEquipment(save.shop, cap, rng)?.rarity ?? 0).toBeLessThanOrEqual(cap);
+      }
+      for (const item of SHOP_ITEMS) expect(itemAvailable(item, save.stages, save.shop)).toBe(wins > 0 && item.rarity <= cap);
+    },
+  );
 
-  it.each([
-    ['wall', 120, 30, 150, 40],
-    ['boss', 220, 60, 250, 70],
-  ] as const)('%s のドロップ率と ノーミス・はやうち の上乗せ', (source, base, baseRare, boosted, boostedRare) => {
-    const roll = (noMiss: boolean, quickHits: number) => samples.flatMap((sample) =>
-      rollBossEquipment(source, noMiss, quickHits, () => sample) ?? [],
-    );
-    const normal = roll(false, 0);
-    const perfect = roll(true, 3);
-    expect(normal).toHaveLength(base);
-    expect(normal.filter((item) => item.rarity >= 4)).toHaveLength(baseRare);
-    expect(roll(true, 2)).toHaveLength(base + 15);
-    expect(roll(false, 3)).toHaveLength(base + 15);
-    expect(perfect).toHaveLength(boosted);
-    expect(perfect.filter((item) => item.rarity >= 4)).toHaveLength(boostedRare);
-    expect(perfect.every((item) => item.source === source)).toBe(true);
+  it('keeps each equipment bucket unconditional, including absent and locked buckets', () => {
+    const counts = (roll: (rng: () => number) => { rarity: number } | undefined) =>
+      [1, 2, 3, 4, 5].map((rarity) => samples.filter((sample) => roll(() => sample)?.rarity === rarity).length);
+    expect(counts((rng) => rollGachaEquipment(5, rng))).toEqual([25, 18, 8, 3, 1]);
+    expect(counts((rng) => rollGachaEquipment(2, rng))).toEqual([25, 18, 0, 0, 0]);
+    expect(counts((rng) => rollBossEquipment('wall', true, 5, rng))).toEqual([0, 0, 30, 8, 2]);
+    expect(counts((rng) => rollBossEquipment('boss', true, 5, rng))).toEqual([0, 0, 60, 15, 4]);
+    expect(counts((rng) => rollBossEquipment('boss', false, 5, rng))).toEqual([0, 0, 30, 7, 2]);
+    const shop = { ...freshShop(), owned: LIMITED_EQUIPMENT.filter((item) => item.id !== 'myth-shield').map((item) => item.id) };
+    expect(counts((rng) => rollEncounterEquipment(shop, 5, rng))).toEqual([0, 0, 0, 0, 2]);
   });
 
   it('ショップの同じ商品を引くと購入履歴を保ち、メダルで還元する', () => {

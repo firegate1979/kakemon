@@ -3,8 +3,8 @@ import { recordReviewCare, sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
 import type { MathMix } from '../engine/curriculum';
 import type { EnemyStars } from '../engine/enemyStars';
 import { SESSION_LENGTH } from '../engine/session';
-import { awardEquipment, rollBossEquipment, rollEncounterEquipment, rollGachaEquipment, type EquipmentReward, type GachaEquipmentMode } from '../engine/equipmentRewards';
-import { buyItem, itemAvailable, SHOP_SLOTS, shopItem, undoPurchase, type ShopItemId, type ShopSlot } from '../engine/shop';
+import { awardEquipment, rollBossEquipment, rollEncounterEquipment, rollGachaEquipment, type EquipmentReward } from '../engine/equipmentRewards';
+import { buyItem, itemAvailable, maxUnlockedEquipRarity, SHOP_ITEMS, SHOP_SLOTS, shopItem, undoPurchase, type ShopItemId, type ShopSlot } from '../engine/shop';
 import { recordAdvanced, remainderUnlocked, templeUnlocked, type AdvancedMode, type AdvancedTopic } from '../engine/advanced';
 import { divisionDans, divisionUnlocked, isDivisionFact, recordDivision } from '../engine/division';
 import { recordSansu, type SansuMode } from '../engine/sansu';
@@ -14,11 +14,11 @@ import { persist } from 'zustand/middleware';
 import { MONS, PARTNERS, rarityOf, wildRarityOf, ZUKAN_TOTAL, type PartnerStage, type PartnerKey } from '../data/monsters';
 import { CONTINENT_ORDER, isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
-import { isEndless, waveRemainingHp } from '../engine/battle';
+import { waveRemainingHp } from '../engine/battle';
 import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
 import { completeDungeon, dungeonFloor, dungeonRecordBonus, dungeonReward, type DungeonTheme } from '../engine/dungeon';
 import { applyDrops, markSeen, type DropResult } from '../engine/drops';
-import { evolvableBases, fuse, undoFusion, type FusionRecord } from '../engine/fusion';
+import { bestMaterials, evolvableBases, fuse, previewFusion, undoFusion, type FusionRecord } from '../engine/fusion';
 import { draw as drawGachaEngine, drawFive, GACHA_COST, mileageShards, type GachaResult } from '../engine/gacha';
 import { allMastered, applyResults } from '../engine/mastery';
 import {
@@ -46,7 +46,7 @@ import {
   type SugorokuNodeId,
 } from '../engine/quest';
 import type { Rng } from '../engine/rng';
-import { joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommendParty, rolePower, swapIn, teamStats, type Party } from '../engine/party';
+import { canPlaceMember, joinParty, leaveParty, normalizeParty, PARTY_POOL, PARTY_SIZE, recommendParty, rolePower, swapIn, teamPower, teamStats, type Party } from '../engine/party';
 import { unitOf } from '../engine/scale';
 import {
   expectedAccuracy,
@@ -66,12 +66,15 @@ import {
   wallMinions,
   wallRage,
   wallWon,
+  recommendedWallPower,
+  type WallRecommendContext,
   type WallForecast,
   type WallTile,
 } from '../engine/wall';
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
+import { selectDefeatAdvice, type DefeatAdvice } from '../engine/defeatAdvice';
 import type { MasteryMap, Question, QuestionLevel, QuestionResult } from '../engine/types';
 import {
   bossOpen,
@@ -106,7 +109,7 @@ export type BattleVenue =
   | { kind: 'temple' }
   | { kind: 'quest'; tile: number; strong?: boolean }
   | { kind: 'dungeon'; theme: DungeonTheme; day: string; practice: boolean }
-  /** かべバトル（おおモヤ③⑥・ぬし）。9問で モヤを 0 に できたら かち */
+  /** かべバトル（おおモヤ③⑥・ぬし）。9問（ぬしは18問）で モヤを はらう */
   | { kind: 'wall'; tile: WallTile };
 
 export const DEFAULT_VENUE: BattleVenue = { kind: 'quest', tile: 1 };
@@ -160,6 +163,7 @@ export interface SessionSummary {
   starVictory?: boolean;
 
   retreated: boolean;
+  defeat?: DefeatSummary;
   mode: BattleMode;
   total: number;
   firstTry: number;
@@ -248,11 +252,12 @@ export interface GachaDraw extends GachaResult {
   rateUp: boolean;
 }
 
-function gachaEquipment(save: SaveData, mode: GachaEquipmentMode, count: number) {
+function gachaEquipment(save: SaveData, count: number) {
   let shop = save.shop;
+  const maxRarity = maxUnlockedEquipRarity(save.stages);
   let medals = 0;
   const rewards = Array.from({ length: count }, () => {
-    const award = awardEquipment(shop, rollGachaEquipment(mode, Math.random));
+    const award = awardEquipment(shop, rollGachaEquipment(maxRarity, Math.random));
     shop = award.shop;
     medals += award.reward?.duplicateMedals ?? 0;
     return award.reward;
@@ -373,6 +378,8 @@ export interface WallOutlook {
   enemy: EnemyPlan;
   minions: EnemyPlan[];
   forecast: WallForecast;
+  power: number;
+  recommendedPower: number;
   /** りゆう（1ぎょう） */
   reason: string;
   /** これまでに 負けた 回数 と、リベンジで うすく なっている わりあい（%） */
@@ -401,6 +408,7 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
     tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     minions,
     expectedCounterRate(masteryOf(save, dan), save.difficulty),
+    save.difficulty,
   );
   const revenge = Math.round(revengeCut(losses, save.difficulty) * 100);
   const reason = forecastReason(forecast, enemy.type, {
@@ -408,7 +416,11 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
     canEvolve: evolvableBases(mine, save.evoPoints, save.plus).length > 0,
     revenge,
   });
-  return { tile, enemy, minions, forecast, reason, losses, revenge, won };
+  return {
+    tile, enemy, minions, forecast, reason, losses, revenge, won,
+    power: teamPower(team).total,
+    recommendedPower: recommendedWallPower(dan, tile, save.difficulty, losses),
+  };
 }
 
 /**
@@ -431,12 +443,77 @@ export function recommendFor(save: SaveData): Party {
       equipment: save.shop.equipment,
       plus: save.plus,
       regen: WALL_DIFFICULTY[save.difficulty].regen,
+      difficulty: save.difficulty,
       accuracy: expectedAccuracy(masteryOf(save, dan)),
       counterRate: expectedCounterRate(masteryOf(save, dan), save.difficulty),
-      endless: tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
+      nushi: tile === NUSHI_TILE ? { rage: wallRage(dan, tile, save.difficulty) } : null,
     });
   }
   return recommendParty(partyMine(save), PARTY_POOL, (id) => rolePower(id, undefined, save.plus[id]), undefined, { partnerType });
+}
+
+interface DefeatSummary {
+  remaining: number;
+  maxHp: number;
+  power: number;
+  recommendedPower: number;
+  questionLimitReached: boolean;
+  advice: DefeatAdvice;
+}
+
+function summarizeDefeat(
+  save: SaveData, battle: BattleState, dan: number, wall: WallSummary | null,
+  quickHits: number, remainingHp: ReturnType<typeof waveRemainingHp>,
+): DefeatSummary | undefined {
+  const partnerType = save.partner ? PARTNERS[save.partner].type : undefined;
+  const mine = partyMine(save);
+  const emptySlot = save.party.length < PARTY_SIZE && PARTY_POOL.some((id) =>
+    (mine[id]?.count ?? 0) > 0 && !save.party.includes(id) && canPlaceMember(save.party, id));
+  const losses = wall ? wallLosses(stageProgress(save, dan), wall.tile) : 0;
+  const enemy = wall ? wallEnemy(dan, wall.tile, save.difficulty, losses) : battle.enemies[battle.enemyIndex];
+  if (!enemy) return undefined;
+  const minions = wall ? wallMinions(dan, wall.tile, save.difficulty, losses) : enemy.minions;
+  const ctx: WallRecommendContext = {
+    dan, enemy, minions, evolved: save.partnerStage, partnerType, equipment: save.shop.equipment, plus: save.plus,
+    accuracy: expectedAccuracy(masteryOf(save, dan)),
+    counterRate: expectedCounterRate(masteryOf(save, dan), save.difficulty),
+    regen: wall ? WALL_DIFFICULTY[save.difficulty].regen : 0,
+    difficulty: save.difficulty,
+    nushi: wall?.tile === NUSHI_TILE ? { rage: wallRage(dan, wall.tile, save.difficulty) } : null,
+  };
+  const stats = (party: Party, gear = save.shop.equipment) =>
+    teamStats(party, save.partnerStage, undefined, partnerType, unitOf(dan), gear, save.plus);
+  const forecast = (team: ReturnType<typeof stats>) =>
+    forecastWall(team, enemy, dan, ctx.accuracy, ctx.regen, ctx.nushi, minions, ctx.counterRate, ctx.difficulty);
+  const current = forecast(stats(save.party));
+  const recommended = emptySlot ? save.party : recommendForWall(mine, PARTY_POOL, ctx);
+  const changed = recommended.length > 0 && recommended.some((id) => !save.party.includes(id));
+  const recommendation = changed ? { party: recommended, improvement: forecast(stats(recommended)).ratio - current.ratio } : undefined;
+  const fusionId = emptySlot || (recommendation?.improvement ?? 0) > 1e-9 ? undefined
+    : save.party.find((id) => {
+        const materials = bestMaterials(mine, save.evoPoints, id, save.plus);
+        const f = previewFusion(save.evoPoints, id, materials, save.plus);
+        return f.evolutions > 0 || f.plusAfter > f.plusBefore;
+      }) ?? evolvableBases(mine, save.evoPoints, save.plus)[0];
+  const shopItem = emptySlot || (recommendation?.improvement ?? 0) > 1e-9 || fusionId ? undefined
+    : SHOP_ITEMS.filter((item) => 'effect' in item && itemAvailable(item, save.stages, save.shop)
+        && !save.shop.owned.includes(item.id) && item.price <= save.medals)
+      .map((item) => ({ item, ratio: forecast(stats(save.party, { ...save.shop.equipment, [item.slot]: item.id })).ratio }))
+      .filter(({ ratio }) => ratio > current.ratio + 1e-9)
+      .sort((a, b) => b.ratio - a.ratio || a.item.price - b.item.price)[0]?.item.name;
+  return {
+    ...remainingHp,
+    power: teamPower(battle.team).total,
+    recommendedPower: wall
+      ? recommendedWallPower(dan, wall.tile, save.difficulty, Math.max(0, losses - 1))
+      : recommendedWallPower(dan, (enemy.stars ?? 1) >= 5 ? NUSHI_TILE : 6, save.difficulty, 0),
+    questionLimitReached: battle.questionLimitReached === true,
+    advice: selectDefeatAdvice({
+      emptySlot, recommendation, fusionId, shopItem,
+      quickRate: quickHits / Math.max(1, battle.results.length),
+      skillsUnused: battle.specials === 0 && !battle.skillsUsed,
+    }),
+  };
 }
 
 export const useGame = create<GameStore>()(
@@ -648,7 +725,7 @@ export const useGame = create<GameStore>()(
         };
         if (move.final === SUGOROKU_START) delete nextStage.sugorokuNode;
         const tookBoldRoute = move.path.includes('n6b');
-        const challenge = tookBoldRoute ? challengeReward(save.shop, save.challengerStars, 2, rng) : null;
+        const challenge = tookBoldRoute ? challengeReward(save.shop, save.challengerStars, 2, maxUnlockedEquipRarity(save.stages), rng) : null;
 
         set({
           save: {
@@ -729,7 +806,7 @@ export const useGame = create<GameStore>()(
         const before = masteryOf(save, dan);
         const stage = stageProgress(save, dan);
         // おさらいの 問題は まえの しまの おぼえ度に 入る（この しまの 9問は この しまへ）
-        const byDan = resultsByDan(battle.questions, battle.results, dan, isEndless(battle));
+        const byDan = resultsByDan(battle.questions, battle.results, dan);
         const after = applyResults(before, byDan.get(dan) ?? [], sessionId);
         const masteryByDan = { ...save.masteryByDan, [dan]: after };
         let review: SessionSummary['review'] = null;
@@ -799,15 +876,19 @@ export const useGame = create<GameStore>()(
           ? Math.min(STRONG_MOYA_BONUS, adventureCap - beforeStrong) : 0;
         const firstLandfall = fullAdventure && !stage.landfallClaimed && !stage.bossDefeated;
         const preyClears = battle.results.filter((r) => r.preyCleared).length;
-        const challengerEarned = temple ? (won ? 3 : 1) : Number(!inDungeon && front && battle.results.length > 0)
+        const challengerEarned = (!won && wallTile !== null) ? Number(battle.results.length > 0)
+          : temple ? (won ? 3 : 1) : Number(!inDungeon && front && battle.results.length > 0)
           + (wallTile !== null || enemyStars >= 4 ? (won && (wallTile !== null || highVictory) ? 3 : 1) : 0)
           + Number(preyClears > 0);
         // バトルの メダル ＋ ダンジョン・かべ・つよいモヤの ごほうび（リザルトで いっしょに 数える）
         const quickHits = battle.results.filter((r) => r.quick).length;
-        const equipment = awardEquipment(save.shop, won && wallTile !== null
-          ? rollBossEquipment(isBoss ? 'boss' : 'wall', firstTry > 0 && firstTry === battle.results.length, quickHits, Math.random)
-          : won && (temple || highVictory) ? rollEncounterEquipment(save.shop, Math.random) : undefined);
-        const challenge = challengeReward(equipment.shop, save.challengerStars, challengerEarned, Math.random);
+        const progress = bossFirstDefeat ? { ...save.stages, [dan]: { ...stage, bossDefeated: true } } : save.stages;
+        const maxRarity = maxUnlockedEquipRarity(progress);
+        const wallEquipRoll = won && wallTile !== null && (wallFirstWin || (stage.wallEquipDays?.[wallTile] ?? '') < today);
+        const equipment = awardEquipment(save.shop, wallEquipRoll
+          ? rollBossEquipment(isBoss ? 'boss' : 'wall', wallFirstWin, maxRarity, Math.random)
+          : won && wallTile === null && (temple || highVictory) ? rollEncounterEquipment(save.shop, maxRarity, Math.random) : undefined);
+        const challenge = challengeReward(equipment.shop, save.challengerStars, challengerEarned, maxRarity, Math.random);
         const guestMedals = guestId && !joiningGuest && !rescuedIsland
           ? Math.min(2, adventureCap - beforeStrong - strongBonus) : 0;
         const adventureReward = rescuedIsland ? SOS_MEDAL_CAP : beforeStrong + strongBonus + guestMedals;
@@ -892,6 +973,8 @@ export const useGame = create<GameStore>()(
           ...(walls.wall3 && !bossDefeated ? { wall3: true } : {}),
           ...(walls.wall6 && !bossDefeated ? { wall6: true } : {}),
           ...(Object.keys(lossMap).length > 0 ? { wallLosses: lossMap } : {}),
+          ...(wallEquipRoll ? { wallEquipDays: { ...stage.wallEquipDays, [wallTile]: today } }
+            : stage.wallEquipDays ? { wallEquipDays: stage.wallEquipDays } : {}),
           ...(!bossDefeated && keptNode !== SUGOROKU_START ? { sugorokuNode: keptNode } : {}),
           ...(stage.sugorokuBranch ? { sugorokuBranch: stage.sugorokuBranch } : {}),
           ...(stage.sugorokuClaimed && stage.sugorokuClaimed.length > 0 ? { sugorokuClaimed: stage.sugorokuClaimed } : {}),
@@ -917,9 +1000,7 @@ export const useGame = create<GameStore>()(
           ? scoutDan({ stages, masteryByDan }, dan, fullAdventure, firstTry, quickHits) : null;
         const reviewCare = recordReviewCare(save, masteryByDan, battle.questions, battle.results.length,
           completedStudy && !temple, bossFirstDefeat ? dan : null, rescuedIsland ? dan : null);
-        const answeredQuestions = isEndless(battle) && battle.questions.length > 0
-          ? battle.results.map((_, i) => battle.questions[i % battle.questions.length])
-          : battle.questions;
+        const answeredQuestions = battle.questions;
         const withKuku = awardKuku(collection, stages, masteryByDan);
         const shinwa = grantMythShards({ ...save, mythShards: save.mythShards + challenge.shards }, {
           dungeonDay: won && inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
@@ -929,8 +1010,14 @@ export const useGame = create<GameStore>()(
           stampCardCompleted: grant.shinyBoost,
           bossGift: bossShardGift(stages, save.mythBossGift),
         });
+        const party = obtained.reduce((members, drop) => joinParty(members, drop.id), save.party);
+        const growthSave = { ...save, party, stages, masteryByDan, collection: withKuku, shop: challenge.shop, medals: save.medals + gained };
+        const defeat = !won && (wall || temple || enemyStars >= 3 || (battleVenue.kind === 'quest' && battleVenue.strong))
+          ? summarizeDefeat(growthSave, battle, dan, wall, quickHits, wallRem)
+          : undefined;
         const summary: SessionSummary = {
           retreated: !won,
+          ...(defeat ? { defeat } : {}),
           enemyStars,
           graduatedDans,
           ...(invited !== null ? { scoutDan: invited } : {}),
@@ -995,7 +1082,7 @@ export const useGame = create<GameStore>()(
             collection: withKuku,
             shop: challenge.shop,
             challengerStars: challenge.stars,
-            party: obtained.reduce((party, drop) => joinParty(party, drop.id), save.party),
+            party,
             sessionCount: sessionId,
             reviewCare,
             sansu: recordSansu(save.sansu, battle.results, save.fixedSansuLevel),
@@ -1021,7 +1108,7 @@ export const useGame = create<GameStore>()(
         const { save } = get();
         try {
           const { state, results } = drawFive(save, gachaPool(save), Math.random, wildRarityOf, stageOf(save.currentDan).wildIds);
-          const equipment = gachaEquipment({ ...save, ...state }, 'five', results.length);
+          const equipment = gachaEquipment({ ...save, ...state }, results.length);
           set({ save: equipment.save });
           return results.map((result, index) => ({
             ...result, free: false, boosted: false, rateUp: false,
@@ -1050,7 +1137,7 @@ export const useGame = create<GameStore>()(
             wildRarityOf,
             stageOf(save.currentDan).wildIds,
           );
-          const equipment = gachaEquipment({ ...save, ...gacha, ...daily }, 'daily', 1);
+          const equipment = gachaEquipment({ ...save, ...gacha, ...daily }, 1);
           set({ save: equipment.save });
           return { ...result, free, boosted, rateUp, equipmentReward: equipment.rewards[0], shardsEarned: equipment.shardsEarned };
         } catch {
@@ -1077,7 +1164,7 @@ export const useGame = create<GameStore>()(
               wildRarityOf,
               { cost: GACHA_COST, pickupIds: stageOf(save.currentDan).wildIds },
             );
-            const equipment = gachaEquipment({ ...save, ...gacha }, 'single', 1);
+            const equipment = gachaEquipment({ ...save, ...gacha }, 1);
             set({ save: equipment.save });
             return { ...result, free: false, boosted: false, rateUp: false, equipmentReward: equipment.rewards[0], shardsEarned: equipment.shardsEarned };
           }
@@ -1095,7 +1182,7 @@ export const useGame = create<GameStore>()(
             wildRarityOf,
             stageOf(save.currentDan).wildIds,
           );
-          const equipment = gachaEquipment({ ...save, ...gacha, ...daily }, free ? 'daily' : 'single', 1);
+          const equipment = gachaEquipment({ ...save, ...gacha, ...daily }, 1);
           set({ save: equipment.save });
           return { ...result, free, boosted, rateUp, equipmentReward: equipment.rewards[0], shardsEarned: equipment.shardsEarned };
         } catch {

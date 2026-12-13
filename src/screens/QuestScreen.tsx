@@ -1,3 +1,5 @@
+import { PowerComparison } from '../components/PowerComparison';
+import { NUSHI_MAX_QUESTIONS } from '../engine/battle';
 import { HapticButton } from '../components/HapticButton';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
 import { questRank, wallRank } from '../engine/enemyStars';
@@ -439,6 +441,10 @@ export function QuestScreen() {
         : save.dice > 0 && !progress.bossDefeated && at !== SUGOROKU_GOAL
           ? 'dice'
           : 'adventure';
+  const previewTile = mainMode === 'boss' ? NUSHI_TILE : mainMode === 'wall' ? activeWall : null;
+  const preview = previewTile === null ? null
+    : outlook?.tile === previewTile ? outlook : wallOutlook(save, previewTile, dan);
+  const previewPower = preview && `⭐ めやすパワー ${preview.recommendedPower} ／ チームパワー ${preview.power}`;
 
   return (
     <div className={`screen quest-screen quest-theme-${island.theme}`}>
@@ -688,7 +694,7 @@ export function QuestScreen() {
             <button className="btn btn-primary quest-main-btn quest-wall-btn btn-ready" onClick={() => setWallModal(activeWall)} disabled={busy}>
               <span className="quest-main-text">
                 <span className="btn-main">{sugorokuWallName(activeWall)}に ちょうせん！</span>
-                <span className="btn-sub">かべを こえると さきへ すすめるよ！</span>
+                <span className="btn-sub">{previewPower}</span>
               </span>
             </button>
           )}
@@ -696,7 +702,7 @@ export function QuestScreen() {
             <button className="btn btn-primary quest-main-btn quest-wall-btn btn-ready" onClick={() => setWallModal(NUSHI_TILE)} disabled={busy}>
               <span className="quest-main-text">
                 <span className="btn-main">ぬしに ちょうせん！</span>
-                <span className="btn-sub">{MONS[bossId].name}を たおそう！</span>
+                <span className="btn-sub">{previewPower}</span>
               </span>
             </button>
           )}
@@ -1010,13 +1016,13 @@ export function QuestScreen() {
       {/* かべの 予報モーダル（おおモヤ①・おおモヤ②・ぬし） */}
       {wallModal !== null && outlook && wallEnemyHere && wallEnemyMon && (
         <div className="overlay wall-overlay" onClick={() => setWallModal(null)}>
-          <div className="dialog wall-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="dialog wall-dialog" role="dialog" aria-modal="true" aria-labelledby="wall-dialog-title" onClick={(e) => e.stopPropagation()}>
             <div className="wall-dialog-top">
               <div className="wall-dialog-art">
                 <Mon id={wallEnemyHere} size={stage.portrait ? 104 : 126} gems={isNushiModal ? 9 : undefined} shiny={shadowBossModal} bob />
               </div>
               <div className="wall-dialog-meta">
-                <p className="dialog-title wall-dialog-title">
+                <p id="wall-dialog-title" className="dialog-title wall-dialog-title">
                   {isNushiModal ? `ぬしの ${wallEnemyMon.name}に ちょうせん！` : `${wallModal === 3 ? 'おおモヤ①' : 'おおモヤ②'}の かべ！`}
                 </p>
                 <p className="wall-dialog-enemy">
@@ -1042,7 +1048,7 @@ export function QuestScreen() {
                   </div>
                 )}
                 <p className="wall-dialog-rule">
-                  {isNushiModal ? 'たおせるまで つづく！ げんきが 0 に なる まえに たおそう！' : '9もん までに モヤを 0 に できたら かち！'}
+                  {isNushiModal ? `さいだい ${NUSHI_MAX_QUESTIONS}もん！ 2しゅうめは ほんきモード！` : '9もん までに モヤを 0 に できたら かち！'}
                 </p>
                 {!outlook.won && (
                   <p className="wall-dialog-reward">
@@ -1061,6 +1067,7 @@ export function QuestScreen() {
                 <span className="wall-forecast-kicker">かべの 予報</span>
                 <b className="wall-forecast-label">{FORECAST_LABEL[outlook.forecast.level]}</b>
               </div>
+              <PowerComparison recommended={outlook.recommendedPower} power={outlook.power} />
               <p className="wall-forecast-reason">{outlook.reason}</p>
               <div className="wall-party-strip" aria-label="いまの パーティ">
                 <div className="wall-party-mon">

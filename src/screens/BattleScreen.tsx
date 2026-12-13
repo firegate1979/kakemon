@@ -36,6 +36,7 @@ import {
   currentQuestion,
   enemyOrbsLit,
   FIRST_LAP,
+  NUSHI_MAX_QUESTIONS,
   markHint,
   rageLevel,
   selectTarget,
@@ -227,7 +228,7 @@ export function BattleScreen() {
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ぬしを なかまに して ぬしに いどむ時は、モヤが つくった かげ（いろちがい）が あいて
   const shadowBoss = isNushi && allies.includes(bossId);
-  const endless = initial.wall?.endless === true;
+  const nushi = initial.wall?.nushi === true;
   const thrill = initial.wall?.thrill === true;
   const unit = team.unit ?? 5;
   const power = teamPower(team);
@@ -377,12 +378,12 @@ export function BattleScreen() {
   const activeEvery = everyOf(activeTarget);
   const orbs = slotOrbs[activeTarget] ?? 0;
   const orbFire = attackingSlot === activeTarget;
-  // ぬし（たおせるまで つづく）は 1しゅう 9問ずつ かぞえる
-  const total = endless ? FIRST_LAP : totalQuestions(initial);
-  const lap = endless ? Math.floor(answered.length / FIRST_LAP) : 0;
-  const lapAnswered = endless ? answered.slice(lap * FIRST_LAP) : answered;
+  // ぬしは 1しゅう 9問ずつ かぞえる
+  const total = nushi ? FIRST_LAP : totalQuestions(initial);
+  const lap = nushi ? Math.min(1, Math.floor(answered.length / FIRST_LAP)) : 0;
+  const lapAnswered = nushi ? answered.slice(lap * FIRST_LAP) : answered;
   const attackEvery = initial.attackEvery;
-  const lastQuestion = endless ? dizzy && answered.length === FIRST_LAP - 1 : answered.length === total - 1;
+  const lastQuestion = nushi ? dizzy && answered.length === FIRST_LAP - 1 : answered.length === total - 1;
 
   // いまの てきに たいする あいしょう（◎ とくい / △ にがて）
   const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], targeted.type ?? typeOf(targetedId));
@@ -896,7 +897,7 @@ export function BattleScreen() {
     }
     if (event.lost) {
       syncField(state);
-      // おおモヤの かべ: 9問で モヤが のこった →「おしい！ あと ○○！」
+      // さいごの 問題を おえて モヤが のこった
       playRetreat(state);
       return;
     }
@@ -934,7 +935,8 @@ export function BattleScreen() {
   const playRage = (level: number, state: BattleState) => {
     setPhase('anim');
     setRage(level);
-    setBanner(`${leaderName}が おこった！ こうげきUP！`);
+    sound.bossRage();
+    setBanner('😡 ぬしが ほんきを だした！');
     const E = enemyRefs.current[0];
     const Bn = bannerRef.current;
     const [ex, ey] = slotCenter(0);
@@ -1245,7 +1247,7 @@ export function BattleScreen() {
     setCharge(0);
     const left = waveRemainingHp(state).remaining;
     const stars = activeField(state)[0]?.stars ?? 1;
-    setBanner(stars >= 3 ? `★${stars}の きょうてき！ そだてて リベンジ！` :
+    setBanner(state.questionLimitReached ? `ぬしが モヤの おくへ かくれた！ おしい！ のこりHP ${left}！` : stars >= 3 ? `★${stars}の きょうてき！ そだてて リベンジ！` :
       wallTile !== null ? `おしい！ あと ${left}！` : 'てったい！ つぎは いけるよ！');
     const P = partnerRef.current;
     const Bn = bannerRef.current;
@@ -1562,7 +1564,7 @@ export function BattleScreen() {
     fever: musicCombo >= 5 && battleRef.current.feverLeft > 0,
     hint: hintOpen && showQuestion,
     thinking,
-    heavy: isNushi || temple || stars >= 5,
+    heavy: (isNushi ? rage > 0 : temple || stars >= 5),
   });
   const gems = isNushi ? Array.from({ length: 9 }, (_, i) => answered.some((r) => r.b === i + 1)) : undefined;
   const hazeOf = (idx: number) => {
@@ -1627,7 +1629,7 @@ export function BattleScreen() {
           </button>
           {mythParty && <div className="myth-opener" role="status">✨しんわの ちから！ ついげきアップ！</div>}
           <div className="pips">
-            {endless && <span className={`pips-lap${rage > 0 ? ' pips-lap-rage' : ''}`}>{lap + 1}しゅうめ</span>}
+            {nushi && <span className={`pips-lap${rage > 0 ? ' pips-lap-rage' : ''}`}>あと {NUSHI_MAX_QUESTIONS - answered.length}もん</span>}
             {Array.from({ length: total }, (_, i) => {
               const r = lapAnswered[i];
               const cls = r ? (r.firstTryCorrect ? ' pip-star' : ' pip-ok') : i === lapAnswered.length ? ' pip-now' : '';
@@ -1715,7 +1717,7 @@ export function BattleScreen() {
         </div>
         {(rage > 0 || charge > 0) && !dizzy && !happy && !retreating && (
           <div className="enemy-status-tags" style={{ left: L.enemyRow.left, top: L.enemyRow.top + L.enemyRow.height + 4, width: L.enemyRow.width }}>
-            {rage > 0 && <span className="rage-badge">おこってる！{rage > 1 ? ` ×${rage}` : ''}</span>}
+            {rage > 0 && <span className="rage-badge">ほんきモード</span>}
             {charge > 0 && (
               <span key={charge} className={`charge-badge charge-badge-${charge}`}>
                 {charge >= 2 ? 'ちから まんたん…！' : 'ちからを ためてる…！'} +{charge * scaled(CHARGE_STEP, unit)}
@@ -2099,8 +2101,13 @@ export function BattleScreen() {
             allies.map((id) => <Mon key={id} id={id} size={pv ? 64 : 90} gems={9} shiny={!!save.collection[id]?.shiny} />)}
         </div>
 
-        <div className="battle-banner" ref={bannerRef}>
-          {banner}
+        <div className={`battle-banner${phase === 'anim' && banner === '😡 ぬしが ほんきを だした！' ? ' boss-rage-cutin' : ''}`} ref={bannerRef}>
+          {phase === 'anim' && banner === '😡 ぬしが ほんきを だした！' ? (
+            <span role="status">
+              <b>{banner}</b>
+              <small>ほんきモード・のこり9もん！</small>
+            </span>
+          ) : banner}
         </div>
         {callout && allies[callout.slot] && (
           <div

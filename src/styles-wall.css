@@ -860,36 +860,6 @@
   align-items: center;
 }
 
-.result-wall-left {
-  margin-top: 4px;
-  padding: 4px 12px;
-  border: 3px solid var(--ink);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  font-size: 14px;
-  white-space: nowrap;
-  box-shadow: 0 3px 0 var(--ink);
-}
-
-.result-wall-left-bar {
-  width: 136px;
-  height: 10px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: #e4def2;
-  overflow: hidden;
-}
-
-.result-wall-left-bar span {
-  display: block;
-  height: 100%;
-  background: linear-gradient(#c9a7ff, #8e6bdc);
-}
-
 .result-wall-got {
   margin-top: 2px;
   padding: 2px 12px;
@@ -950,4 +920,174 @@
 .reduced-fx .party-evo-btn-ready,
 .reduced-fx .battle-enemy-charge-2 .haze span {
   animation: none;
+}
+
+.power-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.power-comparison > div {
+  display: grid;
+  gap: 5px;
+}
+
+.power-comparison b {
+  margin-inline-start: 3px;
+  white-space: nowrap;
+  font-size: 1.2em;
+}
+
+.power-comparison-track, .defeat-hp {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: #e7dcf1;
+  overflow: hidden;
+}
+
+.power-comparison-track i, .defeat-hp > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #a96016;
+}
+
+.power-comparison-team i {
+  background: #3b62b2;
+}
+
+.is-portrait .wall-dialog .power-comparison {
+  font-size: 19px;
+}
+
+.battle-banner.boss-rage-cutin {
+  z-index: 20;
+  top: 310px;
+  color: #fff8e0;
+  background: linear-gradient(105deg, transparent, #681b38 14% 86%, transparent);
+  box-shadow: inset 0 2px #ff957e, inset 0 -2px #ff957e;
+  padding: 14px 30px;
+  text-shadow: 0 2px 2px #2a1025;
+}
+
+.boss-rage-cutin small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.65em;
+  color: #ffd1af;
+}
+
+.is-portrait .battle-screen .boss-rage-cutin {
+  top: 304px;
+  font-size: 28px;
+  padding-inline: 28px;
+}
+
+.is-portrait .enemy-status-tags .rage-badge {
+  font-size: 15px;
+  color: white;
+}
+
+.screen.result-with-advice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 70px 24px 24px;
+  overflow-y: auto;
+}
+
+.result-screen.result-with-advice .result-title,
+.result-screen.result-with-advice .result-challenge,
+.result-screen.result-with-advice .result-main,
+.result-screen.result-with-advice .result-review {
+  position: relative;
+  inset: auto;
+  translate: none;
+  flex: none;
+  height: auto;
+}
+
+.result-screen.result-with-advice .result-title {
+  font-size: 39px;
+  line-height: 1.2;
+}
+
+.result-screen.result-with-advice .result-main {
+  order: 2;
+}
+
+.defeat-advice {
+  position: relative;
+  width: min(100%, 540px);
+  flex-shrink: 0;
+  display: grid;
+  gap: 10px;
+  padding: 16px 22px;
+  border: 3px solid var(--ink);
+  border-radius: 24px;
+  color: var(--ink);
+  background: #fffaf2;
+  box-shadow: 0 5px 0 #513761;
+  text-align: left;
+}
+
+.defeat-hp > span { background: #bd3562; }
+
+.defeat-escape {
+  margin: 0;
+  color: #75294d;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.defeat-speech {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.defeat-speech > div:last-child {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  background: #eee5fc;
+  border-radius: 16px;
+}
+
+.defeat-speech b {
+  font-size: 16px;
+  color: #631e76;
+}
+
+.defeat-speech p {
+  margin: 3px 0 0;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.defeat-advice .btn {
+  width: 100%;
+  min-height: 56px;
+  font-size: 24px;
+}
+
+.is-portrait .result-screen.result-with-advice {
+  padding: 66px 18px 18px;
+  gap: 8px;
+}
+
+.is-portrait .result-screen.result-with-advice .result-title {
+  font-size: 34px;
+}
+
+.is-portrait .defeat-advice {
+  padding: 13px 16px;
 }

@@ -79,6 +79,7 @@ export interface StageProgress {
   wall6?: boolean;
   /** かべで 負けた 回数（リベンジ用。かつと 0 に もどる）。キーは マス（3・6・7 = ぬし） */
   wallLosses?: Partial<Record<WallTile, number>>;
+  wallEquipDays?: Partial<Record<WallTile, string>>;
   /** すごろくの いまの マス（むかしのセーブは おぼえ度・かべから うつす）。 */
   sugorokuNode?: SugorokuNodeId;
   /** わかれみちで えらんだ ルート（'safe' | 'bold'）。 */
@@ -523,6 +524,14 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
         if (n > 0) losses[tile] = n;
       }
       if (Object.keys(losses).length > 0) s.wallLosses = losses;
+    }
+    if (isObject(saved.wallEquipDays)) {
+      const days: Partial<Record<WallTile, string>> = {};
+      for (const tile of WALL_TILES) {
+        const day = saved.wallEquipDays[tile];
+        if (typeof day === 'string' && DAY_KEY.test(day)) days[tile] = day;
+      }
+      if (Object.keys(days).length > 0) s.wallEquipDays = days;
     }
     if (!s.bossDefeated) {
       const minWallNode: SugorokuNodeId = wall6 ? SUGOROKU_WALL2_NODE : wall3 ? SUGOROKU_WALL1_NODE : SUGOROKU_START;

@@ -9,7 +9,7 @@ import { dungeonRank, questRank, wallRank } from './enemyStars';
 import { initialMastery } from './mastery';
 import { teamPower, teamStats } from './party';
 import { seededRng } from './rng';
-import { LIMITED_EQUIPMENT } from './shop';
+import { EQUIPMENT_CATALOG, shopItem } from './shop';
 import { applyTier, buildAdventure, ENEMY_STATS, scaleForDan } from './session';
 import { isMultiplication } from './types';
 
@@ -70,10 +70,18 @@ describe('チームと報酬', () => {
     expect(adventureMedals(19, 12, true, true, false)).toBe(10);
     expect(adventureMedals(19, 12, true, false, true)).toBe(5);
     const { shop } = freshSave();
-    const earned = challengeReward({ ...shop, owned: [LIMITED_EQUIPMENT[0].id] }, 9, 3, () => 0);
-    expect(earned).toMatchObject({ stars: 2, reward: { id: LIMITED_EQUIPMENT[1].id, duplicateMedals: 0 }, shards: 0 });
-    expect(challengeReward({ ...shop, owned: LIMITED_EQUIPMENT.map((item) => item.id) }, 9, 1, () => 0))
+    const owned = EQUIPMENT_CATALOG.filter((item) => item.rarity === 1).map((item) => item.id);
+    expect(challengeReward(shop, 9, 3, 1, () => 0))
+      .toMatchObject({ stars: 2, reward: { id: 'stick', duplicateMedals: 0 }, shards: 0 });
+    expect(challengeReward({ ...shop, owned }, 9, 1, 1, () => 0))
       .toMatchObject({ stars: 0, reward: null, shards: 1 });
+    expect(challengeReward(shop, 8, 1, 5, () => 0)).toMatchObject({ stars: 9, reward: null, shards: 0 });
+    const rarity = (cap: 3 | 4 | 5, sample: number) => shopItem(challengeReward(shop, 9, 1, cap, () => sample).reward?.id)?.rarity;
+    expect(rarity(3, 0)).toBe(1);
+    expect(rarity(4, 0.029)).toBe(4);
+    expect(rarity(4, 0.032)).toBeLessThanOrEqual(3);
+    expect(rarity(5, 0.032)).toBe(5);
+    expect(rarity(5, 0.036)).toBeLessThanOrEqual(3);
   });
 
   it('旧セーブの複数クリア島を守り、未プレイ島のタマゴを残す', () => {

@@ -1,3 +1,5 @@
+import { PowerComparison } from '../components/PowerComparison';
+import type { DefeatAdvice } from '../engine/defeatAdvice';
 import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import { ChallengerGauge, EnemyStarBadge } from '../components/ChallengeBadges';
@@ -24,6 +26,33 @@ import { stagePoint, useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
+
+function adviceCopy(advice: DefeatAdvice, dan: number, revenge: number): { speech: string; label: string } {
+  switch (advice.kind) {
+    case 'party': return { speech: 'あいている せきに なかまを つれて いこう！', label: 'なかま' };
+    case 'recommend': return { speech: `${advice.party.map((id) => MONS[id].name).join('・')}と いくと、もっと モヤを はらせるよ！`, label: 'おすすめに する' };
+    case 'fusion': return { speech: `${MONS[advice.id].name}を がったいで パワーアップしよう！`, label: 'がったい' };
+    case 'shop': return { speech: `おみせの「${advice.name}」で つよく なれるよ！`, label: 'おみせ' };
+    case 'practice': return { speech: `⚡ はやうちで ダメージ 1.5ばい！ ${dan}のだんを れんしゅうしよう。`, label: 'ぼうけんで れんしゅう' };
+    case 'skill': return { speech: 'ゲージが たまったら ひっさつボタンを おしてみよう！', label: 'もういちど' };
+    case 'retry': return { speech: revenge > 0 ? `リベンジ！ つぎは モヤが ${revenge}% うすいよ！` : 'あと すこし！ もういちど やってみよう！', label: 'もういちど' };
+  }
+}
+
+function followAdvice(advice: DefeatAdvice) {
+  const game = useGame.getState();
+  switch (advice.kind) {
+    case 'party': game.go('party'); break;
+    case 'recommend':
+      useGame.setState({ save: { ...game.save, party: advice.party } });
+      game.go('party');
+      break;
+    case 'fusion': game.setFusionBase(advice.id); game.go('fusion'); break;
+    case 'shop': game.go('shop'); break;
+    case 'practice': game.startBattle('adventure'); break;
+    default: game.startBattle(game.battleMode, game.battleVenue);
+  }
+}
 
 export function ResultScreen() {
   const save = useGame((s) => s.save);
@@ -135,6 +164,8 @@ export function ResultScreen() {
   const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus).length > 0;
   const isBoss = summary.mode === 'boss';
   const dan = summary.dan;
+  const defeat = summary.defeat;
+  const advice = defeat ? adviceCopy(defeat.advice, dan, wall?.revengeNext ?? 0) : null;
   const bossId = stageOf(dan).bossId ?? BOSS_ID;
   const dupDrop = drops.some((d) => d.count > 1);
   // ぬしを たおして ひらいた 次の しま
@@ -222,7 +253,7 @@ export function ResultScreen() {
     : 0;
 
   return (
-    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${retreated ? ' result-retreat' : ''}${scout !== undefined ? ' result-with-scout' : ''}`}>
+    <div className={`screen result-screen${dungeon ? ' result-night' : ''}${retreated ? ' result-retreat' : ''}${defeat ? ' result-with-advice' : ''}${scout !== undefined ? ' result-with-scout' : ''}`}>
       <Backdrop variant={wallLost ? 'boss' : dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
       <header className="home-head">
         {retreated ? (
@@ -236,8 +267,8 @@ export function ResultScreen() {
       </header>
 
       <h1 className="screen-title result-title outlined">
-        {wallLost
-          ? `おしい！ あと ${wall.remaining}！`
+        {defeat
+          ? `おしい！ あと HP ${defeat.remaining} だったよ！`
           : retreated
           ? 'てったい！'
           : wallWonHere
@@ -260,7 +291,7 @@ export function ResultScreen() {
             : summary.guest.medals > 0 ? 'から メダル +' + summary.guest.medals + '！' : 'が あそびに きたよ！'}
         </strong>}
         {summary.starVictory && <strong className="graduation-ribbon">👑 ★5 げきは！</strong>}
-        {retreated && (summary.enemyStars ?? 1) >= 3 && <div className="challenge-reward">
+        {retreated && !defeat && (summary.enemyStars ?? 1) >= 3 && <div className="challenge-reward">
           <EnemyStarBadge stars={summary.enemyStars!} compact /> なかまを そだてて リベンジしよう！
         </div>}
         <ChallengerGauge stars={save.challengerStars} gained={summary.challengerEarned} />
@@ -281,14 +312,14 @@ export function ResultScreen() {
       )}
 
       <div className="result-main">
-        <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>
+        {!defeat && <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>
           <Mon id={partnerId} equipment={save.shop.equipment} size={portrait ? monSize : 230} bob />
           {summary.party.map((id, i) => (
             <span key={id} className={`home-ally home-ally-${i}`}>
               <Mon id={id} size={Math.round((portrait ? monSize : 230) * 0.36)} shiny={!!save.collection[id]?.shiny} aura bob style={{ animationDelay: `${0.3 + i * 0.35}s` }} />
             </span>
           ))}
-        </div>
+        </div>}
         <div className="result-card">
           <div className="result-medals">
             <MedalIcon size={64} />
@@ -378,7 +409,7 @@ export function ResultScreen() {
             </li>
           </ul>
         </div>
-        {(wall || isBoss) && (
+        {!defeat && (wall || isBoss) && (
           <div className="result-mon result-wall-mon">
             <Mon
               id={wall ? wallEnemyId(dan, wall.tile) : bossId}
@@ -387,16 +418,6 @@ export function ResultScreen() {
               gems={!wall || wall.tile === NUSHI_TILE ? 9 : undefined}
               shiny={(!wall || wall.tile === NUSHI_TILE) && summary.party.includes(bossId)}
             />
-            {wallLost && wall && (
-              <div className="result-wall-left">
-                <div className="result-wall-left-bar">
-                  <span style={{ width: `${wall.maxHp > 0 ? Math.min(100, (wall.remaining / wall.maxHp) * 100) : 0}%` }} />
-                </div>
-                <span>
-                  のこり モヤ {wall.remaining} / {wall.maxHp}
-                </span>
-              </div>
-            )}
             {wallWonHere && wall?.rewardMon && (
               <span className="result-wall-got">{wall.rewardMon.isNew ? 'NEW! なかまに なった！' : 'なかまに なった！'}</span>
             )}
@@ -414,9 +435,27 @@ export function ResultScreen() {
         </p>
       )}
 
-      {notice && <p className={notice.className}>{notice.content}</p>}
+      {notice && !defeat && <p className={notice.className}>{notice.content}</p>}
 
-      {retreated ? (
+      {defeat && advice ? (
+        <section className="defeat-advice" aria-label="あいぼうの さくせん" inert={!dropsDone}>
+          {defeat.questionLimitReached && <p className="defeat-escape">ぬしが モヤの おくへ かくれた！</p>}
+          <div className="defeat-hp" role="meter" aria-label="てきの のこりHP" aria-valuenow={defeat.remaining} aria-valuemax={defeat.maxHp}>
+            <span style={{ width: `${100 * defeat.remaining / Math.max(1, defeat.maxHp)}%` }} />
+          </div>
+          <PowerComparison recommended={defeat.recommendedPower} power={defeat.power} />
+          <div className="defeat-speech">
+            <Mon id={partnerId} equipment={save.shop.equipment} size={72} />
+            <div>
+              <b>あいぼうの さくせん</b>
+              <p>{advice.speech}</p>
+            </div>
+          </div>
+          <HapticButton reduced={save.reducedFx} className="btn btn-primary btn-big" onClick={() => followAdvice(defeat.advice)}>
+            {advice.label}
+          </HapticButton>
+        </section>
+      ) : retreated ? (
         <div className="result-buttons" inert={!dropsDone || tipsOpen}>
           {partyButton}
           <button className="btn btn-primary btn-big" onClick={() => setTipsOpen(true)}>
