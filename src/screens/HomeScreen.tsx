@@ -3,6 +3,7 @@ import { useSceneBgm } from '../audio/useBgm';
 import { frontierDan } from '../engine/challenge';
 import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
+import { HapticButton } from '../components/HapticButton';
 import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, ThemeIcon } from '../components/icons';
 import { ShopMedals } from '../components/ShopNavigation';
 import { Backdrop, MedalIcon } from '../components/ui';
@@ -66,7 +67,7 @@ export function HomeScreen() {
   // なかまに できる子が いるのに、せきが あいている
   const partyHint = party.length < Math.min(PARTY_SIZE, ownedWild);
   // そだてるドックの 絵（字が 読めなくても 絵で えらべる）
-  const dockIconSize = stage.portrait ? 52 : 74;
+  const dockIconSize = stage.portrait ? 46 : 56;
 
   const frontier = frontierDan(save);
   return (
@@ -209,7 +210,7 @@ export function HomeScreen() {
         </div>
       </section>
 
-      {/* 下部（そだてるドック）: なかま・がったい・ずかん の 3つだけ */}
+      {/* 下部（そだてるドック）: なかま・がったい・おみせ・ずかん */}
       <nav className="home-dock" aria-label="そだてる">
         <button className={`btn btn-party${partyHint ? ' btn-ready' : ''}`} onClick={() => go('party')}>
           <FriendsIcon size={dockIconSize} />
@@ -238,6 +239,10 @@ export function HomeScreen() {
             <span className="btn-sub">{mythReady ? '★5に しんか！' : canEvolve ? 'しんか できる！' : canFuse ? 'できるよ！' : 'あまりの子で'}</span>
           </span>
         </button>
+        <HapticButton className="btn btn-home-shop" reduced={save.reducedFx} onClick={() => go('shop')}>
+          <span className="home-shop-icon" aria-hidden="true">🏪</span>
+          <span className="btn-main">おみせ</span>
+        </HapticButton>
         <button className="btn btn-zukan" onClick={() => go('zukan')}>
           <BookIcon size={dockIconSize} />
           <span className="home-dock-text">

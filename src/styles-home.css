@@ -363,24 +363,36 @@
   font-size: 16.5px;
 }
 
-/* ── 下部: そだてるドック（なかま・がったい・ずかん の3つ） ── */
+/* ── 下部: そだてるドック ── */
 
 .home-dock {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .home-dock .btn {
   position: relative;
   height: 128px;
-  padding: 10px 16px;
+  min-width: 0;
+  padding: 10px;
   border-radius: 30px;
   flex-direction: row;
   justify-content: center;
-  gap: 14px;
+  gap: 8px;
   text-align: left;
+}
+
+.home-dock .btn-home-shop {
+  background: linear-gradient(#fff5d2, #ffd58b);
+}
+
+.home-shop-icon {
+  width: 56px;
+  text-align: center;
+  font-size: 45px;
+  line-height: 1;
 }
 
 .home-dock-text {
@@ -392,13 +404,13 @@
 }
 
 .home-dock .btn-main {
-  font-size: 32px;
+  font-size: 28px;
   line-height: 1.1;
   white-space: nowrap;
 }
 
 .home-dock .btn-sub {
-  font-size: 16.5px;
+  font-size: 14px;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -600,7 +612,7 @@
 }
 
 .is-portrait .home-dock {
-  gap: 12px;
+  gap: 8px;
 }
 
 .is-portrait .home-dock .btn {
@@ -619,11 +631,16 @@
 }
 
 .is-portrait .home-dock .btn-main {
-  font-size: 23px;
+  font-size: 22px;
 }
 
 .is-portrait .home-dock .btn-sub {
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.is-portrait .home-shop-icon {
+  width: 46px;
+  font-size: 37px;
 }
 
 .is-portrait .home-dock .fusion-badge-evolve {
