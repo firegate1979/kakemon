@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import { ChallengerGauge, EnemyStarBadge } from '../components/ChallengeBadges';
 import { shopItem } from '../engine/shop';
@@ -43,6 +44,7 @@ export function ResultScreen() {
   const [dropsDone, setDropsDone] = useState(drops.length === 0);
   const dropRefs = useRef<(HTMLLIElement | null)[]>([]);
   const allOpen = opened >= drops.length;
+  const heardDrops = useRef(0);
 
   useEffect(() => {
     if (dropsDone || allOpen) return;
@@ -53,6 +55,8 @@ export function ResultScreen() {
 
   useEffect(() => {
     if (dropsDone || opened === 0) return;
+    if (drops.slice(heardDrops.current, opened).some((drop) => drop.isNew)) sound.newMon();
+    heardDrops.current = opened;
     const d = drops[opened - 1];
     const at = stagePoint(dropRefs.current[opened - 1], 0.5, 0.4);
     if (at && d) fx()?.stars(at[0], at[1], d.isNew ? 14 : 8, d.isNew ? 0.9 : 0.6, d.isNew ? ['#ffe066', '#ffffff', '#ff8fb4', '#6ac6ff'] : ['#ffe066', '#ffffff']);
@@ -81,6 +85,13 @@ export function ResultScreen() {
   const retreated = summary?.retreated === true;
   const shopUnlocked = shopOpen(save.stages, save.shop);
   const wallWonHere = !!wall && wall.won;
+  const heardMilestone = useRef(false);
+  useEffect(() => {
+    if (heardMilestone.current || !dropsDone || summary?.kukuJoined) return;
+    if (!summary?.graduatedDans?.length && !wall?.rewardMon?.isNew) return;
+    heardMilestone.current = true;
+    sound.newMon();
+  }, [dropsDone, summary, wall]);
 
   useEffect(() => {
     if (!dropsDone) return;

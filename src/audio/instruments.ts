@@ -17,15 +17,15 @@ interface Voice {
 
 export const frequency = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
-export function createSynth(ctx: AudioContext) {
-  function pulse(duty: number) {
-    const harmonics = new Float32Array(48);
-    for (let k = 1; k < harmonics.length; k++) harmonics[k] = 2 * Math.sin(Math.PI * k * duty) / (Math.PI * k);
-    return ctx.createPeriodicWave(harmonics, new Float32Array(harmonics.length));
-  }
+export function createPulse(ctx: AudioContext, duty: number) {
+  const harmonics = new Float32Array(48);
+  for (let k = 1; k < harmonics.length; k++) harmonics[k] = 2 * Math.sin(Math.PI * k * duty) / (Math.PI * k);
+  return ctx.createPeriodicWave(harmonics, new Float32Array(harmonics.length));
+}
 
-  const pulse25 = pulse(.25);
-  const pulse12 = pulse(.125);
+export function createSynth(ctx: AudioContext) {
+  const pulse25 = createPulse(ctx, .25);
+  const pulse12 = createPulse(ctx, .125);
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const noiseData = noise.getChannelData(0);
   for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;

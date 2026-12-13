@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import { HapticButton, supportsNativeHapticSwitch } from '../components/HapticButton';
 import { useSceneBgm } from '../audio/useBgm';
 import gsap from 'gsap';
@@ -470,6 +471,12 @@ function FusionAnim({ played, reduced, portrait, unit, onClose }: { played: Play
   const [done, setDone] = useState(false);
   const [shownPt, setShownPt] = useState(preview.before);
   const [revealed, setRevealed] = useState(false);
+  const heard = useRef(false);
+  useEffect(() => {
+    if (!revealed || !evolved || heard.current) return;
+    heard.current = true;
+    sound.milestone(rarityOf(record.targetId));
+  }, [revealed, evolved, record.targetId]);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const startedAt = useRef(performance.now());
   const baseRef = useRef<HTMLDivElement>(null);

@@ -5,12 +5,16 @@ import { bgm, type Mood, type Track } from './bgm';
 /** Settings changes can resume an existing context. Only trusted gestures can create one. */
 export function useBgm() {
   const enabled = useGame((s) => s.save.bgmOn);
+  const musicEnabled = useGame((s) => s.save.bgmMusicOn);
+  const effectsEnabled = useGame((s) => s.save.sfxOn);
   const volume = useGame((s) => s.save.bgmVolume);
   useLayoutEffect(() => {
     bgm.setHidden(document.hidden);
     bgm.setVolume(volume);
+    bgm.setMusicEnabled(musicEnabled);
+    bgm.setEffectsEnabled(effectsEnabled);
     bgm.setEnabled(enabled);
-  }, [enabled, volume]);
+  }, [enabled, volume, musicEnabled, effectsEnabled]);
 
   useEffect(() => {
     const visibility = () => bgm.setHidden(document.hidden);
@@ -30,12 +34,12 @@ export function useBgm() {
 }
 
 export function useSceneBgm(track: Track | null, mood: Mood = {}) {
-  const { combo, fever, hint, thinking, heavy, sparkle, rest } = mood;
+  const { combo, fever, hint, thinking, heavy, sparkle, rest, gachaStage } = mood;
   useLayoutEffect(() => {
     if (track === null) return;
     bgm.play(track);
-    bgm.setMood({ combo, fever, hint, thinking, heavy, sparkle, rest });
-  }, [track, combo, fever, hint, thinking, heavy, sparkle, rest]);
+    bgm.setMood({ combo, fever, hint, thinking, heavy, sparkle, rest, gachaStage });
+  }, [track, combo, fever, hint, thinking, heavy, sparkle, rest, gachaStage]);
 }
 
 export function useThinkingBgm(questionKey: number, answering: boolean, shownAt: number) {

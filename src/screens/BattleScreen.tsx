@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import { useSceneBgm, useThinkingBgm } from '../audio/useBgm';
 import { advancedFact, answerLabel, correctChoice, isOmiyage, remainderChoice, remainderUnlocked, templeUnlocked } from '../engine/advanced';
@@ -788,6 +789,8 @@ export function BattleScreen() {
     const lastHit = first + (hits - 1) * step;
     const wordScale = Math.min(1.5, L.wordScaleMax);
     const orbsAtImpact = attackOrbsSnapshot(event, state, preField);
+    const soundKind = event.partnerSkill ?? (special.kind === 'finish' ? 'burst' : special.kind === 'special' ? 'sweep' : null);
+    const stopCharge = soundKind ? sound.special(soundKind) : undefined;
 
     const tl = gsap.timeline({ onComplete: () => afterHit(event, state) });
     // カットイン（あいぼう・または なかまが よこから すべりこむ）
@@ -804,7 +807,16 @@ export function BattleScreen() {
       const side = h % 2 === 0 ? 1 : -1;
       tl.call(
         () => {
-          if (h === 0) setRevealed(true);
+          if (h === 0) {
+            setRevealed(true);
+            if (soundKind) {
+              stopCharge?.();
+              sound.specialImpact(soundKind);
+            }
+          }
+          // Fast-forwarding the animation fires all its callbacks together.
+          // Keep just the first hit audible when the player skips.
+          if (h === 0 || tl.progress() < 1) sound.hit(h);
           const [sx, sy] = MULTI_SPOTS[h % MULTI_SPOTS.length];
           fx()?.stars(ex + sx * hitSize, ey + sy * hitSize, 8, 0.9, h % 2 === 0 && !mythParty ? ['#ffe066', '#ffffff'] : RAINBOW);
           if (h % 2 === 0) fx()?.ring(ex, ey, RAINBOW[h % RAINBOW.length], 110);
@@ -977,6 +989,7 @@ export function BattleScreen() {
         setSlotOrbs((prev) => prev.map((v, i) => (i === atkSlot ? nextOrbsAfter : v)));
         setAttackingSlot(null);
         if (atkSlot === 0) setCharge(0);
+        sound.counter(shielded);
         if (barrierFull) setBarrier((n) => Math.max(0, n - 1));
         else if (barrierHalfUsed) setBarrierHalf((n) => Math.max(0, n - 1));
         const cont = () => {
@@ -1310,6 +1323,7 @@ export function BattleScreen() {
       }
       const bannerEl = bannerRef.current;
       tl.call(() => {
+        sound.counter(!!(counter.barrierBlocked || counter.barrierHalved));
         setTeamHp(counter.hpAfter);
         teamProxy.current.v = counter.hpAfter;
         setBarrier(state.barrier ?? 0);
@@ -1354,6 +1368,12 @@ export function BattleScreen() {
     setPicked(choice);
     setPhase('anim'); // 連打防止: 演出が終わるまで次の答えは受けつけない
     if (event.type === 'hit') {
+      sound.correct(event.combo, bossMusic);
+      if (event.calculation === 'div') sound.divide(Math.min(4, event.quotient ?? 3), bossMusic);
+      event.skillsFired?.forEach((slot) => {
+        const skill = skillOf(allies[slot] ?? '');
+        if (skill) sound.ally(skill.kind, skill.tier === 5);
+      });
       if (event.special || event.partnerSkill) {
         playHaptic(specialHaptic(event.special?.hits ?? 1, event.partnerSkill), reduced);
       } else if (event.skillsFired?.length) {
@@ -1416,6 +1436,7 @@ export function BattleScreen() {
       return;
     }
     playHaptic('ally', reduced);
+    if (ev.action !== 'armed') sound.ally(ev.skill.kind, ev.skill.tier === 5);
     if (ev.skill.tier === 5) {
       popKey.current += 1;
       setMythCutin({ id: ev.id, name: ev.skill.name, key: popKey.current });
@@ -1535,7 +1556,8 @@ export function BattleScreen() {
   const thinking = useThinkingBgm(qKey, phase === 'ask', shownAtRef.current);
   const stars = Math.max(...field.map((enemy) => enemy.stars ?? 1));
   const musicCombo = battleRef.current.combo;
-  useSceneBgm(isBoss || temple || stars >= 4 ? 'boss' : 'battle', {
+  const bossMusic = isBoss || temple || stars >= 4;
+  useSceneBgm(bossMusic ? 'boss' : 'battle', {
     combo: musicCombo,
     fever: musicCombo >= 5 && battleRef.current.feverLeft > 0,
     hint: hintOpen && showQuestion,

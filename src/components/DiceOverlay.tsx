@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { fx } from '../fx/particles';
@@ -96,10 +97,17 @@ export function DiceOverlay({ target, reduced, onImpact, onComplete }: DiceOverl
     tlRef.current = tl;
     startedAtRef.current = performance.now();
 
+    const stopRoll = reduced ? undefined : sound.diceRoll();
+    const land = () => {
+      stopRoll?.();
+      sound.diceLand(target);
+      setLanded(true);
+    };
+
     if (reduced) {
       tl.set(cube, { rotateX: endX % 360, rotateY: endY % 360, rotateZ: 0 }, 0)
         .set(koro, { opacity: 0 }, 0)
-        .call(() => setLanded(true), [], 0.15)
+        .call(land, [], 0.15)
         .fromTo(wrap, { y: -24, scale: 0.85, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.25, ease: 'power2.out' }, 0)
         .fromTo(don, { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'power2.out' }, 0.15)
         .fromTo(num, { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.22, ease: 'power2.out' }, 0.2)
@@ -128,7 +136,7 @@ export function DiceOverlay({ target, reduced, onImpact, onComplete }: DiceOverl
       // 4. 着地インパクト（画面シェイク ＋「ドン！！」＋ 星パーティクル ＋ おおきな出目）
       .call(
         () => {
-          setLanded(true);
+          land();
           onImpactRef.current();
           const pt = stagePoint(wrapRef.current, 0.5, 0.5);
           if (pt) {
@@ -150,6 +158,7 @@ export function DiceOverlay({ target, reduced, onImpact, onComplete }: DiceOverl
       .to({}, { duration: 0.01 }, 1.85);
 
     return () => {
+      stopRoll?.();
       tl.kill();
     };
   }, [target, reduced, portrait]);

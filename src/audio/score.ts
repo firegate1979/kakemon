@@ -4,7 +4,9 @@ import { home } from './scores/home';
 import { battle } from './scores/battle';
 import { boss } from './scores/boss';
 
-export const scores = { home, battle, boss };
+import { gacha } from './scores/gacha';
+
+export const scores = { home, battle, boss, gacha };
 export type Track = keyof typeof scores;
 type Synth = ReturnType<ReturnType<typeof createSynth>>;
 type Levels = ReturnType<typeof mixLevels>;

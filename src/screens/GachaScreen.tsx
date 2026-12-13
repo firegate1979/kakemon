@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import { HapticButton, supportsNativeHapticSwitch } from '../components/HapticButton';
 import { useSceneBgm } from '../audio/useBgm';
 import { EquipmentRewardDialog, EquipmentStars } from '../components/EquipmentReward';
@@ -166,7 +167,16 @@ export function GachaScreen() {
   const batchRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const [stage, setStage] = useState<Stage>('idle');
-  useSceneBgm('home', { sparkle: stage === 'opening' || stage === 'reveal' });
+  const batchOpened = useRef(new Set<number>());
+  const [revealMusic, setRevealMusic] = useState(false);
+  const musicStage = stage === 'idle' ? 0 : stage === 'reveal' ? (revealMusic ? 4 : 0)
+    : stage === 'opening' ? 4 : batch.length ? Math.min(3, 1 + opened.length) : Math.min(3, 1 + knocks);
+  useSceneBgm('gacha', { gachaStage: musicStage });
+  useEffect(() => {
+    if (stage !== 'reveal') return;
+    const timer = window.setTimeout(() => setRevealMusic(false), 3750);
+    return () => window.clearTimeout(timer);
+  }, [stage]);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');
@@ -198,6 +208,12 @@ export function GachaScreen() {
   const pop = (text: string, tone: Sfx['tone'], dx = 0, dy = 0, rot = -8) => {
     sfxKey.current += 1;
     setSfx({ key: sfxKey.current, text, tone, dx, dy, rot });
+  };
+
+  const playOpening = (draw: GachaDraw) => {
+    sound.pop();
+    sound.fanfare(capsuleLight(draw) === 'rainbow' ? 3 : draw.rarity);
+    setRevealMusic(true);
   };
 
   const reveal = (r: GachaDraw) => {
@@ -232,6 +248,7 @@ export function GachaScreen() {
     if (busy.current) return;
     const r = mode === 'daily' ? drawDailyGacha() : drawGacha({ mode: 'medal' });
     if (!r) return;
+    sound.handle();
     // The store has already committed the draw, including costs and rewards.
     busy.current = true;
     vibrate('warning');
@@ -276,7 +293,9 @@ export function GachaScreen() {
     // Each accepted gesture plays just one pattern, or one native switch tick on iOS.
     vibrate(last ? (rainbow ? 'burst' : 'quick') : promotion ? 'sweep' : color === 'gold' ? 'quick' : 'ally');
     setKnocks(next);
+    sound.knock(next, last ? color : light);
     if (last) {
+      playOpening(result);
       setLight(color);
       if (reduced) {
         reveal(result);
@@ -289,6 +308,7 @@ export function GachaScreen() {
       return;
     }
     if (promotion || (!rainbow && color !== 'white')) {
+      if (light !== color) sound.promote(color);
       setLight(color);
       if (!reduced) {
         pop(promotion ? '✨ にじいろに ひかった！' : 'ピカッ！', 'flash', 0, -174, 0);
@@ -308,8 +328,14 @@ export function GachaScreen() {
   }, [stage, knocks, locked, result, reduced]);
 
   const openCard = (index: number) => {
+    if (batchOpened.current.has(index)) return;
+    const order = batchOpened.current.size;
+    batchOpened.current.add(index);
     const draw = batch[index];
     const color = capsuleLight(draw);
+    sound.knock(2, color);
+    sound.capsule(order, color);
+    if (color === 'gold' || color === 'rainbow') sound.promote('gold');
     setOpening((previous) => [...previous, index]);
     if (!reduced) {
       const card = batchRef.current?.children[index];
@@ -325,23 +351,27 @@ export function GachaScreen() {
     if (openAll) return;
     vibrate('quick');
     setOpenAll(true);
-    batch.forEach((_, index) => {
-      if (opening.includes(index)) return;
-      if (reduced) openCard(index);
-      else later(() => openCard(index), 95 * index);
-    });
+    batch.map((_, index) => index).filter((index) => !batchOpened.current.has(index))
+      .forEach((index, step) => later(() => openCard(index), 95 * step));
   };
 
   useEffect(() => {
     if (!batch.length || opened.length !== batch.length) return;
     busy.current = false;
+    setRevealMusic(true);
     setStage('reveal');
+    sound.fanfare(batch.reduce<GachaRarity>((best, draw) => {
+      const rarity = capsuleLight(draw) === 'rainbow' ? 3 : draw.rarity;
+      return rarity > best ? rarity : best;
+    }, 1));
   }, [batch, opened]);
 
   const rollFive = () => {
     if (busy.current) return;
     const results = drawFiveGacha();
     if (!results) return;
+    sound.handle();
+    batchOpened.current.clear();
     busy.current = true;
     vibrate('warning');
     setResult(null);
@@ -360,6 +390,7 @@ export function GachaScreen() {
     tlRef.current?.kill();
     const capsule = rootRef.current?.querySelector('.gacha-capsule');
     if (capsule) gsap.set(capsule, { clearProps: 'transform,opacity' });
+    if (stage !== 'opening') playOpening(result);
     reveal(result);
   };
 

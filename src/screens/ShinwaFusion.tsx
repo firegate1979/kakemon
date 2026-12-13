@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import gsap from 'gsap';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -23,6 +24,12 @@ export function ShinwaBirth({ id, close }: { id: string; close: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const tl = useRef<gsap.core.Timeline | null>(null);
   const [revealed, setRevealed] = useState(save.reducedFx);
+  const heard = useRef(false);
+  useLayoutEffect(() => {
+    if (!revealed || heard.current) return;
+    heard.current = true;
+    sound.milestone(5);
+  }, [revealed]);
   useLayoutEffect(() => {
     if (save.reducedFx) return;
     const ctx = gsap.context(() => {

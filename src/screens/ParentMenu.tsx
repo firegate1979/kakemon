@@ -1,5 +1,4 @@
 import { ParentMastery } from './ParentMastery';
-import { chooseBgm } from '../audio/useBgm';
 import { shopItem } from '../engine/shop';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
@@ -22,6 +21,8 @@ function formatDate(ms: number): string {
 export function ParentMenu({ onClose }: { onClose: () => void }) {
   const save = useGame((s) => s.save);
   const setReducedFx = useGame((s) => s.setReducedFx);
+  const setBgmMusicEnabled = useGame((s) => s.setBgmMusicEnabled);
+  const setSfxEnabled = useGame((s) => s.setSfxEnabled);
   const setBgmVolume = useGame((s) => s.setBgmVolume);
   const setDifficulty = useGame((s) => s.setDifficulty);
   const setQuickPace = useGame((s) => s.setQuickPace);
@@ -222,9 +223,9 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             <h3>設定</h3>
             <div className="parent-row">
               <b>BGM</b>
-              <button type="button" className={`toggle${save.bgmOn ? ' toggle-on' : ''}`} data-bgm-action onClick={(event) => chooseBgm(!save.bgmOn, event.isTrusted)} aria-label="BGM" aria-pressed={save.bgmOn}>
+              <button type="button" className={`toggle${save.bgmMusicOn ? ' toggle-on' : ''}`} onClick={() => setBgmMusicEnabled(!save.bgmMusicOn)} aria-label="BGM" aria-pressed={save.bgmMusicOn}>
                 <span className="toggle-knob" />
-                <span className="toggle-text">{save.bgmOn ? 'ON' : 'OFF'}</span>
+                <span className="toggle-text">{save.bgmMusicOn ? 'ON' : 'OFF'}</span>
               </button>
             </div>
             <div className="parent-row">
@@ -233,6 +234,13 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 <input id="parent-bgm-volume" type="range" min="0" max="100" value={Math.round(save.bgmVolume * 100)} onChange={(event) => setBgmVolume(event.target.valueAsNumber / 100)} />
                 <output htmlFor="parent-bgm-volume">{Math.round(save.bgmVolume * 100)}%</output>
               </div>
+            </div>
+            <div className="parent-row">
+              <b>こうかおん（SE）</b>
+              <button type="button" className={`toggle${save.sfxOn ? ' toggle-on' : ''}`} onClick={() => setSfxEnabled(!save.sfxOn)} aria-label="こうかおん（SE）" aria-pressed={save.sfxOn}>
+                <span className="toggle-knob" />
+                <span className="toggle-text">{save.sfxOn ? 'ON' : 'OFF'}</span>
+              </button>
             </div>
             <div className="parent-row">
               <div>

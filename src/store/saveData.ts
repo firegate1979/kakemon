@@ -122,7 +122,10 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   dupStreak: number;
   gachaCount: number;
   reducedFx: boolean;
+  /** Global sound switch, including effects. */
   bgmOn: boolean;
+  bgmMusicOn: boolean;
+  sfxOn: boolean;
   bgmVolume: number;
   bgmAsked: boolean;
   log: PlayRecord[];
@@ -218,6 +221,8 @@ export function freshSave(): SaveData {
     gachaCount: 0,
     reducedFx: false,
     bgmOn: false,
+    bgmMusicOn: true,
+    sfxOn: true,
     bgmVolume: .6,
     bgmAsked: false,
     log: [],
@@ -595,6 +600,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     ...rest,
     saveVersion: SAVE_VERSION,
     bgmAsked: rest.bgmAsked === true,
+    bgmMusicOn: rest.bgmMusicOn !== false,
+    sfxOn: rest.sfxOn !== false,
     bgmOn: rest.bgmAsked === true && rest.bgmOn === true,
     bgmVolume: typeof rest.bgmVolume === 'number' && Number.isFinite(rest.bgmVolume)
       ? Math.min(1, Math.max(0, rest.bgmVolume)) : base.bgmVolume,

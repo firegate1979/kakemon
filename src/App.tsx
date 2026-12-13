@@ -116,8 +116,8 @@ export function App() {
           )}
         </div>
         <div className="bgm-bar">
-          <button type="button" className="bgm-control" data-rapid-tap data-bgm-action aria-label="BGM" aria-pressed={bgmOn} onClick={(event) => chooseBgm(!bgmOn, event.isTrusted)}>
-            {bgmOn ? '🎵 ON' : '🔇 OFF'}
+          <button type="button" className="bgm-control" data-rapid-tap data-bgm-action aria-label="ゲームの音" aria-pressed={bgmOn} onClick={(event) => chooseBgm(!bgmOn, event.isTrusted)}>
+            {bgmOn ? '🎵 BGM ON' : '🔇 OFF'}
           </button>
         </div>
       </div>

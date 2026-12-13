@@ -1,3 +1,4 @@
+import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import { useSceneBgm } from '../audio/useBgm';
 import gsap from 'gsap';
@@ -33,6 +34,12 @@ export function EvolveScreen() {
 
   const [stage, setStage] = useState<Stage>(evolves ? 'before' : 'friend');
   useSceneBgm('home', { sparkle: stage === 'morph' || stage === 'after' || stage === 'friend' });
+  const heard = useRef(false);
+  useEffect(() => {
+    if (heard.current || (stage !== 'after' && stage !== 'friend')) return;
+    heard.current = true;
+    sound.newMon();
+  }, [stage]);
   const rootRef = useRef<HTMLDivElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const startedRef = useRef(performance.now());

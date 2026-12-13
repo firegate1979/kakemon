@@ -335,6 +335,8 @@ interface GameStore {
   setFusionBase: (id: string | null, altar?: boolean) => void;
   setReducedFx: (on: boolean) => void;
   setBgmEnabled: (on: boolean) => void;
+  setBgmMusicEnabled: (on: boolean) => void;
+  setSfxEnabled: (on: boolean) => void;
   setBgmVolume: (volume: number) => void;
   /** てきの つよさ。かべの スリルは「やりごたえ」で ON・「ふつう」「やさしい」で OFF に そろえる（あとから べつに きりかえられる） */
   setDifficulty: (difficulty: Difficulty) => void;
@@ -499,8 +501,8 @@ export const useGame = create<GameStore>()(
         else set({ screen: 'home' });
       },
 
-      startNewGame: () => set(({ save: { bgmOn, bgmAsked, bgmVolume } }) => ({
-        save: { ...freshSave(), bgmOn, bgmAsked, bgmVolume },
+      startNewGame: () => set(({ save: { bgmOn, bgmAsked, bgmVolume, bgmMusicOn, sfxOn } }) => ({
+        save: { ...freshSave(), bgmOn, bgmAsked, bgmVolume, bgmMusicOn, sfxOn },
         screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null,
         fusionAltar: false, introReturnTo: 'home', battlePowerUp: false,
       })),
@@ -1133,6 +1135,8 @@ export const useGame = create<GameStore>()(
 
       setReducedFx: (on) => set((s) => ({ save: { ...s.save, reducedFx: on } })),
       setBgmEnabled: (bgmOn) => set(({ save }) => ({ save: { ...save, bgmOn, bgmAsked: true } })),
+      setBgmMusicEnabled: (bgmMusicOn) => set(({ save }) => ({ save: { ...save, bgmMusicOn } })),
+      setSfxEnabled: (sfxOn) => set(({ save }) => ({ save: { ...save, sfxOn } })),
       setBgmVolume: (volume) => set(({ save }) => ({
         save: { ...save, bgmVolume: Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : save.bgmVolume },
       })),

@@ -8,7 +8,7 @@ const extensions = 'mp3|wav|wave|ogg|oga|m4a|aac|flac|mid|midi|opus|aiff|wma';
 const audioFile = new RegExp('\\.(' + extensions + ')$', 'i');
 const audioReference = new RegExp('\\.(' + extensions + ')\\b', 'i');
 const textFile = /\.(?:[cm]?[jt]sx?|html?|css|json|ya?ml|svg|webmanifest)$/i;
-const webAudio = /\b(?:\w*AudioContext|\w*AudioNode|AudioParam|AudioBuffer(?:SourceNode)?|OscillatorNode|GainNode|BiquadFilterNode|ConvolverNode|DynamicsCompressorNode|PeriodicWave|AudioWorklet(?:Node)?|createOscillator|createPeriodicWave|createBufferSource|createConvolver|createDynamicsCompressor|audioSession)\b/;
+const webAudio = /\b(?:\w*AudioContext|\w*AudioNode|AudioParam|AudioBuffer(?:SourceNode)?|OscillatorNode|GainNode|BiquadFilterNode|ConvolverNode|DynamicsCompressorNode|WaveShaperNode|StereoPannerNode|AnalyserNode|AudioScheduledSourceNode|PeriodicWave|AudioWorklet(?:Node)?|createOscillator|createPeriodicWave|createBufferSource|createConvolver|createDynamicsCompressor|createWaveShaper|createStereoPanner|createAnalyser|audioSession)\b/;
 const audioLibrary = /howler|(?:^|[/@-])tone(?:\.js|$)|sound|audio|speech|pizzicato|wavesurfer|meyda|standardized-audio-context/i;
 const prohibited = [
   /\b(?:speechSynthesis|SpeechSynthesisUtterance|(?:webkit)?SpeechRecognition|HTMLAudioElement|HTMLMediaElement)\b/i,
