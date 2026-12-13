@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
+import { playHaptic, specialHaptic } from '../fx/haptics';
 import { divisionDans, divisionEncounter } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
 import { equipmentEffects } from '../engine/shop';
@@ -1024,9 +1025,7 @@ export function BattleScreen() {
     if (attack.damage > 0) {
       tl.call(() => {
         setTeamHit((n) => n + 1);
-        if (!reduced && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          navigator.vibrate([45, 30, 75]);
-        }
+        playHaptic('enemy', reduced);
       }, [], impact)
         .to(teamProxy.current, { v: attack.hpAfter, duration: 0.3, ease: 'power2.out', onUpdate: () => setTeamHp(Math.round(teamProxy.current.v)) }, impact)
         .fromTo(Ls, { opacity: 0, y: 6, scale: 0.6 }, { opacity: 1, y: -10, scale: 1, duration: 0.14, ease: 'back.out(2)' }, impact)
@@ -1347,11 +1346,19 @@ export function BattleScreen() {
     setPicked(choice);
     setPhase('anim'); // 連打防止: 演出が終わるまで次の答えは受けつけない
     if (event.type === 'hit') {
+      if (event.special || event.partnerSkill) {
+        playHaptic(specialHaptic(event.special?.hits ?? 1, event.partnerSkill), reduced, true);
+      } else if (event.skillsFired?.length) {
+        playHaptic('ally', reduced, true);
+      }
       if (event.skillsFired?.length) {
         setAllySkills((prev) => prev.map((sk, idx) => (event.skillsFired!.includes(idx) ? { ...sk, gauge: 0, armed: false } : sk)));
       }
       playHit(event, state, preField, hitTarget);
-    } else playMiss(event, state);
+    } else {
+      if (event.counter && event.counter.damage > 0) playHaptic('counter', reduced, true);
+      playMiss(event, state);
+    }
   };
 
   const onSelectEnemy = (idx: number) => {
@@ -1375,6 +1382,7 @@ export function BattleScreen() {
     const next = armPartnerSkill(current, id);
     if (next === current) return;
     battleRef.current = next;
+    playHaptic('ally', reduced, true);
     setPartnerSkill(next.partnerArmed);
     setPartnerGauge(next.partnerGauge);
     fx()?.ring(...partnerCenter, '#ffe066', 100);
@@ -1399,6 +1407,7 @@ export function BattleScreen() {
       say(slot, 'やめたよ');
       return;
     }
+    playHaptic('ally', reduced, true);
     if (ev.skill.tier === 5) {
       popKey.current += 1;
       setMythCutin({ id: ev.id, name: ev.skill.name, key: popKey.current });
@@ -1456,6 +1465,7 @@ export function BattleScreen() {
     const p = phaseRef.current;
     if (paused || (p !== 'ask' && p !== 'teach') || !canArm(battleRef.current)) return;
     battleRef.current = armSpecial(battleRef.current);
+    playHaptic('ally', reduced, true);
     setArmed(true);
     const cx = L.special.left + L.special.width / 2;
     const cy = L.special.top + L.special.height / 2;

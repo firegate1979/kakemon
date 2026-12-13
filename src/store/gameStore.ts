@@ -157,7 +157,7 @@ export interface SessionSummary {
   party: Party;
   /** モヤを はらした かず */
   cleared: number;
-  /** げんきボーナス（medals に ふくまれる）: HP 80%以上 +3 / 50%以上 +2 / ダウンなし +1 */
+  /** げんきボーナス（medals に ふくまれる）: 通常戦は ダウンなし +1。かべは 残りHPで 最大 +3 */
   genkiBonus: number;
   /** ノーダウンおうかん（げんきが 1回も 0 に ならなかった） */
   crown: boolean;

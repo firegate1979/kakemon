@@ -26,7 +26,7 @@ export interface StageDef {
 }
 
 /** しまの順番（先生の かくていルール）。 */
-export const FIRST_ISLAND_ORDER: readonly number[] = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
+export const FIRST_ISLAND_ORDER: readonly number[] = [1, 10, 5, 2, 3, 4, 6, 7, 8, 9];
 export { CONTINENT_ORDER };
 export const STAGE_ORDER: readonly number[] = [...FIRST_ISLAND_ORDER, ...CONTINENT_ORDER];
 

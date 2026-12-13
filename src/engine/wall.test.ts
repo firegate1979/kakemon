@@ -99,8 +99,8 @@ const wallPlan = (tile: WallTile, opts: { dan?: number; thrill?: boolean; seed?:
 
 describe('かべの 数字（しま・つよさ・リベンジ）', () => {
   it('しまの「かべの もと」: 全10しま 順番どおりに あがる。おおモヤ③は 58%・⑥は 84%', () => {
-    const ORDER = [1, 5, 2, 10, 3, 4, 6, 7, 8, 9];
-    expect([1, 5, 2, 10, 3].map((d) => WALL_BASE[d].hp)).toEqual([350, 540, 650, 760, 850]);
+    const ORDER = [1, 10, 5, 2, 3, 4, 6, 7, 8, 9];
+    expect([1, 10, 5, 2, 3].map((d) => WALL_BASE[d].hp)).toEqual([350, 450, 540, 650, 850]);
     expect([4, 6, 7, 8, 9].map((d) => WALL_BASE[d].hp)).toEqual([940, 1060, 1160, 1260, 1380]);
     expect(BIG_MOYA_RATIO).toEqual({ 3: 0.58, 6: 0.84 });
     expect(wallBase(5, 3)).toEqual({ hp: 313, attack: 10, rage: 0 });
@@ -512,12 +512,12 @@ describe('かべの スリル（じかん＆まちがい）', () => {
     expect(hit(s).event.attack).toMatchObject({ raw: 25, charge: 1, chargeBonus: 5 });
   });
 
-  it('ためた ちからは しまの たんいに そろう（2のしまは +2 / +4）', () => {
+  it('ためた ちからは しまの たんいに そろう（2のしまは +5 / +10）', () => {
     const team = teamStats([], false, undefined, 'ほのお', unitOf(2));
     let s = createBattle('boss', planWith(wallPlan(3, { dan: 2, thrill: true }), { hp: 99999, attack: 8 }), team);
     s = chargeUp(chargeUp(s));
     s = hit(s).state;
-    expect(hit(s).event.attack).toMatchObject({ raw: 12, chargeBonus: 4 });
+    expect(hit(s).event.attack).toMatchObject({ raw: 18, chargeBonus: 10 });
   });
 
   it('さいごの 問題は ためない。ふらふらの 時は ためず 誤答でも すすまない', () => {

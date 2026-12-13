@@ -4,7 +4,7 @@ import { CONTINENT_ORDER, FIRST_ISLAND_ORDER, homeDanOf, isStageDan, LEGACY_DAN,
 
 describe('しま（ステージ）の定義', () => {
   it('ちずの 2ページに 19しまが じゅんばんに ならぶ', () => {
-    expect(FIRST_ISLAND_ORDER).toEqual([1, 5, 2, 10, 3, 4, 6, 7, 8, 9]);
+    expect(FIRST_ISLAND_ORDER).toEqual([1, 10, 5, 2, 3, 4, 6, 7, 8, 9]);
     expect(CONTINENT_ORDER).toEqual([11, 12, 15, 13, 14, 16, 18, 17, 19]);
     expect(STAGES.map((s) => s.dan)).toEqual([...FIRST_ISLAND_ORDER, ...CONTINENT_ORDER]);
     expect(new Set(STAGE_ORDER).size).toBe(19);
@@ -44,7 +44,7 @@ describe('しま（ステージ）の定義', () => {
     const all = STAGES.flatMap((s) => [...s.wildIds, ...(s.bossId ? [s.bossId] : [])]);
     expect(new Set(all).size).toBe(all.length);
     expect(STAGES.flatMap((s) => s.wildIds).sort()).toEqual([...WILD_IDS].sort());
-    expect(STAGES.flatMap((s) => (s.bossId ? [s.bossId] : []))).toEqual(BOSS_IDS);
+    expect(STAGES.flatMap((s) => (s.bossId ? [s.bossId] : [])).sort()).toEqual([...BOSS_IDS].sort());
     expect(homeDanOf('hitoden')).toBe(5);
     expect(homeDanOf('suginoo')).toBe(1);
     expect(homeDanOf('nicchi')).toBe(2);
@@ -54,10 +54,10 @@ describe('しま（ステージ）の定義', () => {
   });
 
   it('順番で 次の しま・前の しま（11のしまから たいりく）', () => {
-    expect(nextDan(1)).toBe(5);
+    expect(nextDan(1)).toBe(10);
     expect(nextDan(5)).toBe(2);
-    expect(nextDan(2)).toBe(10);
-    expect(nextDan(10)).toBe(3);
+    expect(nextDan(2)).toBe(3);
+    expect(nextDan(10)).toBe(5);
     expect(nextDan(3)).toBe(4);
     expect(nextDan(4)).toBe(6);
     expect(nextDan(6)).toBe(7);
@@ -67,20 +67,20 @@ describe('しま（ステージ）の定義', () => {
     expect(nextDan(19)).toBeNull();
     // おさらいは 前の しまから（さいしょの しまには ない）
     expect(prevDan(1)).toBeNull();
-    expect(prevDan(5)).toBe(1);
+    expect(prevDan(5)).toBe(10);
     expect(prevDan(2)).toBe(5);
-    expect(prevDan(10)).toBe(2);
-    expect(prevDan(3)).toBe(10);
+    expect(prevDan(10)).toBe(1);
+    expect(prevDan(3)).toBe(2);
     expect(prevDan(4)).toBe(3);
     expect(prevDan(6)).toBe(4);
     expect(prevDan(7)).toBe(6);
     expect(prevDan(8)).toBe(7);
     expect(prevDan(9)).toBe(8);
     // ぬしを たおすと ひらく 次の「あそべる」しま（19のしままで）
-    expect(nextPlayableDan(1)).toBe(5);
+    expect(nextPlayableDan(1)).toBe(10);
     expect(nextPlayableDan(5)).toBe(2);
-    expect(nextPlayableDan(2)).toBe(10);
-    expect(nextPlayableDan(10)).toBe(3);
+    expect(nextPlayableDan(2)).toBe(3);
+    expect(nextPlayableDan(10)).toBe(5);
     expect(nextPlayableDan(3)).toBe(4);
     expect(nextPlayableDan(4)).toBe(6);
     expect(nextPlayableDan(6)).toBe(7);

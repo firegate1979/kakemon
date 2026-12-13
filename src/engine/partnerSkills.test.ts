@@ -21,7 +21,7 @@ describe('島が進むと、同じ段の単位で比べた敵と仲間が強く�
     expect(STAGE_ORDER.slice(0, 10).map(islandPower)).toEqual([1, 1, 1, 1.05, 1.05, 1.05, 1.05, 1.10, 1.10, 1.10]);
     const enemy = { hp: 100, attack: 20, minions: [{ hp: 40, attack: 10 }] };
     expect(scaleEnemyForIsland(enemy, 1)).toEqual(enemy);
-    expect(scaleEnemyForIsland(enemy, 10)).toMatchObject({ hp: 105, attack: 21 });
+    expect(scaleEnemyForIsland(enemy, 2)).toMatchObject({ hp: 105, attack: 21 });
     expect(scaleEnemyForIsland(enemy, 9)).toEqual({ hp: 110, attack: 22, minions: [{ hp: 44, attack: 11 }] });
   });
 
@@ -48,9 +48,9 @@ describe('あいぼうのわざ', () => {
   });
 
   it.each([
-    ['quick', 3, [0, 24, 0]],
-    ['sweep', 5, [12, 12, 12]],
-    ['burst', 8, [0, 72, 0]],
+    ['quick', 3, [0, 30, 0]],
+    ['sweep', 5, [15, 15, 15]],
+    ['burst', 8, [0, 90, 0]],
   ] as const)('%s の消費とダメージ', (skill, cost, damage) => {
     const state = selectTarget(createBattle('adventure', { ...plan, gaugeStart: 8 }, undefined, 5), 1);
     const armed = armPartnerSkill(state, skill);

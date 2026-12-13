@@ -48,13 +48,13 @@ export function isWallTile(index: unknown): index is WallTile {
 
 /**
  * しまの「かべの もと」（5のしま かんさん・9問しょうぶの 数字）。おおモヤ③・⑥は これの 58%・84%。
- * しまの 順番（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）で だんだん つよく なる。
+ * しまの 順番（1 → 10 → 5 → 2 → 3 → 4 → 6 → 7 → 8 → 9）で だんだん つよく なる。
  */
 export const NUSHI_WALL: Readonly<Record<number, { hp: number; attack: number; rage: number }>> = {
   1: { hp: 350, attack: 10, rage: 5 },
+  10: { hp: 450, attack: 15, rage: 10 },
   5: { hp: 540, attack: 15, rage: 10 },
-  2: { hp: 650, attack: 25, rage: 10 },
-  10: { hp: 760, attack: 30, rage: 15 },
+  2: { hp: 650, attack: 30, rage: 15 },
   3: { hp: 850, attack: 35, rage: 15 },
   4: { hp: 940, attack: 40, rage: 20 },
   6: { hp: 1060, attack: 45, rage: 20 },
@@ -165,7 +165,7 @@ export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 
 /** かべのおとも。しまの 順番に 合わせて 少しずつ ふえる。 */
 export function wallMinionIds(dan: number, tile: WallTile): string[] {
   const late = dan === 6 || dan === 7 || dan === 8 || dan === 9;
-  if (dan === 1 || dan === 5) return [];
+  if (dan === 1 || dan === 10 || dan === 5) return [];
   if (!late && tile === 3) return [];
   if (dan === 2 && tile !== NUSHI_TILE) return [];
   const island = ISLAND_MONS[dan] ?? ISLAND_MONS[5];

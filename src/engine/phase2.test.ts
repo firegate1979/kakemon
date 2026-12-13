@@ -34,7 +34,7 @@ describe('だん × ○ の つよさ（しまの たんい）', () => {
   it('たんいは だん（1のしまだけ 2: 小さすぎる 数字に しない）', () => {
     expect(BASE_UNIT).toBe(5);
     expect(MIN_UNIT).toBe(2);
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(unitOf)).toEqual([2, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(unitOf)).toEqual([2, 5, 5, 5, 5, 6, 7, 8, 9, 3]);
     expect(scaled(100)).toBe(100);
     expect(scaled(100, 2)).toBe(40);
     expect(scaled(5, 3)).toBe(3);
@@ -84,27 +84,27 @@ describe('だん × ○ の つよさ（しまの たんい）', () => {
       powerMeters(t).forEach((meter, i) => expect(Math.abs(meter.ratio - powerMeters(base)[i].ratio)).toBeLessThan(0.05));
     }
     // あいぼうだけ: 5のしま 100 / 2のしま 40 / 10のしま 200 / 1のしま 40（しんかで 1.2ばい）
-    expect([5, 2, 10, 1, 3].map((dan) => teamStats([], false, undefined, undefined, unitOf(dan)).maxHp)).toEqual([100, 40, 200, 40, 60]);
+    expect([5, 2, 10, 1, 3].map((dan) => teamStats([], false, undefined, undefined, unitOf(dan)).maxHp)).toEqual([100, 100, 60, 40, 100]);
     expect(teamStats([], true, undefined, undefined, 2).maxHp).toBe(48);
   });
 
   it('てきの モヤは だん（1のしまは 1.4）・モヤモヤだまは たんい に 合わせる', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(hpUnitOf)).toEqual([1.4, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(hpUnitOf)).toEqual([1.4, 5, 5, 5, 5, 6, 7, 8, 9, 3]);
     const hp = (dan: number) => ([1, 2, 3] as const).map((r) => scaleForDan(ENEMY_STATS[r], dan).hp);
     const atk = (dan: number) => ([1, 2, 3] as const).map((r) => scaleForDan(ENEMY_STATS[r], dan).attack);
     expect(hp(1)).toEqual([22, 28, 34]);
     expect(atk(1)).toEqual([4, 8, 12]);
-    expect(hp(2)).toEqual([32, 40, 48]);
-    expect(atk(2)).toEqual([4, 8, 12]);
-    expect(hp(3)).toEqual([48, 60, 72]);
-    expect(atk(3)).toEqual([6, 12, 18]);
-    expect(hp(10)).toEqual([160, 200, 240]);
-    expect(atk(10)).toEqual([20, 40, 60]);
+    expect(hp(2)).toEqual([80, 100, 120]);
+    expect(atk(2)).toEqual([10, 20, 30]);
+    expect(hp(3)).toEqual([80, 100, 120]);
+    expect(atk(3)).toEqual([10, 20, 30]);
+    expect(hp(10)).toEqual([48, 60, 72]);
+    expect(atk(10)).toEqual([6, 12, 18]);
     expect([1, 2, 3, 10].map((dan) => scaleForDan(BOSS_STATS, dan))).toEqual([
       { hp: 84, attack: 8 },
-      { hp: 120, attack: 8 },
+      { hp: 300, attack: 20 },
+      { hp: 300, attack: 20 },
       { hp: 180, attack: 12 },
-      { hp: 600, attack: 40 },
     ]);
   });
 
@@ -265,7 +265,7 @@ describe('おさらい 3問（2B）: 2つめの しまからは 12問 ＝ その
       expect(plan.questions.slice(0, 9).map((q) => [q.a, q.b])).toEqual(MULTIPLIERS.map((b) => [2, b]));
       expect(plan.questions.slice(9).every((q) => q.a === 2)).toBe(true);
       // はじめての ぼうけんの モヤ（とびかぞえに 合わせた 3体）は この だんの 大きさ
-      expect(plan.enemies.slice(0, 3).map((e) => e.hp)).toEqual(FIRST_ADVENTURE_HP.map((v) => (v / 5) * 2));
+      expect(plan.enemies.slice(0, 3).map((e) => e.hp)).toEqual(FIRST_ADVENTURE_HP);
     }
   });
 

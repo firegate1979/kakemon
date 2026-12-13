@@ -110,6 +110,7 @@ export interface BattleState {
   /** あつめた メダル（げんきボーナスも ふくむ） */
   medalsEarned: number;
   gearMedalBonus?: number;
+  defeatMedals?: number;
   gearCounterUsed?: boolean;
   gearReviveUsed?: boolean;
   results: QuestionResult[];
@@ -270,7 +271,7 @@ export interface HitEvent {
   orbs: number;
   /** はらした かず（この正解まで） */
   cleared: number;
-  /** おわった時だけ: げんきボーナス（HP 80%以上 +3 / 50%以上 +2 / ダウンなし +1 / ダウンあり 0） */
+  /** おわった時だけ: げんきボーナス（通常戦は ノーダウンで +1） */
   genkiBonus: number;
   /** かべバトルの 問題が おわって、モヤを 0 に できなかった。 */
   lost: boolean;
@@ -670,7 +671,7 @@ export interface AnswerOptions {
 /** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
 export function damageOf(q: Question, dan: number): number {
   if (q.op === 'div') return Math.round(hpUnitOf(dan) * 6.5);
-  return isMultiplication(q.op) ? q.answer : Math.round(hpUnitOf(dan) * 6 * (q.level === 5 ? 1.3 : 1));
+  return isMultiplication(q.op) ? Math.round(q.answer * (q.a <= 1 ? 1 : hpUnitOf(q.a) / q.a)) : Math.round(hpUnitOf(dan) * 6 * (q.level === 5 ? 1.3 : 1));
 }
 
 function questionResult(q: Question, firstTryCorrect: boolean, usedHint: boolean, elapsedMs?: number): QuestionResult {
@@ -946,18 +947,28 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const dizzied = isBoss && !finished && !s.dizzy && allClearedNow;
   const dizzy = s.dizzy || dizzied;
 
+  const regular = s.mode === 'adventure' && !wall;
   let medals = 0;
-  if (!retry) {
+  if (regular) {
+    if (!retry && s.results.filter((result) => result.firstTryCorrect).length % 2 === 1) medals += 1;
+    if (combo === FEVER_COMBO && s.maxCombo < FEVER_COMBO) medals += 1;
+    if (quick && !s.results.some((result) => result.quick)) medals += 1;
+    if (preyCleared && !s.results.some((result) => result.preyCleared)) medals += s.team.gear?.preyBoost ? 2 : 1;
+  } else if (!retry) {
     medals = 1 + (combo >= COMBO_BONUS_FROM ? 1 : 0);
     if (fever) medals *= 2;
   }
-  if (quick && s.results.filter((r) => r.quick).length < QUICK_MEDAL_CAP) medals += 1;
-  if (preyCleared) medals += s.team.gear?.preyBoost ? 5 : 3;
+  if (!regular && quick && s.results.filter((r) => r.quick).length < QUICK_MEDAL_CAP) medals += 1;
+  if (!regular && preyCleared) medals += s.team.gear?.preyBoost ? 5 : 3;
   // はらした ごほうび: おともは 1、ウェーブ撃破時は リーダーの ボーナス（やり直しの 正解は いつもの数）
+  let defeatReward = 0;
   for (const idx of defeatedIndices) {
-    if (idx > 0 && !retry) medals += field[idx].defeatBonus ?? DEFEAT_BONUS.adventure;
+    if (idx > 0 && !retry) defeatReward += field[idx].defeatBonus ?? DEFEAT_BONUS.adventure;
   }
-  if (enemyDefeated) medals += retry ? DEFEAT_BONUS[s.mode] : (field[0].defeatBonus ?? DEFEAT_BONUS[s.mode]);
+  if (enemyDefeated) defeatReward += retry ? DEFEAT_BONUS[s.mode] : (field[0].defeatBonus ?? DEFEAT_BONUS[s.mode]);
+  const previousDefeats = s.defeatMedals ?? 0;
+  const defeatMedals = regular ? Math.min(2 - previousDefeats, defeatReward) : defeatReward;
+  medals += defeatMedals;
 
   let feverLeft = fever ? s.feverLeft - 1 : 0;
   let feverStarted = false;
@@ -1091,7 +1102,9 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     }
   }
 
-  const bonus = finished && !lost && !retreated ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
+  const healthReward = finished && !lost && !retreated ? genkiBonus(partyHp, s.team.maxHp, downs) : 0;
+  const bonus = regular ? Math.min(1, healthReward) : healthReward;
+  if (regular && finished && !retreated) medals += 4;
   const previousGearBonus = s.gearMedalBonus ?? 0;
   const gearMedalBonus = s.team.gear?.lucky ? luckyMedals(s.medalsEarned - previousGearBonus + medals + bonus) : 0;
   medals += gearMedalBonus - previousGearBonus;
@@ -1124,6 +1137,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     feverLeft,
     medalsEarned: s.medalsEarned + medals + bonus,
     gearMedalBonus,
+    ...(regular ? { defeatMedals: previousDefeats + defeatMedals } : {}),
     results: [...s.results, {
       ...questionResult(q, !retry, usedHint, opts.elapsedMs),
       ...(quick ? { quick: true } : {}),
@@ -1160,7 +1174,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     ...(preyCleared ? { preyCleared: true } : {}),
     ...(calculation ? { calculation } : {}),
     ...(division ? { quotient: q.answer, moyaBreak } : {}),
-    damage: answerDamage,
+    damage: isMultiplication(q.op) ? Math.round(q.answer * (quick ? 1.5 : 1)) : answerDamage,
     retry,
     medals,
     combo,

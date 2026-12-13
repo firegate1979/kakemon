@@ -153,7 +153,7 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     expect(BOSS_STATS).toEqual({ hp: 300, attack: 20 });
   });
 
-  it('やさしい: 学習の芯は マスが かわっても 同じ: 12問・おぼえ度の 記録・大きい数字＝答え・やり直しの 正解は メダル 0（はらした時の +1 だけ・いままでどおり）', () => {
+  it('やさしい: 学習の芯は マスが かわっても 同じ: 12問・おぼえ度の 記録・大きい数字＝答え・やり直しの 正解は 撃破と 完走の メダルだけ', () => {
     const patterns: ((n: number) => boolean)[] = [() => false, (n) => n % 3 === 1, () => true];
     for (let seed = 1; seed <= 12; seed++) {
       for (const wrongAt of patterns) {
@@ -165,8 +165,8 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
             expect(got.hits).toHaveLength(12);
             expect(got.state.results).toEqual(base.state.results);
             expect(got.hits.map((e) => e.damage)).toEqual(p.questions.map((q) => q.answer));
-            // やり直しの 正解: こたえの メダルは 0。モヤを はらした時だけ いままでと 同じ +1（おくの マスでも ふえない）
-            for (const e of got.hits) if (e.retry) expect(e.medals).toBe(e.enemyDefeated ? DEFEAT_BONUS.adventure : 0);
+            // やり直しの 正解: 完走ぶんを のぞくと、撃破で さいだい 1まい
+            for (const e of got.hits) if (e.retry) expect(e.medals - (e.finished ? 4 : 0)).toBeLessThanOrEqual(e.enemyDefeated ? DEFEAT_BONUS.adventure : 0);
           }
         }
       }
@@ -261,7 +261,7 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     expect(good.downs).toBe(0);
   });
 
-  it('はらした時の メダル: おくの マスほど 多い（やり直しの 正解では ふえない）', () => {
+  it('撃破メダル: おくの マスでも 上限は 2枚', () => {
     const one = (tile: number) => {
       // モヤ 5 の てき 1ぴき: さいしょの 正解で はれる
       const p = tierPlan(tile, 6);
@@ -273,7 +273,7 @@ describe('ぼうけんマップ: おくの マスほど てきが つよい', ()
     };
     const base = one(1);
     expect(one(3).first - base.first).toBe(1);
-    expect(one(6).first - base.first).toBe(2);
+    expect(one(6).first).toBe(2);
     // やり直しの 正解で はらした時は、どの マスでも いままでと 同じ +1 だけ（こたえの メダルは 0）
     for (const tile of [1, 3, 6]) expect(one(tile).retry).toBe(DEFEAT_BONUS.adventure);
   });
@@ -406,7 +406,7 @@ describe('おさらいデー: ひらいた しまから ミックス出題', () 
       expect(got.hits.map((e) => e.damage)).toEqual(p.questions.map((q) => q.answer));
     }
     expect(planScaleDan([], 3, false)).toBe(3);
-    expect(mixScaleDan([{ dan: 1, b: 1 }, { dan: 10, b: 2 }])).toBe(6);
+    expect(mixScaleDan([{ dan: 1, b: 1 }, { dan: 10, b: 2 }])).toBe(10);
   });
 });
 

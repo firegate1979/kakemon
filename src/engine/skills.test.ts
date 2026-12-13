@@ -87,7 +87,7 @@ describe('アクティブスキル定義と★段階スケーリング', () => {
     const atk3 = skillOf(byKindTier('atk', 3))!;
     const atk4 = skillOf(byKindTier('atk', 4))!;
     expect([atk1.maxGauge, atk2.maxGauge, atk3.maxGauge, atk4.maxGauge]).toEqual([5, 4, 3, 3]);
-    expect([atk1.aoeBonus, atk2.aoeBonus, atk3.aoeBonus, atk4.aoeBonus]).toEqual([0, 5, 10, 20]);
+    expect([atk1.aoeBonus, atk2.aoeBonus, atk3.aoeBonus, atk4.aoeBonus]).toEqual([0, 5, 12, 20]);
 
     const hp1 = skillOf(byKindTier('hp', 1))!;
     const hp2 = skillOf(byKindTier('hp', 2))!;
@@ -117,9 +117,9 @@ describe('アクティブスキル定義と★段階スケーリング', () => {
     expect(skillHealValue(hp3, unitOf(9))).toBe(108);
 
     const atk3 = skillOf(byKindTier('atk', 3))!;
-    expect(skillAoeBonusValue(atk3, unitOf(1))).toBe(4);
-    expect(skillAoeBonusValue(atk3, unitOf(5))).toBe(10);
-    expect(skillShortDesc(atk3, unitOf(5))).toContain('+10');
+    expect(skillAoeBonusValue(atk3, unitOf(1))).toBe(5);
+    expect(skillAoeBonusValue(atk3, unitOf(5))).toBe(12);
+    expect(skillShortDesc(atk3, unitOf(5))).toContain('+12');
     expect(skillChargeText(atk3)).toBe('いっぱつ 3かい で OK');
   });
 });
@@ -252,7 +252,7 @@ describe('バトル中のスキルゲージ・誤操作防止・4系統の効果
     const afterHp = activeField(r.state).map((e) => e.hp);
     for (let i = 0; i < 3; i++) {
       expect(afterHp[i]).toBeLessThan(beforeHp[i]);
-      expect(r.event.hits![i].skillBonus).toBe(10);
+      expect(r.event.hits![i].skillBonus).toBe(12);
     }
   });
 

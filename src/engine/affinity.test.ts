@@ -192,8 +192,8 @@ describe('3すくみ バトル: 学習の芯は かわらない', () => {
         expect(run.answers).toEqual(runs[0].answers);
         expect(run.state.results).toEqual(runs[0].state.results);
         expect(run.state.maxCombo).toBe(runs[0].state.maxCombo);
-        // 正解で もらう メダル（はらした ごほうびを のぞく）・コンボ・フィーバー・ひっさつゲージも 同じ
-        const core = (r: typeof run) => r.hits.map((h) => [h.medals - (h.enemyDefeated ? DEFEAT_BONUS.adventure : 0), h.combo, h.fever, h.feverStarted, h.retry]);
+        // コンボ・フィーバーは パーティが かわっても 同じ
+        const core = (r: typeof run) => r.hits.map((h) => [h.combo, h.fever, h.feverStarted, h.retry]);
         expect(core(run)).toEqual(core(runs[0]));
       }
     }

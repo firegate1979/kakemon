@@ -206,7 +206,7 @@ export const SUGOROKU_DICE_MIN = 1;
 export const SUGOROKU_DICE_MAX = 3;
 export const MAX_DICE = 99;
 /** つよいモヤマスを クリアした時の ごほうびメダル。 */
-export const STRONG_MOYA_BONUS = 10;
+export const STRONG_MOYA_BONUS = 3;
 
 export interface SugorokuNode {
   id: SugorokuNodeId;

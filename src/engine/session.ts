@@ -6,6 +6,7 @@ import { makeSansu, sansuLevel, type SansuMode, type SansuProgress } from './san
 import { initialMastery } from './mastery';
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
+import { STAGE_ORDER } from '../data/stages';
 import type { MonType, Rarity } from '../data/monsters';
 import { BASE_UNIT, hpUnitOf, islandPower, unitOf } from './scale';
 import { DAN, isMultiplication, MULTIPLIERS, type MasteryMap, type Question, type QuestionOp, type QuestionResult } from './types';
@@ -361,11 +362,14 @@ export function buildMixOrder(sources: readonly ReviewSource[], rng: Rng): Slot[
   return [first, ...middle, last];
 }
 
-/** ミックス出題の「つよさの だん」: 出る 問題の だんの 平均（四捨五入・さいてい 1）。てきの モヤと 小さな数字を これに 合わせる。 */
+/** ミックス出題の「つよさの だん」: 出る 問題の HP単位の 平均に いちばん近い しま。てきの モヤと 小さな数字を これに 合わせる。 */
 export function mixScaleDan(slots: readonly Slot[], fallbackDan = DAN): number {
   const multiplication = slots.filter((slot) => isMultiplication(slot.op));
   if (multiplication.length === 0) return fallbackDan;
-  return Math.max(1, Math.round(multiplication.reduce((n, s) => n + s.dan, 0) / multiplication.length));
+  const average = multiplication.reduce((sum, slot) => sum + hpUnitOf(slot.dan), 0) / multiplication.length;
+  return STAGE_ORDER.reduce((closest, dan) =>
+    Math.abs(hpUnitOf(dan) - average) < Math.abs(hpUnitOf(closest) - average) ? dan : closest,
+  );
 }
 
 /** この よていの「つよさの だん」（ミックス出題は 平均の だん・それ以外は しまの だん）。パーティの 数字も これに 合わせる。 */
@@ -484,7 +488,7 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     const e = scaleForDan(scaleEnemy(base, difficulty), scaleDan);
     const marked: EnemyPlan = tier ? { ...e, defeatBonus: tier.defeatBonus, level: tier.level, ...(tier.big ? { big: true } : {}) } : e;
     // はじめての ぼうけんは、とびかぞえの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
-    return first && i < FIRST_ADVENTURE_HP.length ? { ...marked, hp: (FIRST_ADVENTURE_HP[i] / DAN) * dan } : marked;
+    return first && i < FIRST_ADVENTURE_HP.length ? { ...marked, hp: Math.round((FIRST_ADVENTURE_HP[i] / DAN) * (dan === 1 ? 1 : hpUnitOf(dan))) } : marked;
   });
   // ドロップの 乱数は 出題の 乱数を ぜんぶ つかった あとに ふる（出題は てきの 正体に よらず 同じ）
   const named = opts.enemyInfo ? enemies.map((e, i) => withInfo(e, opts.enemyInfo?.[i], rng)) : enemies;

@@ -147,8 +147,8 @@ describe('そうびの バトル効果', () => {
     expect(answer(battle({ charm: 'quick' }), 15, time).event).toMatchObject({ quick: true });
     const questions = [q, { ...q, prey: true }, q, q];
     const clear = (equipment: Equipment) => answer(answer(battle(equipment, { questions }), 15).state, 15).event;
-    expect(clear({})).toMatchObject({ preyCleared: true, medals: 4 });
-    expect(clear({ charm: 'prey' })).toMatchObject({ preyCleared: true, medals: 6 });
+    expect(clear({})).toMatchObject({ preyCleared: true, medals: 2 });
+    expect(clear({ charm: 'prey' })).toMatchObject({ preyCleared: true, medals: 3 });
     const varied = [1, 2, 3, 4, 5].map((b) => ({ ...q, b, answer: 5 * b }));
     const history = [2, 3, 4].map((b) => ({ op: 'mul' as const, a: 5, b }));
     markPrey(varied, history, 2 + Number(equipmentEffects({ charm: 'prey' }).preyBoost), seededRng(1));

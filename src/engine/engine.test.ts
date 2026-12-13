@@ -10,7 +10,7 @@ import {
   type BattleState,
   type HitEvent,
 } from './battle';
-import { canDraw, draw, GACHA_COST, MAX_KIZUNA, type GachaState } from './gacha';
+import { canDraw, draw, MAX_KIZUNA, type GachaState } from './gacha';
 import { allMastered, applyResults, initialFact, initialMastery, masteredCount, needsAutoHint, updateFact } from './mastery';
 import { ANSWER_LOCK_MS, isAnswerLocked, makeChoices, makeQuestion, reshuffleChoices } from './questions';
 import { seededRng, shuffle, type Rng } from './rng';
@@ -354,25 +354,25 @@ describe('バトル', () => {
     const s = markHint(adventure());
     const { state, event } = answer(s, currentQuestion(s).answer);
     expect(state.results[0].usedHint).toBe(true);
-    expect((event as HitEvent).medals).toBe(1);
+    expect((event as HitEvent).medals).toBe(0);
     expect(state.combo).toBe(1);
     expect(state.hintUsed).toBe(false);
   });
 
-  it('コンボ3からメダルおまけ、擬音が強くなる', () => {
+  it('2回のいっぱつ正解で1枚、コンボ3から擬音が強くなる', () => {
     // モヤが はれない 大きな てき（メダルの おまけが まざらないように）
     const plan = buildAdventure(masteryAt(1), seededRng(21));
     const { events } = playPerfect(createBattle('adventure', { ...plan, enemies: plan.enemies.map(() => ({ hp: 9999, attack: 0 })) }));
-    expect(events[0]).toMatchObject({ combo: 1, medals: 1, word: 'ドン！' });
+    expect(events[0]).toMatchObject({ combo: 1, medals: 0, word: 'ドン！' });
     expect(events[1]).toMatchObject({ combo: 2, medals: 1, word: 'ドン！' });
-    expect(events[2]).toMatchObject({ combo: 3, medals: 2, word: 'ドドン！' });
+    expect(events[2]).toMatchObject({ combo: 3, medals: 0, word: 'ドドン！' });
   });
 
-  it('コンボ5でフィーバー突入 → 次の3問はメダル2倍', () => {
+  it('コンボ5で初回のフィーバーメダル、フィーバーは次の3問', () => {
     const plan = buildAdventure(masteryAt(1), seededRng(21));
     const { events } = playPerfect(createBattle('adventure', { ...plan, enemies: plan.enemies.map(() => ({ hp: 9999, attack: 0 })) }));
-    expect(events[4]).toMatchObject({ combo: 5, feverStarted: true, fever: false, word: 'キラーン！' });
-    for (const i of [5, 6, 7]) expect(events[i]).toMatchObject({ fever: true, medals: 4 });
+    expect(events[4]).toMatchObject({ combo: 5, medals: 1, feverStarted: true, fever: false, word: 'キラーン！' });
+    expect(events.slice(5, 8).map((e) => [e.fever, e.medals])).toEqual([[true, 1], [true, 0], [true, 1]]);
     expect(events[8].fever).toBe(false);
     // コンボ10で2回目のフィーバー（11・12問目）
     expect(events[9]).toMatchObject({ combo: 10, feverStarted: true, fever: false });
@@ -380,11 +380,11 @@ describe('バトル', () => {
     expect(FEVER_LENGTH).toBe(3);
   });
 
-  it('全問正解のメダルは 20〜45 におさまる（毎回ガチャが引ける量）', () => {
+  it('全問正解のメダルは 10〜16 におさまる', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const { state } = playPerfect(createBattle('adventure', buildAdventure(masteryAt(1), seededRng(seed))));
-      expect(state.medalsEarned).toBeGreaterThanOrEqual(GACHA_COST);
-      expect(state.medalsEarned).toBeLessThanOrEqual(45);
+      expect(state.medalsEarned).toBeGreaterThanOrEqual(10);
+      expect(state.medalsEarned).toBeLessThanOrEqual(16);
       expect(state.maxCombo).toBe(12);
     }
   });

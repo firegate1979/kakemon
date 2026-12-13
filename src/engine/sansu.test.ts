@@ -123,7 +123,7 @@ describe('バトルボーナス', () => {
     expect(answer(battle, 30, { elapsedMs: 500, quickThresholdMs: 4000 }).event).not.toHaveProperty('quick');
   });
 
-  it('はやうちはダメージ1.5倍、ゲージ+1、追加メダルは5枚まで', () => {
+  it('はやうちはダメージ1.5倍、ゲージ+1、通常戦の追加メダルは1枚まで', () => {
     let fast = createBattle('adventure', plan(Array(8).fill(q)));
     let slow = fast;
     for (let i = 0; i < 7; i++) {
@@ -134,7 +134,7 @@ describe('バトルボーナス', () => {
       fast = hit.state;
       slow = normal.state;
     }
-    expect(fast.medalsEarned - slow.medalsEarned).toBe(5);
+    expect(fast.medalsEarned - slow.medalsEarned).toBe(1);
   });
 
   it('誤答は次のバトルに残り、上限まで金色のえものになり、克服後は消える', () => {
@@ -151,8 +151,8 @@ describe('バトルボーナス', () => {
 
     const battle = createBattle('adventure', plan([{ ...q, prey: true }, q], 10));
     const hit = answer(battle, q.answer);
-    expect(hit.event).toMatchObject({ preyCleared: true, medals: 5, drop: 'wild' });
-    expect(answer(createBattle('adventure', plan([q, q], 10)), q.answer).event).toMatchObject({ medals: 2, drop: null });
+    expect(hit.event).toMatchObject({ preyCleared: true, medals: 2, drop: 'wild' });
+    expect(answer(createBattle('adventure', plan([q, q], 10)), q.answer).event).toMatchObject({ medals: 1, drop: null });
     expect(recordMissedFacts([q], battle.questions, hit.state.results)).toEqual([]);
     const miss = answer(battle, 24).state;
     expect(answer(miss, 30).event).not.toHaveProperty('preyCleared');

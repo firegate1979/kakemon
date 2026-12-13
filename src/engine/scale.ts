@@ -2,7 +2,7 @@
  * 「だん × ○」の 強さ計算（純粋なロジック。Vitest でテスト）。
  *
  * かけモンの 数字は もともと 5のだん用（ついげき +5・げんき 100・モヤ 80 …）で、ぜんぶ「5 × ○」。
- * ほかの しまでは「たんい」を かえるだけで 同じ バランスに なる（10のしま: +10・200・160 / 2のしま: +2・40・32）。
+ * ほかの しまでは「たんい」を かえるだけで 同じ バランスに なる（10のしま: +3・60・48 / 2のしま: +5・100・80）。
  *
  * - モヤ（てきの HP）は 答えの 数と つりあうよう、いつも「だん × ○」。
  * - まわりの 小さな数字（ついげき・げんき・ぼうぎょ・てきの こうげき）は「たんい × ○」。
@@ -28,13 +28,15 @@ export const BASE_UNIT = 5;
 export const MIN_UNIT = 2;
 
 /** モヤのたんい。1のしまは ついげきで はれすぎないように すこし大きい。 */
+const EARLY_HP_UNITS: Readonly<Partial<Record<number, number>>> = { 1: 1.4, 10: 3, 2: 5, 3: 5, 4: 5 };
+
 export function hpUnitOf(dan: number): number {
-  return dan === 1 ? 1.4 : dan;
+  return EARLY_HP_UNITS[dan] ?? dan;
 }
 
 /** その しまの「つよさの たんい」。 */
 export function unitOf(dan: number): number {
-  return Math.max(MIN_UNIT, dan);
+  return Math.max(MIN_UNIT, hpUnitOf(dan));
 }
 
 /** 5のだん用の 数字を、その たんいの 数字に なおす（80 → たんい 2 なら 32）。 */

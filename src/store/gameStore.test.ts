@@ -583,30 +583,43 @@ describe('Phase 2: しまえらび・しまの 解放・おさらい（ストア
     expect(useGame.getState().introReturnTo).toBe('home');
   });
 
-  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 5 → 2 → 10 → 3 → 4 → 6 → 7 → 8 → 9）。あいぼうは はじまりと たいりくで しんかする', () => {
+  it('旧順で解放した島と攻略状況を維持し、新しい次の島を解放する', () => {
+    const old = freshSave();
+    old.currentDan = 2;
+    old.stages[1] = { unlocked: true, bossUnlocked: true, bossDefeated: true };
+    old.stages[5] = { unlocked: true, bossUnlocked: true, bossDefeated: true };
+    old.stages[2] = { unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true };
+    const restored = mergeSave(old);
+    expect(restored.currentDan).toBe(2);
+    expect(openDans(restored)).toEqual([1, 10, 5, 2]);
+    expect(stageProgress(restored, 2)).toMatchObject({ wall3: true, bossUnlocked: true });
+    expect(stageProgress(restored, 5).bossDefeated).toBe(true);
+  });
+
+  it('ぬしを たおすと 次の しまの モヤが はれる（1 → 10 → 5 → 2 → 3 → 4 → 6 → 7 → 8 → 9）。あいぼうは はじまりと たいりくで しんかする', () => {
     const beat = (dan: number) => {
       useGame.setState({ save: { ...save(), currentDan: dan, stages: { ...save().stages, [dan]: { ...stageProgress(save(), dan), unlocked: true, bossUnlocked: true } } } });
       useGame.getState().completeBattle(clearedBattle(20, 'boss', { questions: MULTIPLIERS.map((b) => q(dan, b)), results: MULTIPLIERS.map((b) => result(b)) }), 60);
       return useGame.getState().summary!;
     };
     const first = beat(1);
-    expect(first).toMatchObject({ bossFirstDefeat: true, unlockedDan: 5, partnerEvolved: true, dan: 1 });
+    expect(first).toMatchObject({ bossFirstDefeat: true, unlockedDan: 10, partnerEvolved: true, dan: 1 });
     expect(screen()).toBe('evolve');
     expect(save().partnerStage).toBe(2);
-    expect(openDans(save())).toEqual([1, 5]);
-    expect(stageProgress(save(), 5)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
+    expect(openDans(save())).toEqual([1, 10]);
+    expect(stageProgress(save(), 10)).toEqual({ unlocked: true, bossUnlocked: false, bossDefeated: false });
     expect(useGame.getState().joinParty('icchi')).toBe(true);
 
-    const second = beat(5);
-    expect(second).toMatchObject({ bossFirstDefeat: true, unlockedDan: 2, partnerEvolved: false });
+    const second = beat(10);
+    expect(second).toMatchObject({ bossFirstDefeat: true, unlockedDan: 5, partnerEvolved: false });
     // 2ひきめの ぬしも「なかまに なった！」の 画面へ（しんかは もう しない）
     expect(screen()).toBe('evolve');
     expect(save().partnerStage).toBe(2);
-    expect(useGame.getState().joinParty('gotchi')).toBe(true);
-    expect(save().party).toEqual(['icchi', 'gotchi']);
+    expect(useGame.getState().joinParty('jucchi')).toBe(true);
+    expect(save().party).toEqual(['icchi', 'jucchi']);
 
-    expect(beat(2).unlockedDan).toBe(10);
-    expect(beat(10).unlockedDan).toBe(3);
+    expect(beat(5).unlockedDan).toBe(2);
+    expect(beat(2).unlockedDan).toBe(3);
     expect(beat(3).unlockedDan).toBe(4);
     expect(beat(4).unlockedDan).toBe(6);
     expect(beat(6).unlockedDan).toBe(7);
@@ -1300,7 +1313,7 @@ describe('本格すごろく・サイコロ・分岐・良い/悪いマス（ス
     expect(sugorokuNodeOf(stage1())).toBe('n7a');
   });
 
-  it('つよい敵・レアなかまルート と つよいモヤ ボーナス(+10)・ぬしゴール', () => {
+  it('つよい敵・レアなかまルート と つよいモヤ ボーナス(+3)・ぬしゴール', () => {
     useGame.setState({
       save: {
         ...save(),
@@ -1311,12 +1324,12 @@ describe('本格すごろく・サイコロ・分岐・良い/悪いマス（ス
     // bold ルートで n5 + 1 -> n6b (つよいモヤ)
     const r1 = rollWith(1, 'bold')!;
     expect(r1.move.final).toBe('n6b');
-    expect(r1.event).toMatchObject({ kind: 'strongMoya', bonus: 10 });
+    expect(r1.event).toMatchObject({ kind: 'strongMoya', bonus: 3 });
 
-    // つよいモヤのバトルをクリア → メダル +10 ボーナス
+    // つよいモヤのバトルをクリア → メダル +3 ボーナス
     useGame.getState().startBattle('adventure', { kind: 'quest', tile: 4, strong: true });
     useGame.getState().completeBattle(clearedBattle(12, 'adventure'), 60);
-    expect(useGame.getState().summary).toMatchObject({ strongBonus: 10, medals: 22 });
+    expect(useGame.getState().summary).toMatchObject({ strongBonus: 3, medals: 15 });
 
     // n6b + 1 -> n7b (レアなかま ★2以上)
     const r2 = rollWith(1)!;
