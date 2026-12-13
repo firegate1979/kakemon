@@ -177,7 +177,7 @@ describe('BGMエンジン', () => {
     expect(instances).toHaveLength(1);
   });
 
-  it('全曲のA・Bメロと折り返しをスケジュールし、ボスとガチャにイントロを持つ', async () => {
+  it('全曲のA・Bメロと折り返しをスケジュールし、ボスとガチャにイントロを持つ', () => {
     const engine = new BgmEngine();
     engine.setEnabled(true);
     engine.unlock();
@@ -193,21 +193,21 @@ describe('BGMエンジン', () => {
       }
       engine.play(track);
       const before = oscillators.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(4000);
+      vi.advanceTimersByTime(4000);
       engine.setMood(track === 'home' ? { sparkle: true } : { combo: 3, heavy: true });
-      await vi.advanceTimersByTimeAsync(2000);
+      vi.advanceTimersByTime(2000);
       engine.setMood({ combo: 5, fever: true, heavy: true });
-      await vi.advanceTimersByTimeAsync(2000);
+      vi.advanceTimersByTime(2000);
       engine.setMood({ combo: 5, thinking: true });
-      await vi.advanceTimersByTimeAsync(1000);
+      vi.advanceTimersByTime(1000);
       engine.setMood({ combo: 5, hint: true });
       const dimmed = instances[0].filterFrequencies.find((param) =>
         param.linearRampToValueAtTime.mock.calls.some(([hz]) => hz < 18000));
       expect(dimmed).toBeUndefined();
-      await vi.advanceTimersByTimeAsync(1000);
+      vi.advanceTimersByTime(1000);
       engine.setMood({});
       const loopEnd = (16 + introBars) * 4 * 60000 / bpm;
-      await vi.advanceTimersByTimeAsync(loopEnd - 9000);
+      vi.advanceTimersByTime(loopEnd - 9000);
       const started = oscillators.mock.calls.slice(before);
       expect(started.length).toBeGreaterThan(200);
       expect(started.every(([time]) => Number.isFinite(time) && time >= 0)).toBe(true);
