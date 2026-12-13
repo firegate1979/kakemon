@@ -40,13 +40,14 @@ export function isPortrait(viewW: number, viewH: number): boolean {
   return viewH > viewW * PORTRAIT_RATIO;
 }
 
-export function computeStage(viewW: number, viewH: number, insets: Insets = NO_INSETS): StageFit {
+export function computeStage(viewW: number, viewH: number, insets: Insets = NO_INSETS, topBar = 0): StageFit {
   if (!isPortrait(viewW, viewH)) {
     // よこむきは これまでどおり（safe-area は見ない）
-    return { w: STAGE_W, h: STAGE_H, portrait: false, scale: Math.min(viewW / STAGE_W, viewH / STAGE_H), offsetX: 0, offsetY: 0 };
+    const reserved = topBar ? topBar + insets.top : 0;
+    return { w: STAGE_W, h: STAGE_H, portrait: false, scale: Math.min(viewW / STAGE_W, Math.max(1, viewH - reserved) / STAGE_H), offsetX: 0, offsetY: reserved / 2 };
   }
   const availW = Math.max(1, viewW - insets.left - insets.right);
-  const availH = Math.max(1, viewH - insets.top - insets.bottom);
+  const availH = Math.max(1, viewH - insets.top - insets.bottom - topBar);
   const h = clamp(Math.round((PORTRAIT_W * availH) / availW), PORTRAIT_MIN_H, PORTRAIT_MAX_H);
   return {
     w: PORTRAIT_W,
@@ -54,7 +55,7 @@ export function computeStage(viewW: number, viewH: number, insets: Insets = NO_I
     portrait: true,
     scale: Math.min(availW / PORTRAIT_W, availH / h),
     offsetX: (insets.left - insets.right) / 2,
-    offsetY: (insets.top - insets.bottom) / 2,
+    offsetY: (insets.top + topBar - insets.bottom) / 2,
   };
 }
 

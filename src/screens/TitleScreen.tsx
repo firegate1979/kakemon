@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { chooseBgm } from '../audio/useBgm';
 import { Backdrop } from '../components/ui';
 import { PARTNER_KEYS, partnerMonId } from '../data/monsters';
 import { stageOf } from '../data/stages';
@@ -18,6 +19,7 @@ export function TitleScreen() {
   const startNewGame = useGame((s) => s.startNewGame);
   const [menu, setMenu] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [soundPrompt, setSoundPrompt] = useState<'continue' | 'new' | null>(null);
   const { portrait } = useStage();
   const taps = useRef<number[]>([]);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -27,7 +29,7 @@ export function TitleScreen() {
 
   // ロゴを5回タップ → 保護者用かくしメニュー
   const onLogo = () => {
-    if (confirmNew) return;
+    if (confirmNew || soundPrompt || menu) return;
     cancelHold();
     hold.current = setTimeout(() => {
       taps.current = [];
@@ -40,6 +42,18 @@ export function TitleScreen() {
       taps.current = [];
       setMenu(true);
     }
+  };
+
+  const begin = (kind: 'continue' | 'new') => {
+    if (!save.bgmAsked) setSoundPrompt(kind);
+    else if (kind === 'new') startNewGame();
+    else start();
+  };
+
+  const answerSoundPrompt = (on: boolean, trusted: boolean) => {
+    chooseBgm(on, trusted);
+    if (soundPrompt === 'new') startNewGame();
+    else start();
   };
 
   const cast = save.partner
@@ -93,8 +107,8 @@ export function TitleScreen() {
         ))}
       </div>
 
-      <div className="title-actions">
-        <button className="btn btn-primary btn-big title-start" onClick={start}>
+      <div className="title-actions" inert={soundPrompt !== null || confirmNew || menu}>
+        <button className="btn btn-primary btn-big title-start" onClick={() => begin('continue')}>
           {hasSave ? 'つづきから' : 'はじめる'}
         </button>
         {hasSave && (
@@ -103,8 +117,6 @@ export function TitleScreen() {
           </button>
         )}
       </div>
-      <p className="title-note">おとは でないよ</p>
-
       {confirmNew && hasSave && (
         <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="title-confirm-title">
           <div className="dialog title-confirm-dialog">
@@ -121,11 +133,24 @@ export function TitleScreen() {
                 className="btn btn-small title-confirm-ok"
                 onClick={() => {
                   setConfirmNew(false);
-                  startNewGame();
+                  begin('new');
                 }}
               >
                 はじめから
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {soundPrompt && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="bgm-choice-title" aria-describedby="bgm-choice-help">
+          <div className="dialog bgm-dialog">
+            <h2 id="bgm-choice-title" className="dialog-title">🎵 おんがくを ならす？</h2>
+            <p id="bgm-choice-help">いつでも みぎうえで けせるよ</p>
+            <div className="bgm-options">
+              <button type="button" className="btn btn-primary" data-rapid-tap data-bgm-action onClick={(event) => answerSoundPrompt(true, event.isTrusted)}>🎵 ならす！</button>
+              <button type="button" className="btn" data-rapid-tap data-bgm-action onClick={(event) => answerSoundPrompt(false, event.isTrusted)} autoFocus>🔇 おとなしで あそぶ</button>
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { HapticButton, supportsNativeHapticSwitch } from '../components/HapticButton';
+import { useSceneBgm } from '../audio/useBgm';
 import { EquipmentRewardDialog, EquipmentStars } from '../components/EquipmentReward';
 import { shopItem } from '../engine/shop';
 import gsap from 'gsap';
@@ -165,6 +166,7 @@ export function GachaScreen() {
   const batchRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const [stage, setStage] = useState<Stage>('idle');
+  useSceneBgm('home', { sparkle: stage === 'opening' || stage === 'reveal' });
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');

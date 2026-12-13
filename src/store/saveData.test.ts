@@ -488,6 +488,9 @@ describe('セーブデータの後方互換', () => {
       [
         'advanced',
         'adventureRevenge',
+        'bgmAsked',
+        'bgmOn',
+        'bgmVolume',
         'challengerStars',
         'collection',
         'commemorativeTicket',

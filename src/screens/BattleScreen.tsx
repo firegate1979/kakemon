@@ -1,4 +1,5 @@
 import { HapticButton } from '../components/HapticButton';
+import { useSceneBgm, useThinkingBgm } from '../audio/useBgm';
 import { advancedFact, answerLabel, correctChoice, isOmiyage, remainderChoice, remainderUnlocked, templeUnlocked } from '../engine/advanced';
 import { OmiyageDiagram } from '../components/OmiyageDiagram';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
@@ -1531,6 +1532,16 @@ export function BattleScreen() {
   }, [thrill, phase, paused, qKey]);
 
   const showQuestion = phase === 'ask' || phase === 'anim' || phase === 'teach';
+  const thinking = useThinkingBgm(qKey, phase === 'ask', shownAtRef.current);
+  const stars = Math.max(...field.map((enemy) => enemy.stars ?? 1));
+  const musicCombo = battleRef.current.combo;
+  useSceneBgm(isBoss || temple || stars >= 4 ? 'boss' : 'battle', {
+    combo: musicCombo,
+    fever: musicCombo >= 5 && battleRef.current.feverLeft > 0,
+    hint: hintOpen && showQuestion,
+    thinking,
+    heavy: isNushi || temple || stars >= 5,
+  });
   const gems = isNushi ? Array.from({ length: 9 }, (_, i) => answered.some((r) => r.b === i + 1)) : undefined;
   const hazeOf = (idx: number) => {
     const e = field[idx];

@@ -25,6 +25,7 @@ import './styles-division.css';
 import './styles-challenge.css';
 import './styles-mastery.css';
 import './styles-advanced.css';
+import './styles-bgm.css';
 
 installInputGuard();
 if (import.meta.env.PROD) installPwaUpdates();

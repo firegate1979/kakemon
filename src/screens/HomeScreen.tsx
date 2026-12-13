@@ -1,4 +1,5 @@
 import { ChallengerGauge } from '../components/ChallengeBadges';
+import { useSceneBgm } from '../audio/useBgm';
 import { frontierDan } from '../engine/challenge';
 import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
@@ -32,6 +33,7 @@ export function HomeScreen() {
   // きょうの ガチャ: きょうは まだ / チケットあり / きょうは ひいた（日付は 端末の ローカル・0時で かわる）
   const today = useToday();
   const phase = dailyPhase(save, today);
+  useSceneBgm('home', { rest: phase === 'done' });
   const cleared = clearedToday(save, today);
   const tickets = ticketCount(save);
   const shiny = nextDrawShiny(save);

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { chooseBgm, useBgm, useSceneBgm } from './audio/useBgm';
 import { remainderUnlocked, templeUnlocked } from './engine/advanced';
 import { divisionUnlocked } from './engine/division';
 import { FxCanvas } from './fx/FxCanvas';
@@ -62,6 +63,10 @@ export function App() {
   const fit = useStageFit();
   const screen = useGame((s) => s.screen);
   const reduced = useGame((s) => s.save.reducedFx);
+  const bgmOn = useGame((s) => s.save.bgmOn);
+  useBgm();
+  const localBgm = screen === 'battle' || screen === 'home' || screen === 'gacha' || screen === 'evolve' || screen === 'fusion';
+  useSceneBgm(localBgm ? null : 'home');
   const celebrate = useGame((s) => s.celebrateDivision);
   const showDivision = useGame((s) => !s.save.divisionCelebrated && divisionUnlocked(s.save.stages)) && screen !== 'title';
 
@@ -84,7 +89,7 @@ export function App() {
     <StageProvider value={fit}>
       <div className={`viewport${reduced ? ' reduced-fx' : ''}`}>
         <div className={`stage ${fit.portrait ? 'is-portrait' : 'is-landscape'}`} style={stageStyle}>
-          <div className="screen-holder" key={screen} inert={showDivision || advancedTopic !== null}>
+          <div className="screen-holder" key={screen} data-screen={screen} inert={showDivision || advancedTopic !== null}>
             <CurrentScreen />
           </div>
           <FxCanvas />
@@ -109,6 +114,11 @@ export function App() {
               </div>
             </div>
           )}
+        </div>
+        <div className="bgm-bar">
+          <button type="button" className="bgm-control" data-rapid-tap data-bgm-action aria-label="BGM" aria-pressed={bgmOn} onClick={(event) => chooseBgm(!bgmOn, event.isTrusted)}>
+            {bgmOn ? '🎵 ON' : '🔇 OFF'}
+          </button>
         </div>
       </div>
     </StageProvider>

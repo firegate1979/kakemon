@@ -1,4 +1,5 @@
 import { HapticButton } from '../components/HapticButton';
+import { useSceneBgm } from '../audio/useBgm';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BOSS_ID, MONS, partnerMonId } from '../data/monsters';
@@ -31,6 +32,7 @@ export function EvolveScreen() {
   centerRef.current = CENTER;
 
   const [stage, setStage] = useState<Stage>(evolves ? 'before' : 'friend');
+  useSceneBgm('home', { sparkle: stage === 'morph' || stage === 'after' || stage === 'friend' });
   const rootRef = useRef<HTMLDivElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const startedRef = useRef(performance.now());

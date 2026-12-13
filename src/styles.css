@@ -890,16 +890,6 @@ ul {
   color: #6e2938;
 }
 
-.title-note {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 14px;
-  text-align: center;
-  font-size: 17px;
-  color: rgba(36, 20, 69, 0.6);
-}
-
 /* ───────── 保護者メニュー ───────── */
 
 .parent-overlay {

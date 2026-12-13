@@ -1,4 +1,5 @@
 import { HapticButton, supportsNativeHapticSwitch } from '../components/HapticButton';
+import { useSceneBgm } from '../audio/useBgm';
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
@@ -101,6 +102,7 @@ export function FusionScreen() {
 
   const [hold, setHold] = useState(0); // 0〜1
   const [played, setPlayed] = useState<Played | null>(null);
+  useSceneBgm('home', { sparkle: played !== null });
   const holdRef = useRef<{ raf: number; start: number } | null>(null);
 
   const used = (id: string) => materials.filter((m) => m === id).length;

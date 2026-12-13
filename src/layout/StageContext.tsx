@@ -27,7 +27,8 @@ function readInsets(): Insets {
 }
 
 function measure(): StageFit {
-  return computeStage(window.innerWidth, window.innerHeight, readInsets());
+  const bar = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bgm-bar-height')) || 0;
+  return computeStage(window.innerWidth, window.innerHeight, readInsets(), bar);
 }
 
 /** 画面の大きさ・向きが変わるたびに、ステージを合わせなおす。 */

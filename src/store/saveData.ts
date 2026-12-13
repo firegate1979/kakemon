@@ -122,6 +122,9 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   dupStreak: number;
   gachaCount: number;
   reducedFx: boolean;
+  bgmOn: boolean;
+  bgmVolume: number;
+  bgmAsked: boolean;
   log: PlayRecord[];
   /** いっしょに ぼうけんする なかま（やせいモン か、たおした あとの ぬし・2体まで）。あいぼうは べつ */
   party: Party;
@@ -214,6 +217,9 @@ export function freshSave(): SaveData {
     dupStreak: 0,
     gachaCount: 0,
     reducedFx: false,
+    bgmOn: false,
+    bgmVolume: .6,
+    bgmAsked: false,
     log: [],
     party: [],
     difficulty: 'normal',
@@ -588,6 +594,10 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     ...base,
     ...rest,
     saveVersion: SAVE_VERSION,
+    bgmAsked: rest.bgmAsked === true,
+    bgmOn: rest.bgmAsked === true && rest.bgmOn === true,
+    bgmVolume: typeof rest.bgmVolume === 'number' && Number.isFinite(rest.bgmVolume)
+      ? Math.min(1, Math.max(0, rest.bgmVolume)) : base.bgmVolume,
     partnerStage: rest.partnerStage === 3 || (rest.partner && CONTINENT_ORDER.some((dan) => stages[dan].bossDefeated))
       ? 3 : rest.partnerStage === 2 ? 2 : 1,
     zukanComplete: rest.zukanComplete === true,
