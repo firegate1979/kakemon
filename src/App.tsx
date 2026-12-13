@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { remainderUnlocked, templeUnlocked } from './engine/advanced';
 import { divisionUnlocked } from './engine/division';
 import { FxCanvas } from './fx/FxCanvas';
 import { StageProvider, useStageFit } from './layout/StageContext';
@@ -64,6 +65,11 @@ export function App() {
   const celebrate = useGame((s) => s.celebrateDivision);
   const showDivision = useGame((s) => !s.save.divisionCelebrated && divisionUnlocked(s.save.stages)) && screen !== 'title';
 
+  const celebrateAdvanced = useGame((s) => s.celebrateAdvanced);
+  const unlockedTopic = useGame(({ save }) => !save.advanced.d3Celebrated && remainderUnlocked(save) ? 'd3'
+    : !save.advanced.templeCelebrated && templeUnlocked(save) ? 'm3' : null);
+  const advancedTopic = !showDivision && (screen === 'home' || screen === 'result' || screen === 'map') ? unlockedTopic : null;
+
   const stageStyle = {
     width: fit.w,
     height: fit.h,
@@ -78,10 +84,20 @@ export function App() {
     <StageProvider value={fit}>
       <div className={`viewport${reduced ? ' reduced-fx' : ''}`}>
         <div className={`stage ${fit.portrait ? 'is-portrait' : 'is-landscape'}`} style={stageStyle}>
-          <div className="screen-holder" key={screen} inert={showDivision}>
+          <div className="screen-holder" key={screen} inert={showDivision || advancedTopic !== null}>
             <CurrentScreen />
           </div>
           <FxCanvas />
+          {advancedTopic && (
+            <div className="overlay division-unlock" role="dialog" aria-modal="true" aria-labelledby="advanced-unlock-title">
+              <div className={`division-unlock-card${advancedTopic === 'm3' ? ' temple-opening' : ''}`}>
+                <div className="division-emblem" aria-hidden="true">{advancedTopic === 'd3' ? '✨' : '👑'}</div>
+                <h2 id="advanced-unlock-title">{advancedTopic === 'd3' ? 'わけるアタック パワーアップ！' : 'てっぺん神殿 かいもん！'}</h2>
+                <p>{advancedTopic === 'd3' ? 'あまりの ある わりざん かいきん！' : '🌈 おみやげざんで きわみに ちょうせん！'}</p>
+                <button type="button" className="btn btn-primary" onClick={() => celebrateAdvanced(advancedTopic)} autoFocus>やったー！</button>
+              </div>
+            </div>
+          )}
           {showDivision && (
             <div className="overlay division-unlock" role="dialog" aria-modal="true" aria-labelledby="division-unlock-title">
               <div className="division-unlock-card">

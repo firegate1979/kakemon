@@ -1,3 +1,4 @@
+import { advancedKey, DIVISION_READY, divisionPracticed, OMIYAGE_NUMBERS, omiyageExpanded, REMAINDER_DIVISORS, remainderExpanded, remainderUnlocked, templeUnlocked, type AdvancedMode } from '../engine/advanced';
 import { useState } from 'react';
 import { PLAYABLE_DANS } from '../data/stages';
 import { frontierDan, isGraduated } from '../engine/challenge';
@@ -23,7 +24,16 @@ const steps = ['10のなかま', 'さくらんぼ暗算', '10のたば', '2桁 �
 const rate = (scores: boolean[]) => scores.length ? Math.round(scores.filter(Boolean).length / scores.length * 100) : null;
 
 export function ParentMastery({ save }: { save: SaveData }) {
-  const [division, showDivision] = useState(false);
+  const [grid, setGrid] = useState<'kuku' | 'division' | 'omiyage'>('kuku');
+  const division = grid === 'division';
+  const omiyage = grid === 'omiyage';
+  const numbers = omiyage ? OMIYAGE_NUMBERS : MULTIPLIERS;
+  const setAdvanced = useGame((s) => s.setAdvancedMode);
+  const remainderReady = remainderUnlocked(save);
+  const templeReady = templeUnlocked(save);
+  const m3 = save.advanced.m3Full || omiyageExpanded(save.advanced.m3);
+  const d3Facts = Object.values(save.advanced.d3);
+  const m3Facts = Object.values(save.advanced.m3);
   const setMix = useGame((s) => s.setMathMix);
   const setLevel = useGame((s) => s.setFixedSansuLevel);
   const setInvites = useGame((s) => s.setUpwardInvites);
@@ -49,6 +59,7 @@ export function ParentMastery({ save }: { save: SaveData }) {
           <h3>✖ かけ算</h3>
           {region('はじまりのしまじま', PLAYABLE_DANS.filter((dan) => dan <= 10))}
           {region('でんせつのたいりく', PLAYABLE_DANS.filter((dan) => dan > 10))}
+          <p>M3 <b>{!templeReady ? '未解禁' : m3 ? '19×19マスター' : 'おみやげ入門'}</b> ・ 定着 {m3Facts.filter((f) => f.level === 2).length}/81</p>
           <p>さいぜんせん <b>{frontier === null ? '全島卒業' : frontier + 'のしま'}</b></p>
         </article>
         <article>
@@ -61,27 +72,30 @@ export function ParentMastery({ save }: { save: SaveData }) {
           <h3>➗ わり算</h3>
           <p>解禁状況 <b>{divisionStep}</b></p>
           <p>定着 <b>{masteredDivision} / 81 マス</b></p>
+          <p>D3 <b>{remainderReady ? 'あまりわり算' : '未解禁'}</b></p>
+          <p>定着 {d3Facts.filter((f) => f.level === 2).length} / 324</p>
         </article>
       </div>
 
       <div className="mastery-detail">
         <div className="mastery-panel">
           <div className="mastery-grid-tabs" role="group" aria-label="定着マップの切り替え">
-            <button className={'btn btn-small' + (!division ? ' btn-on' : '')} onClick={() => showDivision(false)} aria-pressed={!division}>九九 81マス</button>
-            <button className={'btn btn-small' + (division ? ' btn-on' : '')} onClick={() => showDivision(true)} aria-pressed={division}>わり算 81マス</button>
+            {([['kuku', '九九'], ['division', 'わり算'], ['omiyage', 'M3 おみやげ算']] as const).map(([id, label]) => (
+              <button key={id} className={'btn btn-small' + (grid === id ? ' btn-on' : '')} onClick={() => setGrid(id)} aria-pressed={grid === id}>{label}</button>
+            ))}
           </div>
-          <table className="mastery-grid" aria-label={division ? 'わり算の定着度' : '九九の定着度'}>
+          <table className="mastery-grid" aria-label={omiyage ? 'M3 おみやげ算の定着度' : division ? 'わり算の定着度' : '九九の定着度'}>
             <thead><tr><th scope="col" aria-label={division ? '商' : 'かける数'}>{division ? '商' : '×'}</th>
-              {MULTIPLIERS.map((b) => <th key={b} scope="col">{b}</th>)}
+              {numbers.map((b) => <th key={b} scope="col">{b}</th>)}
             </tr></thead>
-            <tbody>{MULTIPLIERS.map((dan) => (
+            <tbody>{numbers.map((dan) => (
               <tr key={dan}><th scope="row">{division ? '÷' : ''}{dan}</th>
-                {MULTIPLIERS.map((b) => {
-                  const fact = (division ? save.divMasteryByDan : save.masteryByDan)[dan]?.[b];
+                {numbers.map((b) => {
+                  const fact = omiyage ? save.advanced.m3[advancedKey(dan, b)] : (division ? save.divMasteryByDan : save.masteryByDan)[dan]?.[b];
                   const prey = save.missedFacts.some((q) => division
                     ? q.op === 'div' && q.a === dan * b && q.b === dan
                     : (q.op === undefined || q.op === 'mul') && q.a === dan && q.b === b);
-                  const stale = due.has(dan) && (division ? !!fact?.seen : fact?.level === 2 || save.reviewCare.setbacks[dan]?.includes(b));
+                  const stale = !omiyage && due.has(dan) && (division ? !!fact?.seen : fact?.level === 2 || save.reviewCare.setbacks[dan]?.includes(b));
                   const [style, label, icon] = cellStates[prey ? 3 : stale ? 4 : fact?.level ?? 0];
                   const expression = division ? dan * b + ' ÷ ' + dan : dan + ' × ' + b;
                   return <td key={b} className={'mastery-cell mastery-' + style} title={expression + ' ' + label} aria-label={expression + ' ' + label}>{icon}</td>;
@@ -115,6 +129,15 @@ export function ParentMastery({ save }: { save: SaveData }) {
               <option value="off">OFF（いまの島に集中）</option>
             </select>
           </label>
+          {([['d3', 'D3 あまりわり算', save.advanced.d3Mode], ['m3', 'M3 おみやげ算・てっぺん神殿', save.advanced.m3Mode]] as const).map(([id, label, mode]) => (
+            <label key={id}>{label}
+              <select value={mode} onChange={(e) => setAdvanced(id, e.target.value as AdvancedMode)}>
+                <option value="auto">自動解禁</option>
+                <option value="on">ON（先行体験）</option>
+                <option value="off">OFF</option>
+              </select>
+            </label>
+          ))}
           <h3>{division ? 'わり算 10の段' : '10の段・大陸の定着'}</h3>
           <ul className="mastery-chips">{(division ? [10] : PLAYABLE_DANS.filter((dan) => dan >= 10)).map((dan) => (
             <li key={dan} className={due.has(dan) && (!division || divDans.includes(dan)) ? 'mastery-due' : ''}>
@@ -124,6 +147,14 @@ export function ParentMastery({ save }: { save: SaveData }) {
           ))}</ul>
         </div>
       </div>
+      <section className="mastery-panel mastery-remainders" aria-label="D3 あまりわり算の習熟度">
+        <h3>D3 あまりわり算</h3>
+        <p>{!remainderReady ? `解禁条件：全10島クリア、S3以上、あまりなし ${divisionPracticed(save.divMasteryByDan)}/${DIVISION_READY} マス` : remainderExpanded(save.advanced.d3) ? '÷2〜÷9' : '÷2〜÷5から練習中'}</p>
+        <ul className="mastery-chips">{REMAINDER_DIVISORS.map((divisor) => {
+          const facts = Object.entries(save.advanced.d3).filter(([key]) => Number(key) % 100 === divisor).map(([, fact]) => fact);
+          return <li key={divisor}>÷{divisor} 練習 {facts.filter((f) => f.level >= 1).length}/{(divisor - 1) * 9} ・ 定着 {facts.filter((f) => f.level === 2).length}</li>;
+        })}</ul>
+      </section>
     </section>
   );
 }

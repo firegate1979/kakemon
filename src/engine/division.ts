@@ -57,7 +57,7 @@ export function recordDivision(mastery: DivisionMastery, questions: readonly Que
   let next = mastery;
   results.forEach((result, i) => {
     const q = questions[i];
-    if (q?.op !== 'div' || result.op !== 'div') return;
+    if (q?.op !== 'div' || q.remainder !== undefined || result.op !== 'div') return;
     const dan = next[q.b] ?? {};
     const state = updateFact(dan[q.answer] ?? initialFact(), { ...result, sessionId });
     next = { ...next, [q.b]: { ...dan, [q.answer]: state } };

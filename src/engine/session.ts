@@ -1,3 +1,4 @@
+import { isOmiyage, makeOmiyageQuestions, makeRemainderQuestions } from './advanced';
 import { dungeonRank, minionStars, type EncounterRank, type EnemyStars } from './enemyStars';
 import { arithmeticBlend, type MathMix } from './curriculum';
 import { divisionQuestion, makeDivisionQuestions, type DivisionSource } from './division';
@@ -89,6 +90,7 @@ export interface BattlePlan {
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。わたさない時は いつもの バトル */
   wall?: WallRules;
   questions: Question[];
+  deepQuestions?: Readonly<Partial<Record<number, Question>>>;
   /** 出てくる順。たりなくならないよう 問題数ぶん ある（1問で 1体 はらしても 足りる） */
   enemies: EnemyPlan[];
   /** てきが こうげきしてくる間かく（ぼうけん 3問ごと / ぬし 2問ごと） */
@@ -242,6 +244,7 @@ export interface PlanOptions {
   care?: ReviewSource & { setbacks?: readonly number[]; sos?: boolean };
   guest?: { dan: number; id: string };
   division?: DivisionSource;
+  advanced?: { d3?: MasteryMap; m3?: MasteryMap; m3Full?: boolean };
   firstAdventure?: boolean;
   arithmeticVenue?: 'dungeon' | 'calculation';
   prey?: { history: readonly MissedFact[]; limit: number };
@@ -420,7 +423,7 @@ export function resultsByDan(questions: readonly Question[], results: readonly Q
   results.forEach((r, i) => {
     // 問題が わからない 結果は いまの しまの もの（1つも すてない）
     const question = questions[repeat ? i % questions.length : i];
-    if (question?.guest || !isMultiplication(r.op) || !isMultiplication(question?.op)) return;
+    if (question?.guest || !isMultiplication(r.op) || !isMultiplication(question?.op) || (question && isOmiyage(question))) return;
     const dan = question?.a ?? fallbackDan;
     const list = out.get(dan);
     if (list) list.push(r);
@@ -507,6 +510,25 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
       questions[i] = op === 'div' ? divisions.shift()! : makeSansu(rng, level, dan, op);
     });
   }
+  if (!first && !opts.arithmeticVenue && !care?.sos) {
+    const d3 = opts.advanced?.d3;
+    const m3 = opts.advanced?.m3;
+    const divSlot = questions.findIndex((q, i) => q.op === 'div' && !reservedCare.has(i));
+    const reviewSlots = questions.map((_, i) => i).filter((i) =>
+      i > 0 && i < SESSION_LENGTH - 1 && !reservedCare.has(i) && slots[i].dan !== dan && isMultiplication(questions[i].op));
+    if (d3 && (divSlot >= 0 || !opts.division?.dans.length || opts.sansu?.mode === 'off')) {
+      const i = divSlot >= 0 ? divSlot : reviewSlots.pop() ?? SESSION_LENGTH - 2;
+      if (!reservedCare.has(i)) {
+        questions[i] = makeRemainderQuestions(d3, 1, rng)[0];
+        reservedCare.add(i);
+      }
+    }
+    if (m3 && dan >= 17 && reviewSlots.length > 0) {
+      const i = reviewSlots.pop()!;
+      questions[i] = makeOmiyageQuestions(m3, 1, rng, opts.advanced?.m3Full)[0];
+      reservedCare.add(i);
+    }
+  }
   if (opts.prey && !first) markPrey(questions, opts.prey.history, opts.prey.limit, rng, opts.division?.dans, reservedCare);
   if (opts.guest && !first && !opts.arithmeticVenue && !care?.sos) {
     const entry = [1, 2, 5][Math.floor(rng() * 3)];
@@ -587,6 +609,24 @@ function splitEnemyWave(leader: EnemyPlan, size: number, pool: readonly EnemyInf
 }
 
 /** てったい後の ぼうけん・ダンジョン 1回だけ、すべての モヤが 10% うすい。 */
+export function buildTemple(mastery: MasteryMap, rng: Rng, opts: PlanOptions): BattlePlan {
+  const d3 = opts.advanced?.d3;
+  const m3 = opts.advanced?.m3 ?? {};
+  const blends = new Map<number, Question>();
+  if (opts.sansu && opts.sansu.mode !== 'off') {
+    const level = sansuLevel(opts.sansu.mode, opts.sansu.progress, opts.sansu.fixed);
+    blends.set(4, makeSansu(rng, 4, opts.dan ?? 19, 'add'));
+    blends.set(9, makeSansu(rng, level === 5 ? 5 : 4, opts.dan ?? 19, 'sub'));
+  }
+  if (d3) blends.set(7, makeRemainderQuestions(d3, 1, rng)[0]);
+  const multiplication = makeOmiyageQuestions(m3, SESSION_LENGTH - blends.size, rng, opts.advanced?.m3Full);
+  const questions = Array.from({ length: SESSION_LENGTH }, (_, i) => blends.get(i) ?? multiplication.shift()!);
+  if (opts.prey) markPrey(questions, opts.prey.history, opts.prey.limit, rng);
+  const plan = buildAdventure(mastery, rng, { ...opts, firstAdventure: false, review: undefined,
+    care: undefined, guest: undefined, sansu: undefined, advanced: undefined, prey: undefined });
+  return { ...plan, dan: opts.dan ?? 19, questions };
+}
+
 export function withAdventureRevenge(plan: BattlePlan): BattlePlan {
   if (plan.wall) return plan;
   const weaken = (enemy: EnemyPlan): EnemyPlan => ({

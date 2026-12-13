@@ -247,7 +247,7 @@ export function ResultScreen() {
             ? wall.tile === NUSHI_TILE
               ? 'ぬしバトル クリア！'
               : `${wallName(wall.tile)}を はらした！`
-            : dungeon
+            : summary.temple ? 'てっぺんしんでん クリア！' : dungeon
               ? dungeonFirst && dungeonTheme
                 ? `${dungeonTheme.name} クリア！`
                 : 'れんしゅう クリア！'
@@ -471,7 +471,9 @@ export function ResultScreen() {
               </button>
             )
           )}
-          {summary.bossJustUnlocked ? (
+          {summary.temple ? (
+            <button className="btn btn-primary btn-big" onClick={() => go('map')}>たいりくの ちずへ</button>
+          ) : summary.bossJustUnlocked ? (
             <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
               ぬしの マスへ！
             </button>

@@ -1,3 +1,5 @@
+import { advancedFact, answerLabel, correctChoice, isOmiyage, remainderChoice, remainderUnlocked, templeUnlocked } from '../engine/advanced';
+import { OmiyageDiagram } from '../components/OmiyageDiagram';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
 import { dungeonDans, frontierDan, guestFor } from '../engine/challenge';
 import { questRank } from '../engine/enemyStars';
@@ -46,7 +48,7 @@ import {
   type HitEvent,
   type MissEvent,
 } from '../engine/battle';
-import { DUNGEON_MULTI_FLOOR, DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
+import { deepDungeonQuestions, DUNGEON_MULTI_FLOOR, DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } from '../engine/dungeon';
 import { learnedPartnerSkills, PARTNER_GAUGE_MAX, PARTNER_SKILLS, type PartnerSkillId } from '../engine/partnerSkills';
 import { SKILL_BADGE_LABEL, skillOf } from '../engine/skills';
 import { needsAutoHint } from '../engine/mastery';
@@ -56,7 +58,7 @@ import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../
 import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
-import { buildAdventure, planScaleDan, scaleEnemyForIsland, withAdventureRevenge, type BattlePlan, type PlanOptions } from '../engine/session';
+import { buildAdventure, buildTemple, planScaleDan, scaleEnemyForIsland, withAdventureRevenge, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout, damagePopCenter, orbsWidth } from '../layout/battleLayout';
@@ -150,17 +152,18 @@ export function BattleScreen() {
   const wallTile: WallTile | null = isBoss ? (venue.kind === 'wall' ? venue.tile : NUSHI_TILE) : null;
   const isNushi = wallTile === NUSHI_TILE;
   const dungeon = !isBoss && venue.kind === 'dungeon' ? venue : null;
-  const dans = dungeon ? dungeonDans(save) : [save.currentDan];
+  const temple = venue.kind === 'temple';
+  const dans = dungeon ? dungeonDans(save) : [temple ? 19 : save.currentDan];
   const dan = dans[0];
   const island = stageOf(dan);
   const mastery = masteryOf(save, dan);
   const bossId = island.bossId ?? BOSS_ID;
-  const firstAdventure = !isBoss && !dungeon && !stageProgress(save, dan).adventureStarted && !stageProgress(save, dan).bossDefeated;
+  const firstAdventure = !temple && !isBoss && !dungeon && !stageProgress(save, dan).adventureStarted && !stageProgress(save, dan).bossDefeated;
   const dungeonDef = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
   // テーマの ごほうび（なかまに なりやすい・レアが 出やすい）は その日の さいしょの 1回だけ。れんしゅうでは つかない
   const themeBonus = !!dungeon && !dungeon.practice;
   const strongMoya = !isBoss && venue.kind === 'quest' && venue.strong === true;
-  const tier = tileTier(venue.kind === 'quest' ? venue.tile : 1);
+  const tier = tileTier(temple ? 6 : venue.kind === 'quest' ? venue.tile : 1);
   // おさらい: 2つめの しまからは、まえの しま（ひらいている時）の 3問が まざる
   const sos = !isBoss && !dungeon && sosDans(save).includes(dan);
   const careDan = sos ? dan : !isBoss && !firstAdventure ? dueDans(save)[0] : undefined;
@@ -188,7 +191,9 @@ export function BattleScreen() {
       guest: !isBoss && !dungeon && !sos && !firstAdventure && save.upwardInvites ? guestFor(save, dan, Math.random) : undefined,
       division: { dans: divisionDans(save.stages), mastery: save.divMasteryByDan },
       firstAdventure,
-      encounter: dungeon ? undefined : questRank(dan, tier.level, strongMoya, firstAdventure),
+      advanced: { ...(remainderUnlocked(save) ? { d3: save.advanced.d3 } : {}),
+        ...(templeUnlocked(save) ? { m3: save.advanced.m3, m3Full: save.advanced.m3Full } : {}) },
+      encounter: temple ? { stars: 5, size: 3 } : dungeon ? undefined : questRank(dan, tier.level, strongMoya, firstAdventure),
       dropMul: dungeon ? (themeBonus ? dungeonDef?.dropMul : 1) : frontierDan(save) === dan ? 1.5 : 1,
       minionPool: pool.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       ...(dungeon ? { arithmeticVenue: dungeon.theme === 'calculation' ? 'calculation' : 'dungeon' } : {}),
@@ -209,7 +214,8 @@ export function BattleScreen() {
       ? powerUp
         ? { ...rawWallPlan, gaugeStart: SPECIAL_GAUGE_MAX }
         : rawWallPlan
-      : buildAdventure(mastery, Math.random, opts);
+      : temple ? buildTemple(mastery, Math.random, opts) : buildAdventure(mastery, Math.random, opts);
+    if (dungeon && templeUnlocked(save)) plan.deepQuestions = deepDungeonQuestions(save.advanced, remainderUnlocked(save), Math.random);
     const stats = teamStats(allies, save.partnerStage, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment, save.plus);
     const scaledPlan = plan.wall ? plan : { ...plan, enemies: plan.enemies.map((enemy) => scaleEnemyForIsland(enemy, dan)) };
     const readyPlan = revenge ? withAdventureRevenge(scaledPlan) : scaledPlan;
@@ -350,7 +356,7 @@ export function BattleScreen() {
   const leaderName = shadowBoss ? `モヤ${MONS[field[0]?.id ?? enemyIds[enemyIdx]].name}` : MONS[field[0]?.id ?? enemyIds[enemyIdx]].name;
   const enemyName = shadowBoss && activeTarget === 0 ? `モヤ${targetedMon.name}` : targetedMon.name;
   // ばしょの ふだ: ダンジョンは「ちか ○かい」、おおモヤの マスは「おおモヤ」、つよいモヤマスは「つよいモヤ」
-  const venueTag = wallTile !== null ? (isNushi ? null : wallName(wallTile)) : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : strongMoya ? 'つよいモヤ' : tier.big ? 'おおモヤ' : null;
+  const venueTag = temple ? 'てっぺんしんでん' : wallTile !== null ? (isNushi ? null : wallName(wallTile)) : dungeon ? `ちか ${dungeonFloor(enemyIdx)}かい` : strongMoya ? 'つよいモヤ' : tier.big ? 'おおモヤ' : null;
   // 向き（よこ・たて）ごとの配置。よこむき単体は これまでの固定値そのまま
   const L = battleLayout(stage, isNushi, q.choices.length, field.length);
   const slotOf = (idx: number) => L.enemySlots[Math.min(idx, L.enemySlots.length - 1)];
@@ -422,9 +428,15 @@ export function BattleScreen() {
   };
 
   /* ───── 出題 ───── */
-  const isEncounter = (question: Question) => question.op === 'div'
-    ? divisionEncounter(save.divMasteryByDan, question)
-    : needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b], question.op);
+  const isEncounter = (question: Question) => {
+    if (question.remainder !== undefined || isOmiyage(question)) {
+      const previous = battleRef.current.results.length;
+      return !advancedFact(save.advanced, question)?.seen &&
+        !battleRef.current.questions.slice(0, previous).some((q) => q.a === question.a && q.b === question.b && q.op === question.op);
+    }
+    return question.op === 'div' ? divisionEncounter(save.divMasteryByDan, question)
+      : needsAutoHint((question.a === dan ? mastery : masteryOf(save, question.a))[question.b], question.op);
+  };
 
   const startQuestion = (state: BattleState, retryQuestion?: Question) => {
     let s = state;
@@ -1703,16 +1715,16 @@ export function BattleScreen() {
           モヤ +{regen}
         </div>
 
-        <div className={`question-panel${q.a > 10 ? ' question-three-digits' : ''}${showQuestion ? '' : ' question-hidden'}`}>
+        <div className={`question-panel${q.a > 10 ? ' question-three-digits' : ''}${q.remainder !== undefined ? ' question-remainder' : ''}${showQuestion ? '' : ' question-hidden'}`}>
           {q.prey ? (
-            <span className="q-review q-prey">{phase === 'anim' && revealed && picked === q.answer && battleRef.current.results.at(-1)?.preyCleared ? '🎯にがてこくふく！' : '🎯えもの！'}</span>
-          ) : !q.guest && isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
+            <span className="q-review q-prey">{phase === 'anim' && revealed && picked === correctChoice(q) && battleRef.current.results.at(-1)?.preyCleared ? '🎯にがてこくふく！' : '🎯えもの！'}</span>
+          ) : !q.guest && !isOmiyage(q) && isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
           <span key={qKey} className="question-inner">
             <span className="q-num">{q.a}</span>
             <span className="q-op">{questionSymbol(q.op)}</span>
             <span className="q-num">{q.b}</span>
             <span className="q-op">=</span>
-            <span className={revealed ? 'q-num q-answer' : 'q-num q-blank'}>{revealed ? q.answer : '？'}</span>
+            <span className={revealed ? 'q-num q-answer' : 'q-num q-blank'}>{revealed ? answerLabel(q) : '？'}</span>
           </span>
         </div>
 
@@ -1913,14 +1925,14 @@ export function BattleScreen() {
           })}
 
         {hintOpen && showQuestion && (
-          <div className={`hint-card${isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${q.guest ? ' hint-guest' : ''}${phase === 'teach' ? ' hint-teach' : ''}`}>
+          <div className={`hint-card${isOmiyage(q) ? ' hint-omiyage' : q.remainder !== undefined ? ' hint-share hint-remainder' : isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${q.guest ? ' hint-guest' : ''}${phase === 'teach' ? ' hint-teach' : ''}`}>
             {q.guest && (
             <span className="guest-banner" role="status">
               <span className="guest-portrait"><Mon id={q.guest} size={55} bob={!reduced} /></span>
               <span>✨ つぎの しまから あそびに きた！<small>{MONS[q.guest].name} ・ はんげき なし</small></span>
             </span>
             )}
-            {isMultiplication(q.op) ? <>
+            {isOmiyage(q) ? <OmiyageDiagram key={qKey} question={q} /> : isMultiplication(q.op) ? <>
             {/* ブロックは「だんの 数」この れつ。10この れつは 小さく ならべる（とびかぞえの 字は そのまま） */}
             <BlockDiagram
               key={`${qKey}-${labels}`}
@@ -1993,6 +2005,8 @@ export function BattleScreen() {
         </div>
         <div className={`pop-damage${pop.damage >= 100 ? ' pop-three-digits' : ''}`} ref={dmgRef} style={{ left: damagePopCenter(cx, stage.w) - 150, top: cy - 80 }}>
           {pop.damage}{pop.division && '！'}
+          {pop.division && q.remainder !== undefined && picked === correctChoice(q) &&
+            <span className="division-attack-name remainder-bonus">✨ あまり {q.remainder}！</span>}
         </div>
         {/* ひっさつの 連続ヒット: 出る数字は ぜんぶ 答え（45！45！45！） */}
         {Array.from({ length: MAX_MULTI }, (_, i) => {
@@ -2114,15 +2128,18 @@ export function BattleScreen() {
                     ヒント
                   </button>
                 )}
-                <div className={`choices choices-${q.choices.length}${L.choiceGrid ? ' choices-grid' : ''}`}>
+                <div className={`choices choices-${q.choices.length}${q.remainder !== undefined ? ' choices-remainder' : L.choiceGrid ? ' choices-grid' : ''}`}>
                   {q.choices.map((c, i) => (
                     <button
                       key={`${qKey}-${c}`}
+                      aria-label={answerLabel(q, c)}
                       className={`choice${c >= 100 ? ' choice-long' : ''}${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
                       style={{ animationDelay: `${i * 0.05}s` }}
                       onClick={() => onAnswer(c)}
                     >
-                      {c}
+                      {q.remainder === undefined ? c : <>
+                        <span>{remainderChoice(c).quotient}</span><small>あまり</small><span>{remainderChoice(c).remainder}</span>
+                      </>}
                     </button>
                   ))}
                 </div>

@@ -35,6 +35,8 @@ export interface Question {
   prey?: boolean;
   guest?: string;
   answer: number;
+  /** D3 only. The answer remains the quotient. */
+  remainder?: number;
   choices: number[];
 }
 

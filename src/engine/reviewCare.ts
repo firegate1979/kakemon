@@ -1,5 +1,6 @@
 import { PLAYABLE_DANS } from '../data/stages';
 import { isGraduated } from './challenge';
+import { isOmiyage } from './advanced';
 import { MULTIPLIERS, isMultiplication, type MasteryMap, type Question } from './types';
 
 export const STALE_AFTER = 7;
@@ -66,7 +67,7 @@ export function recordReviewCare(
   if (completed) {
     for (const q of questions.slice(0, resultCount)) {
       if (q.guest) continue;
-      if (isMultiplication(q.op)) lastPlayed[q.a] = clock;
+      if (isMultiplication(q.op) && !isOmiyage(q)) lastPlayed[q.a] = clock;
       if (q.op === 'div') lastPlayed[q.b] = clock;
     }
   }

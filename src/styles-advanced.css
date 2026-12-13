@@ -1,0 +1,114 @@
+.mastery-remainders { margin-top: 12px; }
+.mastery-remainders h3, .mastery-remainders p { margin: 2px 0 5px; }
+
+.hint-card.hint-omiyage, .hint-card.hint-remainder {
+  width: 304px;
+  padding: 8px 11px;
+}
+.is-portrait .hint-card.hint-omiyage, .is-portrait .hint-card.hint-remainder { width: 288px; }
+.hint-card.hint-omiyage { background: #fff7e2; }
+.share-remainder .share-tray {
+  border-color: #9f5f2d;
+  border-top: 4px solid #de964b;
+  background: #ffe8bb;
+}
+.share-pocket {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 5px;
+  color: #65401d;
+  font-size: 15px;
+}
+.share-leftovers {
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  background: #ffedc4;
+  border: 2px solid #b67531;
+  border-radius: 5px 5px 10px 10px;
+}
+.share-leftovers .share-block { width: 9px; height: 9px; }
+.omiyage-diagram {
+  width: 100%;
+  margin: 0;
+  color: #442850;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.omiyage-diagram figcaption { font-size: 20px; font-weight: 950; }
+.omiyage-diagram ol { margin: 4px 0; padding: 0; list-style: none; counter-reset: gift-step; }
+.omiyage-diagram li {
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid #d9a775;
+  border-radius: 10px;
+  background: #fff;
+  counter-increment: gift-step;
+}
+.omiyage-diagram li strong::before { content: counter(gift-step) "．"; }
+.omiyage-diagram small { color: #735781; }
+.omiyage-bundles { display: flex; justify-content: center; gap: 2px; margin: 1px auto; }
+.omiyage-bundles span { width: 6px; height: 8px; border-radius: 2px; background: #d58a36; }
+.omiyage-bundles span:nth-child(5n) { margin-right: 2px; }
+.omiyage-transfer { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 2px; }
+.omiyage-gift {
+  display: inline-block;
+  padding: 1px 6px;
+  color: #682063;
+  background: #ffe0f3;
+  border-radius: 6px;
+  animation: gift-hop 580ms ease-out both;
+}
+.omiyage-total { border-radius: 8px; padding: 4px; background: #ffe4a0; }
+@keyframes gift-hop {
+  from { transform: translate(30px, 0); opacity: 0; }
+  56% { transform: translate(14px, -8px); opacity: 1; }
+}
+.stage .question-remainder .q-num { font-size: 52px; }
+.stage .question-remainder .q-answer { font-size: 34px; white-space: nowrap; }
+.stage .choices-remainder .choice {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  font-size: 49px;
+}
+.choices-remainder .choice small { font-size: 22px; white-space: nowrap; }
+.is-portrait .choices-remainder .choice { font-size: 40px; gap: 4px; border-width: 5px; }
+.is-portrait .choices-remainder .choice small { font-size: 17px; }
+.remainder-bonus { color: #ffed8e; }
+.temple-pin {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  min-width: 160px;
+  padding: 42px 3px 3px;
+  transform: translate(-50%, -48px);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #36204e;
+  cursor: pointer;
+}
+.temple-pin strong, .temple-pin span { padding: 1px 8px; background: #f2e4ff; }
+.temple-pin strong { border-radius: 10px 10px 0 0; font-size: 18px; }
+.temple-pin span { border-radius: 0 0 9px 9px; font-size: 13px; font-weight: 850; }
+.temple-pin[data-open='true'] strong, .temple-pin[data-open='true'] span { background: #ffed9e; color: #52321b; }
+.temple-pin:focus-visible { outline: 3px solid #fff7ac; }
+.temple-dialog { text-align: center; }
+.temple-dialog p { font-size: 18px; line-height: 1.45; margin: 8px 0; }
+.temple-dialog .btn { margin: 4px; padding: 8px 14px; min-width: 0; min-height: 48px; font-size: 21px; white-space: nowrap; }
+.temple-opening {
+  background: radial-gradient(ellipse at top, #fffad7 18%, #ffe894 45%, #ffdaed 68%, #c7edff);
+  box-shadow: 0 10px #503052, 0 0 65px #ffe697;
+}
+.reduced-fx .omiyage-gift { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .omiyage-gift { animation: none; }
+}

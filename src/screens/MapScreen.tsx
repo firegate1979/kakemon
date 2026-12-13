@@ -1,3 +1,4 @@
+import { omiyageExpanded, templeUnlocked } from '../engine/advanced';
 import { Mon } from '../monsters/Mon';
 import { frontierDan, isGraduated, nextPreviewDan } from '../engine/challenge';
 import { PARTNER_SKILLS } from '../engine/partnerSkills';
@@ -25,12 +26,16 @@ const REGIONS = ['はじまりの しまじま', 'でんせつの たいりく']
 export function MapScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
+  const startBattle = useGame((s) => s.startBattle);
   const selectIsland = useGame((s) => s.selectIsland);
   const { portrait, h } = useStage();
   const [note, setNote] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [continent, setContinent] = useState(save.currentDan > 10);
+  const [continent, setContinent] = useState(save.currentDan > 10 || useGame.getState().battleVenue.kind === 'temple');
+  const [templePreview, setTemplePreview] = useState(false);
+  const templeDialog = useRef<HTMLDialogElement>(null);
+  const templeOpen = templeUnlocked(save);
   const layout = worldMapLayout(continent, portrait, h);
   const open = new Set(STAGES.filter((s) => s.playable && stageProgress(save, s.dan).unlocked).map((s) => s.dan));
   const next = frontierDan(save);
@@ -47,6 +52,10 @@ export function MapScreen() {
     if (preview && !dialog.current?.open) dialog.current?.showModal();
     if (!preview && dialog.current?.open) dialog.current.close();
   }, [preview]);
+  useEffect(() => {
+    if (templePreview && !templeDialog.current?.open) templeDialog.current?.showModal();
+    if (!templePreview && templeDialog.current?.open) templeDialog.current.close();
+  }, [templePreview]);
   const home = hasSaveData(save);
 
   function pick(dan: number) {
@@ -80,7 +89,7 @@ export function MapScreen() {
       </header>
 
       <section className="world-map" aria-label={REGIONS[Number(continent)]} style={{ width: layout.width, height: layout.height }}>
-        <WorldMapArt layout={layout} continent={continent} portrait={portrait} open={open} />
+        <WorldMapArt layout={layout} continent={continent} portrait={portrait} open={open} templeOpen={templeOpen} />
         {layout.nodes.map(({ dan, x, y }) => {
           const stage = stageOf(dan);
           const progress = stageProgress(save, dan);
@@ -121,7 +130,24 @@ export function MapScreen() {
             </button>
           );
         })}
+        {layout.temple && <button type="button" className="temple-pin" data-open={templeOpen}
+          style={{ left: layout.temple.x, top: layout.temple.y }} onClick={() => setTemplePreview(true)}>
+          <strong>👑 てっぺん神殿</strong>
+          <span>{templeOpen ? (save.advanced.templeCleared ? 'クリア！' : 'ちょうせん！') : 'きわみの しんでん'}</span>
+        </button>}
       </section>
+      <dialog ref={templeDialog} className="map-peek-dialog temple-dialog" aria-labelledby="temple-title" onCancel={() => setTemplePreview(false)}>
+        <h2 id="temple-title">👑 てっぺんしんでん</h2>
+        {templeOpen ? <>
+          <p><b>{save.advanced.m3Full || omiyageExpanded(save.advanced.m3) ? '11×11〜19×19' : '11×11〜15×15'}</b><br />おみやげざんで ちょうせん！</p>
+          <p>🌈 しんわのかけら・レアそうびの チャンス<br />🔥 チャレンジャーほし</p>
+          <button type="button" className="btn btn-primary" onClick={() => startBattle('adventure', { kind: 'temple' })}>ちょうせんする！</button>
+          <button type="button" className="btn" onClick={() => setTemplePreview(false)}>ちずへ もどる</button>
+        </> : <>
+          <p>でんせつの たいりくを せいはすると ひらく<br /><b>19×19 の きわみステージ！</b></p>
+          <button type="button" className="btn btn-primary" onClick={() => setTemplePreview(false)}>ちずへ もどる</button>
+        </>}
+      </dialog>
       {previewStage && <dialog ref={dialog} className="map-peek-dialog" aria-labelledby="map-peek-title" onCancel={() => setPreview(false)}>
         <h2 id="map-peek-title">🔭 {previewStage.name} チラみせ</h2>
         <div className="map-peek-art" aria-label="ぬしと レアなかま">

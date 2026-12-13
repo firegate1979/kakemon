@@ -1,3 +1,4 @@
+import { isOmiyage, isRemainderFact } from './advanced';
 import { DIVISION_SPEED_MS, divisionQuestion, isDivisionFact } from './division';
 import { SANSU_SPEED_MS, sansuQuestion } from './sansu';
 import { isMultiplication, QUESTION_LEVELS, type Question, type QuestionLevel, type QuestionResult } from './types';
@@ -7,7 +8,7 @@ export type QuickPace = 'relaxed' | 'normal';
 const LEVEL_GROUPS = ['s0', 's1', 's2', 's3', 's4', 's5'] as const;
 type TimeGroup = 'kuku' | 'continent' | 'div' | typeof LEVEL_GROUPS[number];
 export type PersonalTimes = Partial<Record<TimeGroup, number>>;
-export type MissedFact = Pick<Question, 'a' | 'b' | 'op' | 'level'>;
+export type MissedFact = Pick<Question, 'a' | 'b' | 'op' | 'level' | 'remainder'>;
 const GROUPS = ['kuku', 'continent', ...LEVEL_GROUPS, 'div'] as const;
 const LEGACY_TIME_GROUPS = ['kuku', 'continent', undefined, undefined, 'lv0', 'lv1', 'lv2', 'lv3'] as const;
 const BASE_MS = [4000, 6000, ...SANSU_SPEED_MS, DIVISION_SPEED_MS];
@@ -64,9 +65,9 @@ export function cleanMissedFacts(value: unknown, legacy = false): MissedFact[] {
     const { op, a, b } = q;
     let { level } = q;
     if (isMultiplication(op)) {
-      if (a < 1 || a > 19 || b < 1 || b > 9) continue;
+      if (a < 1 || a > 19 || b < 1 || (b > 9 && !isOmiyage(q))) continue;
     } else if (op === 'div') {
-      if (!isDivisionFact(a, b)) continue;
+      if (q.remainder === undefined ? !isDivisionFact(a, b) : !isRemainderFact(a, b) || q.remainder !== a % b) continue;
     } else {
       if (op !== 'add' && op !== 'sub') continue;
       if (!QUESTION_LEVELS.includes(level) || (legacy && level > 3)) continue;
@@ -78,7 +79,7 @@ export function cleanMissedFacts(value: unknown, legacy = false): MissedFact[] {
       if (level === 1 && (op === 'add' ? a + b <= 10 : a < 11 || a % 10 >= b)) continue;
       if (!oneDigit && (a < 10 || (b < 10 && !(op === 'add' && level === 2)))) continue;
     }
-    const fact = { op, a, b, ...(op === 'add' || op === 'sub' ? { level } : {}) };
+    const fact = { op, a, b, ...(op === 'div' && q.remainder !== undefined ? { remainder: q.remainder } : {}), ...(op === 'add' || op === 'sub' ? { level } : {}) };
     facts.set(factKey(fact), fact);
   }
   return [...facts.values()];
@@ -92,7 +93,7 @@ export function recordMissedFacts(previous: readonly MissedFact[], questions: re
     const key = factKey(q);
     if (result.firstTryCorrect && !q.prey) return;
     updated.delete(key);
-    if (!result.firstTryCorrect) updated.set(key, { op: q.op, a: q.a, b: q.b, level: q.level });
+    if (!result.firstTryCorrect) updated.set(key, { op: q.op, a: q.a, b: q.b, level: q.level, ...(q.remainder === undefined ? {} : { remainder: q.remainder }) });
   });
   return [...updated.values()].slice(-PREY_HISTORY_SIZE);
 }
@@ -114,7 +115,7 @@ export function markPrey(questions: Question[], history: readonly MissedFact[], 
     if (questions.some((q) => factKey(q) === factKey(fact))) continue;
     if (fact.op === 'div') {
       if (!eligibleDivisionDans.includes(fact.b) || !isDivisionFact(fact.a, fact.b)) continue;
-      const i = questions.findIndex((q, i) => q.op === 'div' && !q.prey && !protectedSlots.has(i));
+      const i = questions.findIndex((q, i) => q.op === 'div' && q.remainder === undefined && !q.prey && !protectedSlots.has(i));
       if (i === -1) continue;
       questions[i] = { ...divisionQuestion(fact.b, fact.a / fact.b, rng), prey: true };
       remaining -= 1;

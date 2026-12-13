@@ -486,6 +486,7 @@ describe('セーブデータの後方互換', () => {
   it('個人情報の項目は ふえていない（端末の外に出すものは ない）', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
+        'advanced',
         'adventureRevenge',
         'challengerStars',
         'collection',

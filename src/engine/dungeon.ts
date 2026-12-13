@@ -1,3 +1,6 @@
+import { makeOmiyageQuestions, makeRemainderQuestions, type AdvancedProgress } from './advanced';
+import type { Rng } from './rng';
+import type { Question } from './types';
 import { dungeonRank } from './enemyStars';
 /**
  * 「きょうの ダンジョン」（デイリーダンジョン）の 純粋なロジック（Vitest でテスト）。時計は 外から わたす。
@@ -152,6 +155,15 @@ export const DEEP_TIERS: readonly EnemyTier[] = [
 /** ふかい かいが はじまる ところ（ちか 7かい）。 */
 export const DEEP_FLOOR = TILE_TIERS.length + 1;
 export const DUNGEON_MULTI_FLOOR = 3;
+
+/** At most one advanced fact on entry to each of two deep floors. */
+export function deepDungeonQuestions(progress: AdvancedProgress, d3: boolean, rng: Rng) {
+  const questions: Partial<Record<number, Question>> = {};
+  const first = rng() < 0.5 ? 6 : 7;
+  if (rng() < 0.65) questions[first] = makeOmiyageQuestions(progress.m3, 1, rng, progress.m3Full)[0];
+  if (d3 && rng() < 0.65) questions[13 - first] = makeRemainderQuestions(progress.d3, 1, rng)[0];
+  return questions;
+}
 
 export function dungeonWaveSize(floor: number): 1 | 2 | 3 {
   return dungeonRank(floor).size;

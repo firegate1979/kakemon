@@ -1,3 +1,4 @@
+import { correctChoice, isOmiyage } from './advanced';
 import { STAR_DROP_MULT, type EnemyStars } from './enemyStars';
 import { isMythId, type MonType } from '../data/monsters';
 import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
@@ -91,6 +92,7 @@ export interface SkillUseEvent {
 }
 
 export interface BattleState {
+  deepQuestions?: BattlePlan['deepQuestions'];
   firstAdventure?: boolean;
   dan?: number;
   mode: BattleMode;
@@ -386,6 +388,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     missOrb: false,
     ...(plan.wall ? { wall: { ...plan.wall }, charge: 0, regens: 0 } : {}),
     questions: plan.questions,
+    ...(plan.deepQuestions ? { deepQuestions: plan.deepQuestions } : {}),
     questionIndex: 0,
     enemies,
     enemyIndex: 0,
@@ -678,6 +681,7 @@ export interface AnswerOptions {
 /** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
 export function damageOf(q: Question, dan: number): number {
   if (q.op === 'div') return Math.round(hpUnitOf(dan) * 6.5);
+  if (isOmiyage(q)) return Math.round(hpUnitOf(dan) * 6.5);
   return isMultiplication(q.op) ? Math.round(q.answer * (q.a <= 1 ? 1 : hpUnitOf(q.a) / q.a)) : Math.round(hpUnitOf(dan) * 6 * (q.level === 5 ? 1.3 : 1));
 }
 
@@ -817,7 +821,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   if (s.finished) throw new Error('battle already finished');
   const q = currentQuestion(s);
   const usedHint = !!q.guest || s.hintUsed || opts.usedHint === true;
-  if (choice !== q.answer) return answerMiss(s, q, choice, opts, usedHint);
+  if (choice !== correctChoice(q)) return answerMiss(s, q, choice, opts, usedHint);
 
   const retry = s.misses > 0;
   const fever = s.feverLeft > 0;
@@ -1122,6 +1126,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   if (nextEnemy && s.enemyIndex + 1 >= s.enemies.length) throw new Error('battle plan ran out of enemies');
 
   const nextEnemyIdx = nextEnemy ? s.enemyIndex + 1 : s.enemyIndex;
+  const deepQuestion = nextEnemy ? s.deepQuestions?.[nextEnemyIdx + 1] : undefined;
+  const questions = deepQuestion ? s.questions.map((q, i) => i === s.questionIndex + 1 ? deepQuestion : q) : s.questions;
   const nextField = nextEnemy ? makeWaveField(enemies[nextEnemyIdx], s.attackEvery) : field;
   const nextTarget = nextEnemy ? 0 : field[targetIdx].hp > 0 ? targetIdx : firstAliveIndex(field);
   const totalPursuitDamage = hitDetails.reduce(
@@ -1134,6 +1140,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     ...s,
     enemies,
     enemyIndex: nextEnemyIdx,
+    questions,
     field: nextField,
     targetIndex: nextTarget,
     // ぬしバトルは 問題が なくなったら あたまに もどって つづく（かぎりなし）
@@ -1164,7 +1171,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     drops,
     allySkills: nextAllySkills,
     partnerArmed: null,
-    partnerGauge: retry ? s.partnerGauge : Math.min(PARTNER_GAUGE_MAX, s.partnerGauge + gaugeGain),
+    partnerGauge: retry ? s.partnerGauge : Math.min(PARTNER_GAUGE_MAX, s.partnerGauge + gaugeGain + Number(q.remainder !== undefined)),
     barrier,
     barrierHalf,
     gearReviveUsed,

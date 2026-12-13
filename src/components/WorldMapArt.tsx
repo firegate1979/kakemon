@@ -66,8 +66,8 @@ function Mainland({ portrait, width, height }: { portrait: boolean; width: numbe
   </>;
 }
 
-export function WorldMapArt({ layout, continent, portrait, open }: { layout: WorldMapLayout; continent: boolean; portrait: boolean; open: ReadonlySet<number> }) {
-  const { width, height, nodes, routes } = layout;
+export function WorldMapArt({ layout, continent, portrait, open, templeOpen }: { layout: WorldMapLayout; continent: boolean; portrait: boolean; open: ReadonlySet<number>; templeOpen?: boolean }) {
+  const { width, height, nodes, routes, temple } = layout;
   const [compassX, compassY] = portrait
     ? (continent ? [.91, .916] : [.50, .075])
     : (continent ? [.054, .89] : [.91, .883]);
@@ -110,6 +110,22 @@ export function WorldMapArt({ layout, continent, portrait, open }: { layout: Wor
     {!continent && <Ship x={width * (portrait ? .52 : .58)} y={height * (portrait ? .27 : .34)} />}
     <Compass x={width * compassX} y={height * compassY} size={portrait ? .55 : .88} />
     {nodes.map(({ dan, x, y }) => <WorldMapLandmark key={dan} dan={dan} x={x} y={y} locked={!open.has(dan)} />)}
+    {temple && <>
+      <path d={`M${nodes.at(-1)!.x} ${nodes.at(-1)!.y} Q${temple.x - 55} ${temple.y - 38} ${temple.x} ${temple.y}`}
+        fill="none" stroke={templeOpen ? '#fff4ad' : '#64487c'} strokeWidth="5" strokeDasharray="3 10" strokeLinecap="round" />
+      <g transform={`translate(${temple.x} ${temple.y - 15})`}>
+        <circle r="40" fill={templeOpen ? '#fff2a0' : '#e1bd83'} opacity=".72" />
+        {templeOpen && <g fill="none" strokeWidth="3">
+          <path d="M-42 6a42 42 0 0 1 84 0" stroke="#ffc3cb" />
+          <path d="M-38 6a38 38 0 0 1 76 0" stroke="#fff8a8" />
+          <path d="M-34 6a34 34 0 0 1 68 0" stroke="#b0f4fa" />
+        </g>}
+        <path d="M-41 26h82v7h-82zM-34 18h68v8h-68zM-27-2h54v20h-54zM-37-2 0-30 37-2z" fill="#ffce60" stroke="#634372" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M-5 18V3h10v15" fill={templeOpen ? '#fff8b2' : '#664a73'} stroke="#634372" strokeWidth="2" />
+        <path d="m-10-31-2-13 6 5 6-7 6 7 6-5-2 13z" fill="#fff18b" stroke="#634372" strokeWidth="2" />
+        {!templeOpen && <Cloud x={0} y={17} size={.42} opacity={.63} />}
+      </g>
+    </>}
     <path d={`M10 23V10h14m${width-48} 0h14v13M10 ${height-23}v13h14m${width-48} 0h14v-13`}
       fill="none" stroke="#ffeabb" strokeWidth="2" strokeLinecap="round" opacity=".76" />
   </svg>;

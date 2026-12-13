@@ -3,6 +3,7 @@ import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engin
 import { cleanReviewCare, freshReviewCare, type ReviewCare } from '../engine/reviewCare';
 import type { MathMix } from '../engine/curriculum';
 import { QUESTION_LEVELS, type QuestionLevel } from '../engine/types';
+import { ADVANCED_MODES, freshAdvanced, OMIYAGE_KEYS, REMAINDER_KEYS, type AdvancedMode, type AdvancedProgress } from '../engine/advanced';
 import { DIVISION_DANS, divisionUnlocked, type DivisionMastery } from '../engine/division';
 import { cleanSansu, DEFAULT_SANSU, type SansuMode, type SansuProgress } from '../engine/sansu';
 import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type QuickPace } from '../engine/battleBonuses';
@@ -44,6 +45,7 @@ import { WALL_TILES, type WallTile } from '../engine/wall';
 export interface PlayRecord {
   at: number;
   mode: BattleMode;
+  temple?: boolean;
   total: number;
   firstTry: number;
   medals: number;
@@ -91,7 +93,7 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
@@ -109,6 +111,7 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   /** だんごとの おぼえ度（だん → かける数 → 状態）。むかしのセーブの mastery は 5のだんに うつす */
   masteryByDan: Record<number, MasteryMap>;
   divMasteryByDan: DivisionMastery;
+  advanced: AdvancedProgress;
   divisionCelebrated: boolean;
   /** しまごとの すすみぐあい（だん → ひらいたか・ぬし）。むかしのセーブは 5のしまが ひらいている */
   stages: Record<number, StageProgress>;
@@ -201,6 +204,7 @@ export function freshSave(): SaveData {
     currentDan: START_DAN,
     masteryByDan: freshMasteryByDan(),
     divMasteryByDan: {},
+    advanced: freshAdvanced(),
     divisionCelebrated: false,
     stages: freshStages(),
     sessionCount: 0,
@@ -314,6 +318,21 @@ function cleanFact(v: unknown): FactState {
   if (!isObject(v)) return base;
   const level = v.level === 1 || v.level === 2 ? (v.level as Mastery) : 0;
   return { level, levelSession: count(v.levelSession), seen: count(v.seen), correct: count(v.correct), wrong: count(v.wrong) };
+}
+
+function cleanAdvanced(value: unknown): AdvancedProgress {
+  if (!isObject(value)) return freshAdvanced();
+  const mastery = (map: unknown, keys: readonly number[]): MasteryMap => isObject(map)
+    ? Object.fromEntries(keys.filter((key) => key in map).map((key) => [key, cleanFact(map[key])])) : {};
+  const mode = (raw: unknown): AdvancedMode => ADVANCED_MODES.find((mode) => mode === raw) ?? 'auto';
+  return {
+    d3: mastery(value.d3, REMAINDER_KEYS), m3: mastery(value.m3, OMIYAGE_KEYS),
+    d3Mode: mode(value.d3Mode), m3Mode: mode(value.m3Mode),
+    m3Full: value.m3Full === true,
+    d3Celebrated: value.d3Celebrated === true,
+    templeCelebrated: value.templeCelebrated === true,
+    templeCleared: value.templeCleared === true,
+  };
 }
 
 /** 9問ぶんが かならず そろった おぼえ度に する（なかった問題は はじめの値）。 */
@@ -522,7 +541,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   for (const dan of STAGE_ORDER) {
     const stage = stages[dan];
     const previous = rest.stages?.[dan];
-    const completed = log.some((record) => record?.mode === 'adventure' &&
+    const completed = log.some((record) => record?.mode === 'adventure' && !record.temple &&
       (record.dan ?? LEGACY_DAN) === dan && record.total >= 12 && record.won !== false);
     if (previous?.landfallClaimed === true || (beforeChallenge && (stage.bossDefeated || (stage.adventureStarted && completed)))) {
       stage.landfallClaimed = true;
@@ -578,6 +597,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     currentDan,
     masteryByDan,
     divMasteryByDan,
+    advanced: cleanAdvanced(rest.advanced),
     divisionCelebrated: rest.divisionCelebrated === true && divisionUnlocked(stages),
     stages,
     collection,
