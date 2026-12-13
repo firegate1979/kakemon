@@ -1,4 +1,4 @@
-import { HapticButton } from '../components/HapticButton';
+import { HapticButton, supportsNativeHapticSwitch } from '../components/HapticButton';
 import { EquipmentRewardDialog, EquipmentStars } from '../components/EquipmentReward';
 import { shopItem } from '../engine/shop';
 import gsap from 'gsap';
@@ -18,20 +18,20 @@ import {
   FIVE_DRAW_COST,
   MILEAGE_GOAL,
   ISLAND_PICKUP_RATE,
-  LIGHT_ORDER,
   lightSteps,
   RARITY_RATE,
   type GachaLight,
   type GachaRarity,
 } from '../engine/gacha';
 import { isInParty } from '../engine/party';
+import { playHaptic } from '../fx/haptics';
 import { fx } from '../fx/particles';
 import { stagePoint, useStage } from '../layout/StageContext';
 import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { gachaPool, useGame, type GachaDraw } from '../store/gameStore';
 
-type Stage = 'idle' | 'rolling' | 'silhouette' | 'reveal';
+type Stage = 'idle' | 'rolling' | 'knocking' | 'opening' | 'reveal';
 
 const CENTER_LANDSCAPE: [number, number] = [512, 350];
 const BALL_COLORS = ['#ff6f91', '#4dc3ff', '#ffd23f', '#7bd86a', '#c07bff', '#ff9f43', '#3fd0c9'];
@@ -51,11 +51,12 @@ const CAPSULE_FILL: Record<GachaLight, string> = {
 /** あける時の擬音（レア度が高いほど 大きい）。 */
 const OPEN_WORD: Record<GachaRarity, string> = { 1: 'ポンッ！', 2: 'パカーン！', 3: 'ドッカーン！' };
 
-/** ゆれ1回ぶんの長さと、ゆれと ゆれの間。 */
-const SHAKE_AT = 1.2;
-const SHAKE_GAP = 0.62;
-const OPEN_AT = SHAKE_AT + SHAKE_GAP * 3 + 0.3;
-const STAR_GAP = 0.32;
+const KNOCK_MS = 250;
+const IDLE_OPEN_MS = 2700;
+
+function capsuleLight(draw: GachaDraw): GachaLight {
+  return (shopItem(draw.equipmentReward?.id)?.rarity ?? 0) >= 3 ? 'rainbow' : draw.light;
+}
 
 interface Sfx {
   key: number;
@@ -108,7 +109,7 @@ function Machine({ free = false, gold = false }: { free?: boolean; gold?: boolea
   );
 }
 
-function Capsule({ light }: { light: GachaLight }) {
+function Capsule({ light, cracks = 0 }: { light: GachaLight; cracks?: number }) {
   const gradient = useId();
   return (
     <svg viewBox="0 0 160 160" width={160} height={160} overflow="visible" aria-hidden="true">
@@ -131,6 +132,11 @@ function Capsule({ light }: { light: GachaLight }) {
         </g>
         <rect x={8} y={72} width={144} height={16} rx={8} fill="#fff3b0" />
       </g>
+      {cracks > 0 && (
+        <path className="gacha-crack" d={cracks > 1
+          ? 'M83 24 L69 55 L91 72 L69 106 L84 132 M91 72 L114 59 L130 66 M69 106 L44 102 L31 117'
+          : 'M83 24 L69 55 L91 72 L69 106 L84 132'} />
+      )}
     </svg>
   );
 }
@@ -151,26 +157,30 @@ export function GachaScreen() {
   const CENTER: [number, number] = fit.portrait ? [fit.w / 2, clamp(Math.round(fit.h * 0.44), 340, fit.h - 480)] : CENTER_LANDSCAPE;
 
   const [batch, setBatch] = useState<GachaDraw[]>([]);
-  const [opened, setOpened] = useState(0);
-  const [batchLight, setBatchLight] = useState<GachaLight>('white');
+  const [opened, setOpened] = useState<number[]>([]);
+  const [opening, setOpening] = useState<number[]>([]);
+  const [openAll, setOpenAll] = useState(false);
+  const [knocks, setKnocks] = useState(0);
+  const [locked, setLocked] = useState(false);
   const batchRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [result, setResult] = useState<GachaDraw | null>(null);
   const [light, setLight] = useState<GachaLight>('white');
-  const [starsLit, setStarsLit] = useState(0);
   const [sfx, setSfx] = useState<Sfx | null>(null);
-  const [rumble, setRumble] = useState(false);
   const [joined, setJoined] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
-  const startedRef = useRef(0);
+  const timers = useRef(new Set<number>());
+  const frame = useRef(0);
   const sfxKey = useRef(0);
 
   useEffect(
     () => () => {
+      cancelAnimationFrame(frame.current);
+      timers.current.forEach((timer) => window.clearTimeout(timer));
       tlRef.current?.kill();
       fx()?.clear();
     },
@@ -191,14 +201,11 @@ export function GachaScreen() {
   const reveal = (r: GachaDraw) => {
     busy.current = false;
     setStage('reveal');
-    setLight(r.light);
-    setStarsLit(r.rarity);
+    const color = capsuleLight(r);
+    setLight(color);
     setSfx(null);
-    setRumble(false);
-    // ★2・★3 は、すがたが見えた あとも 集中線を のこす
-    const lines = rootRef.current?.querySelector('.gacha-lines');
-    if (lines) gsap.to(lines, { opacity: r.rarity === 3 ? (reduced ? 0.25 : 0.55) : r.rarity === 2 ? (reduced ? 0.15 : 0.3) : 0, scale: 1, duration: 0.3 });
-    const colors = LIGHT_STARS[r.light];
+    if (reduced) return;
+    const colors = LIGHT_STARS[color];
     const big = r.rarity >= 2 || r.isNew || r.shiny;
     fx()?.ring(CENTER[0], CENTER[1], colors[0], 260);
     fx()?.stars(CENTER[0], CENTER[1], big ? 26 + r.rarity * 6 : 12, big ? 1.3 : 0.9, colors);
@@ -207,217 +214,151 @@ export function GachaScreen() {
     if (r.rarity === 3) fx()?.ring(CENTER[0], CENTER[1], colors[2], 420);
   };
 
+  const later = (action: () => void, delay: number) => {
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      action();
+    }, delay);
+    timers.current.add(timer);
+  };
+
+  const vibrate = (kind: Parameters<typeof playHaptic>[0]) => {
+    if (!supportsNativeHapticSwitch()) playHaptic(kind, reduced);
+  };
+
   const roll = (mode: 'daily' | 'medal') => {
     if (busy.current) return;
-    const r = mode === 'daily' ? drawDailyGacha() : drawGacha({ mode: 'medal' }); // 結果はここで確定・保存（演出の途中でやめても なくならない）
+    const r = mode === 'daily' ? drawDailyGacha() : drawGacha({ mode: 'medal' });
     if (!r) return;
+    // The store has already committed the draw, including costs and rewards.
     busy.current = true;
+    vibrate('warning');
     setBatch([]);
-    const steps = lightSteps(r.light, Math.random);
-    const comeback = r.light === 'rainbow' && steps[2] !== 'gold';
-    const openAt = OPEN_AT + (comeback ? 0.25 : 0);
     setResult(r);
-    setLight('white');
-    setStarsLit(0);
+    const color = capsuleLight(r);
+    setLight(color === 'rainbow' && lightSteps(color, Math.random)[2] === 'gold' ? 'gold' : 'white');
+    setKnocks(0);
+    setLocked(false);
     setJoined(false);
     setSfx(null);
-    setRumble(false);
-    setStage('rolling');
-    startedRef.current = performance.now();
+    setStage(reduced ? 'knocking' : 'rolling');
+    if (reduced) return;
 
-    // DOM が描かれてからタイムラインを組む
-    requestAnimationFrame(() => {
+    frame.current = requestAnimationFrame(() => {
       const root = rootRef.current;
       if (!root) return;
-      const $ = (sel: string) => root.querySelector(sel);
-      const shaker = $('.gacha-shake');
-      const machine = $('.gacha-machine');
-      const handle = $('.gacha-handle');
+      const $ = (selector: string) => root.querySelector(selector);
       const capsule = $('.gacha-capsule');
-      const top = $('.capsule-top');
-      const bottom = $('.capsule-bottom');
-      const glow = $('.gacha-light');
-      const lines = $('.gacha-lines');
-      const flash = $('.gacha-flash');
-      const finalLevel = LIGHT_ORDER.indexOf(r.light);
-      // 光刺激への配慮: フラッシュは 1回ずつ・やわらかく・全画面を まっ白にしない
-      const flashMax = reduced ? 0.16 : 0.42;
-      const softFlash = (at: number, strength = 1) => {
-        tl.fromTo(flash, { opacity: 0 }, { opacity: flashMax * strength, duration: 0.09, ease: 'power1.out' }, at).to(
-          flash,
-          { opacity: 0, duration: 0.34, ease: 'power1.in' },
-          at + 0.09,
-        );
-      };
-      const quake = (at: number, amp: number, duration = 0.3) => {
-        if (reduced) return;
-        tl.to(
-          shaker,
-          {
-            keyframes: { x: [0, -amp, amp * 0.8, -amp * 0.55, amp * 0.35, 0], y: [0, amp * 0.5, -amp * 0.45, amp * 0.3, -amp * 0.15, 0], easeEach: 'none' },
-            duration,
-            ease: 'none',
-          },
-          at,
-        );
-      };
-
-      const tl = gsap.timeline({ onComplete: () => reveal(r) });
-      tl.set(capsule, { opacity: 0, x: 0, y: 150, scale: 0.3, rotation: 0 }, 0)
-        .set([top, bottom], { y: 0, rotation: 0, opacity: 1 }, 0)
-        .set(glow, { opacity: 0, scale: 0.4 }, 0)
-        .set(lines, { opacity: 0, scale: 1.25 }, 0)
-        .set(flash, { opacity: 0 }, 0)
-        .set(shaker, { x: 0, y: 0 }, 0)
-        // ハンドルが まわる →「ガチャッ！」→ マシンが ガタガタ
-        .to(handle, { rotation: 360, duration: 0.55, ease: 'power2.inOut', transformOrigin: '50% 50%' }, 0)
-        .call(() => pop('ガチャッ！', 'plain', 170, -150, 8), [], 0.12)
-        .to(machine, { keyframes: { x: [0, -7, 7, -5, 5, 0], easeEach: 'none' }, duration: 0.4 }, 0.3)
-        // カプセルが ころん（はじめは 白）
-        .to(capsule, { opacity: 1, duration: 0.05 }, 0.62)
-        .to(capsule, { y: 0, scale: 1, duration: 0.45, ease: 'bounce.out' }, 0.62)
-        .to(machine, { opacity: 0.18, scale: 0.92, duration: 0.3 }, 0.7)
-        .to(glow, { opacity: 0.22, scale: 0.7, duration: 0.3 }, 0.9)
-        .call(() => setRumble(true), [], SHAKE_AT - 0.1);
-
-      // 1・2・3回 ゆれる。ゆれるたびに 光が 白→青→金→虹 と 昇格するかも！
-      let level = 0;
-      for (let i = 0; i < 3; i++) {
-        const at = SHAKE_AT + i * SHAKE_GAP;
-        const swing = 10 + i * 7;
-        tl.to(capsule, { keyframes: { rotation: [0, -swing, swing, -swing * 0.5, 0], easeEach: 'sine.inOut' }, duration: 0.36 }, at);
-        quake(at, 2 + i * 2, 0.34);
-        const next = LIGHT_ORDER.indexOf(steps[i + 1]);
-        if (next > level) {
-          const upAt = at + 0.38 + (comeback && i === 2 ? 0.25 : 0);
-          const color = steps[i + 1];
-          tl.call(
-            () => {
-              setLight(color);
-              pop(comeback && i === 2 ? 'にじだ！' : 'ピカッ！', 'flash', i % 2 === 0 ? 190 : -200, -90 - i * 26, i % 2 === 0 ? 10 : -10);
-              fx()?.ring(CENTER[0], CENTER[1], LIGHT_STARS[color][0], 150 + next * 40);
-              fx()?.stars(CENTER[0], CENTER[1], 8 + next * 4, 0.8 + next * 0.15, LIGHT_STARS[color]);
-            },
-            [],
-            upAt,
-          );
-          softFlash(upAt, 0.5 + next * 0.15);
-          tl.to(capsule, { keyframes: { scale: [1, 1.22, 1.06 + next * 0.03], easeEach: 'power2.out' }, duration: 0.22 }, upAt);
-          tl.to(glow, { opacity: (reduced ? 0.25 : 0.32) + next * 0.16, scale: 0.7 + next * 0.1, duration: 0.2, ease: 'power2.out' }, upAt);
-          // 金・虹まで上がったら 集中線
-          if (next >= 2) tl.to(lines, { opacity: reduced ? 0.25 : next === 3 ? 0.75 : 0.5, scale: 1, duration: 0.25, ease: 'power2.out' }, upAt);
-          level = next;
-        }
-      }
-
-      // ためて… パカッ！
-      tl.to(capsule, { keyframes: { rotation: [0, -5, 5, -5, 5, 0], easeEach: 'none' }, scale: 1.24 + finalLevel * 0.03, duration: 0.26 }, openAt - 0.28)
-        .call(
-          () => {
-            setRumble(false);
-            pop(OPEN_WORD[r.rarity], 'boom', 0, -210, -5);
-          },
-          [],
-          openAt,
-        )
-        .to(top, { y: -90, rotation: -24, opacity: 0, duration: 0.3, ease: 'power2.out' }, openAt)
-        .to(bottom, { y: 70, rotation: 12, opacity: 0, duration: 0.3, ease: 'power2.out' }, openAt)
-        .to(capsule, { opacity: 0, duration: 0.2 }, openAt + 0.14)
-        .to(glow, { opacity: reduced ? 0.6 : 1, scale: 1, duration: 0.3, ease: 'power2.out' }, openAt - 0.04)
-        .call(
-          () => {
-            fx()?.ring(CENTER[0], CENTER[1], LIGHT_STARS[r.light][0], 240);
-            fx()?.stars(CENTER[0], CENTER[1], 10 + r.rarity * 6, 1.1, LIGHT_STARS[r.light]);
-          },
-          [],
-          openAt,
-        );
-      softFlash(openAt, 0.7 + r.rarity * 0.1);
-      quake(openAt, 5 + r.rarity * 4, 0.36);
-
-      // シルエット「だれかな…？」→ レア度の★が 1つずつ はじけて点灯
-      const silAt = openAt + 0.2;
-      tl.call(() => setStage('silhouette'), [], silAt).to(glow, { opacity: reduced ? 0.45 : 0.8, duration: 0.3 }, silAt + 0.1);
-      const starsAt = silAt + 0.36;
-      for (let i = 0; i < r.rarity; i++) {
-        const at = starsAt + i * STAR_GAP;
-        tl.call(
-          () => {
-            setStarsLit(i + 1);
-            const x = CENTER[0] + (i - (r.rarity - 1) / 2) * 66;
-            fx()?.stars(x, CENTER[1] - 210, 6 + i * 3, 0.55 + i * 0.1, LIGHT_STARS[LIGHT_ORDER[Math.min(3, i + 1)]]);
-          },
-          [],
-          at,
-        );
-        if (i >= 1) quake(at, 3 + i * 2, 0.2);
-      }
-      const holdAt = starsAt + r.rarity * STAR_GAP;
-      if (r.rarity === 3) softFlash(holdAt + 0.16, 0.8);
-      tl.to(glow, { opacity: 0.4, duration: 0.25 }, holdAt + 0.15)
-        .to({}, { duration: 0.01 }, holdAt + 0.42);
       tlRef.current?.kill();
-      tlRef.current = tl;
+      tlRef.current = gsap.timeline({ onComplete: () => {
+        gsap.set(capsule, { clearProps: 'transform,opacity' });
+        setSfx(null);
+        setStage('knocking');
+      } })
+        .set(capsule, { opacity: 0, y: 150, scale: 0.3 }, 0)
+        .to($('.gacha-handle'), { rotation: 360, duration: 0.55, ease: 'power2.inOut' }, 0)
+        .call(() => pop('ガチャッ！', 'plain', 170, -150, 8), [], 0.12)
+        .to($('.gacha-machine'), { opacity: 0.18, scale: 0.92, duration: 0.3 }, 0.6)
+        .to(capsule, { opacity: 1, duration: 0.05 }, 0.55)
+        .to(capsule, { y: 0, scale: 1, duration: 0.42, ease: 'bounce.out' }, 0.55);
+    });
+  };
+
+  const knock = () => {
+    if (!result || stage !== 'knocking' || locked) return;
+    const color = capsuleLight(result);
+    const next = knocks + 1;
+    const rainbow = color === 'rainbow';
+    const last = next >= (rainbow ? 3 : 2);
+    const promotion = rainbow && next === 2;
+    // Each accepted gesture plays just one pattern, or one native switch tick on iOS.
+    vibrate(last ? (rainbow ? 'burst' : 'quick') : promotion ? 'sweep' : color === 'gold' ? 'quick' : 'ally');
+    setKnocks(next);
+    if (last) {
+      setLight(color);
+      if (reduced) {
+        reveal(result);
+        return;
+      }
+      setStage('opening');
+      pop(rainbow ? OPEN_WORD[3] : OPEN_WORD[result.rarity], 'boom', 0, -190, -5);
+      fx()?.stars(CENTER[0], CENTER[1], rainbow ? 34 : 14, 1.1, LIGHT_STARS[color]);
+      later(() => reveal(result), 290);
+      return;
+    }
+    if (promotion || (!rainbow && color !== 'white')) {
+      setLight(color);
+      if (!reduced) {
+        pop(promotion ? '✨ にじいろに ひかった！' : 'ピカッ！', 'flash', 0, -174, 0);
+        fx()?.ring(CENTER[0], CENTER[1], LIGHT_STARS[color][0], promotion ? 270 : 150);
+      }
+    }
+    if (!reduced) {
+      setLocked(true);
+      later(() => setLocked(false), KNOCK_MS);
+    }
+  };
+
+  useEffect(() => {
+    if (stage !== 'knocking' || locked) return;
+    const timeout = window.setTimeout(knock, knocks === 0 ? IDLE_OPEN_MS : 900);
+    return () => window.clearTimeout(timeout);
+  }, [stage, knocks, locked, result, reduced]);
+
+  const openCard = (index: number) => {
+    const draw = batch[index];
+    const color = capsuleLight(draw);
+    setOpening((previous) => [...previous, index]);
+    if (!reduced) {
+      const card = batchRef.current?.children[index];
+      const point = card && stagePoint(card, 0.5, 0.5);
+      if (point) fx()?.stars(point[0], point[1], color === 'rainbow' ? 20 : 10, 0.8, LIGHT_STARS[color]);
+    }
+    const finish = () => setOpened((previous) => [...previous, index]);
+    if (reduced) finish();
+    else later(finish, 190);
+  };
+
+  const openRemaining = () => {
+    if (openAll) return;
+    vibrate('quick');
+    setOpenAll(true);
+    batch.forEach((_, index) => {
+      if (opening.includes(index)) return;
+      if (reduced) openCard(index);
+      else later(() => openCard(index), 95 * index);
     });
   };
 
   useEffect(() => {
-    if (batch.length === 0 || !batchRef.current) return;
-    const cards = batchRef.current.querySelectorAll('.gacha-batch-card');
-    const tl = gsap.timeline({
-      onComplete: () => {
-        busy.current = false;
-        setStage('reveal');
-      },
-    });
-    let at = 0;
-    cards.forEach((card, index) => {
-      const draw = batch[index];
-      const capsule = card.querySelector('svg');
-      const lid = card.querySelector('.capsule-top');
-      const steps = lightSteps(draw.light, Math.random);
-      const comeback = draw.light === 'rainbow' && steps[2] !== 'gold';
-      const shake = 0.18;
-      if (!reduced) {
-        tl.call(() => setBatchLight('white'), [], at);
-        for (let swing = 0; swing < 3; swing++) {
-          const start = at + swing * shake;
-          tl.to(capsule, { keyframes: { rotation: [0, -11, 11, 0] }, duration: shake }, start);
-          tl.call(() => setBatchLight(steps[swing + 1]), [], start + shake + (comeback && swing === 2 ? 0.25 : 0));
-        }
-      }
-      const open = at + (reduced ? 0.15 : 3 * shake + (comeback ? 0.25 : 0) + 0.12);
-      if (!reduced) tl.to(lid, { y: -24, rotation: -13, opacity: 0, duration: 0.17 }, open);
-      tl.call(() => {
-        setOpened(index + 1);
-        setBatchLight('white');
-        if (!reduced && (draw.shiny || draw.rarity === 3)) {
-          const point = stagePoint(card, 0.5, 0.5);
-          if (point) fx()?.stars(point[0], point[1], 12, 0.8, LIGHT_STARS[draw.light]);
-        }
-      }, [], open + (reduced ? 0 : 0.18));
-      at = open + (reduced ? 0.14 : 0.34);
-    });
-    tlRef.current = tl;
-    return () => { tl.kill(); };
-  }, [batch, reduced]);
+    if (!batch.length || opened.length !== batch.length) return;
+    busy.current = false;
+    setStage('reveal');
+  }, [batch, opened]);
 
   const rollFive = () => {
     if (busy.current) return;
     const results = drawFiveGacha();
     if (!results) return;
     busy.current = true;
-    startedRef.current = performance.now();
+    vibrate('warning');
     setResult(null);
-    setOpened(0);
+    setOpened([]);
+    setOpening([]);
+    setOpenAll(false);
     setBatch(results);
     setStage('rolling');
   };
 
   const onSkip = () => {
-    if (stage !== 'rolling' && stage !== 'silhouette') return;
-    if (performance.now() - startedRef.current < 250) return;
-    tlRef.current?.progress(1);
+    if (!result || stage === 'reveal') return;
+    cancelAnimationFrame(frame.current);
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    timers.current.clear();
+    tlRef.current?.kill();
+    const capsule = rootRef.current?.querySelector('.gacha-capsule');
+    if (capsule) gsap.set(capsule, { clearProps: 'transform,opacity' });
+    reveal(result);
   };
 
   const onJoin = () => {
@@ -439,7 +380,7 @@ export function GachaScreen() {
     if (stage === 'reveal') setEquipmentOpen(true);
   }, [stage]);
   const mon = result ? MONS[result.id] : null;
-  const playing = stage === 'rolling' || stage === 'silhouette';
+  const playing = stage !== 'idle' && stage !== 'reveal';
   const inParty = result ? isInParty(save.party, result.id) : false;
   const showJoin = stage === 'reveal' && !!result && !inParty;
   const monSize = fit.portrait ? 240 : 250;
@@ -452,42 +393,44 @@ export function GachaScreen() {
   const hasOtherIslands = pool.some((id) => !here.includes(id));
   const legends = [...here, ...pool.filter((id) => !here.includes(id))].filter((id) => MONS[id].rarity === 3).slice(0, 3);
   // まわしている間は、その回の ねだん・色の マシンを 見せる（チケットは もう へっている）
-  const machineFree = stage === 'rolling' ? !!result?.free : hasTicket;
-  const machineGold = stage === 'rolling' ? !!result?.boosted : goldNext;
-  const machineRateUp = stage === 'rolling' ? !!result?.rateUp : hasTicket;
+  const machineFree = playing ? !!result?.free : hasTicket;
+  const machineGold = playing ? !!result?.boosted : goldNext;
+  const machineRateUp = playing ? !!result?.rateUp : hasTicket;
   const dailyMode = stage === 'idle' ? hasTicket : !!result?.free;
   const mileage = save.gachaCount % MILEAGE_GOAL;
   const shardsEarned = batch.length ? batch.reduce((total, draw) => total + draw.shardsEarned, 0) : result?.shardsEarned ?? 0;
 
   return (
     <div
-      className={`screen gacha-screen gacha-stage-${stage}`}
+      className={`screen gacha-screen gacha-stage-${stage}${reduced ? ' gacha-reduced' : ''}`}
       ref={rootRef}
       style={fit.portrait ? ({ '--cy': `${CENTER[1]}px` } as CSSProperties) : undefined}
-      onPointerDown={onSkip}
     >
       <Backdrop variant="night" />
-      <div className="gacha-shake">
+      <div className={`gacha-shake${stage === 'knocking' && light === 'rainbow' ? ' gacha-promoted' : ''}`}>
         <div className={`gacha-lines gacha-lines-${light}`} aria-hidden="true" />
         <div className={`gacha-light gacha-light-${light}`} aria-hidden="true" />
 
-        {batch.length === 0 && (stage === 'idle' || stage === 'rolling') && (
+        {batch.length === 0 && (stage === 'idle' || (playing && stage !== 'opening')) && (
           <div className={`gacha-machine${machineGold ? ' gacha-machine-gold' : machineRateUp ? ' gacha-machine-rateup' : ''}`}>
             <Machine free={machineFree} gold={machineGold} />
           </div>
         )}
 
-        <div className={`gacha-capsule gacha-capsule-${light}`}>
-          <Capsule light={light} />
-        </div>
-
-        {stage === 'silhouette' && result && (
-          <div className="gacha-mon gacha-mon-silhouette">
-            <p className="gacha-rank gacha-rank-wait">
-              <RarityStars rarity={result.rarity} lit={starsLit} size={fit.portrait ? 50 : 56} />
-            </p>
-            <Mon id={result.id} size={monSize} silhouette />
-            <p className="gacha-who outlined">だれかな…？</p>
+        {result && playing && (
+          <div className={`gacha-capsule gacha-capsule-${light}`}>
+            <HapticButton
+              reduced={reduced}
+              className="gacha-knock-target"
+              aria-label="カプセルを あける"
+              disabled={stage !== 'knocking' || locked}
+              onClick={knock}
+            >
+              <span className="gacha-knock-art" key={knocks} data-knocks={knocks}>
+                <Capsule light={light} cracks={knocks} />
+              </span>
+              {stage === 'knocking' && <span className="gacha-knock-hint">👆 タップして あけよう！</span>}
+            </HapticButton>
           </div>
         )}
 
@@ -526,11 +469,6 @@ export function GachaScreen() {
           </div>
         )}
 
-        {rumble && stage === 'rolling' && (
-          <div className="gacha-sfx gacha-sfx-rumble" style={{ left: CENTER[0] - (fit.portrait ? 130 : 200), top: CENTER[1] - 130, '--rot': '-6deg' } as CSSProperties}>
-            <span>ゴゴゴ…</span>
-          </div>
-        )}
         {sfx && playing && (
           <div
             key={sfx.key}
@@ -542,14 +480,17 @@ export function GachaScreen() {
         )}
       </div>
       {batch.length > 0 && (
-        <section className="gacha-batch" ref={batchRef} aria-label="5れんガチャの けっか">
-          <h2>{playing ? `${opened} / 5 オープン` : '5れんの けっか'}</h2>
-          <div className="gacha-batch-grid">
+        <section className="gacha-batch" aria-label="5れんガチャの けっか">
+          <h2>{playing ? `${opened.length} / 5 オープン` : '5れんの けっか'}</h2>
+          <div className="gacha-batch-grid" ref={batchRef}>
             {batch.map((draw, index) => {
               const gear = shopItem(draw.equipmentReward?.id);
+              const isOpen = opened.includes(index);
+              const isOpening = opening.includes(index) && !isOpen;
+              const color = capsuleLight(draw);
               return (
-                <div className={`gacha-batch-card${index < opened ? ` gacha-batch-${draw.light}` : ''}`} key={index}>
-                  {index < opened ? <>
+                <div className={`gacha-batch-card${isOpen || isOpening ? ` gacha-batch-${color}` : ''}`} key={index}>
+                  {isOpen ? <>
                     <Mon id={draw.id} size={fit.portrait ? 84 : 105} shiny={draw.shiny} aura />
                     <strong>{MONS[draw.id].name}</strong>
                     <RarityStars rarity={draw.rarity} size={14} />
@@ -558,14 +499,32 @@ export function GachaScreen() {
                     {gear && <small className="equipment-frame gacha-equipment-tag" data-rarity={gear.rarity}>
                       <EquipmentStars rarity={gear.rarity} /> そうび
                     </small>}
-                  </> : <Capsule light={index === opened ? batchLight : 'white'} />}
+                  </> : (
+                    <HapticButton
+                      reduced={reduced}
+                      rapidTap
+                      className={`gacha-batch-target${isOpening ? ' gacha-card-opening' : ''}`}
+                      aria-label={`${index + 1}ばんの カプセルを あける`}
+                      disabled={isOpening || openAll}
+                      onClick={() => {
+                        vibrate(color === 'rainbow' ? 'burst' : 'quick');
+                        openCard(index);
+                      }}
+                    >
+                      <Capsule light={isOpening ? color : 'white'} />
+                    </HapticButton>
+                  )}
                 </div>
               );
             })}
           </div>
+          {playing && (
+            <HapticButton reduced={reduced} rapidTap className="btn btn-primary gacha-open-all" disabled={openAll} onClick={openRemaining}>
+              ✨ ぜんぶ あける！
+            </HapticButton>
+          )}
         </section>
       )}
-      <div className="gacha-flash" aria-hidden="true" />
 
       <header className="home-head">
         {stage === 'idle' ? <ShopTabs active="gacha" /> : <h1 className="home-title outlined">{dailyMode ? 'デイリーガチャ' : 'メダルガチャ'}</h1>}
@@ -700,7 +659,7 @@ export function GachaScreen() {
       {stage === 'reveal' && equipmentOpen && equipmentRewards.length > 0 && (
         <EquipmentRewardDialog rewards={equipmentRewards} close={() => setEquipmentOpen(false)} />
       )}
-      {playing && <button className="skip-note gacha-skip" onClick={onSkip}>タップで スキップ</button>}
+      {playing && result && <button className="skip-note gacha-skip" onClick={onSkip}>スキップ</button>}
     </div>
   );
 }

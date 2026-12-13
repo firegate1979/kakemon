@@ -2206,6 +2206,77 @@ ul {
   transform-origin: center;
 }
 
+.gacha-stage-knocking .gacha-capsule,
+.gacha-stage-opening .gacha-capsule { opacity: 1; }
+.gacha-knock-target { position: relative; display: block; width: 100%; height: 100%; }
+.gacha-stage-knocking .gacha-knock-target { pointer-events: auto; }
+.gacha-stage-knocking .gacha-knock-target[data-disabled],
+.gacha-stage-knocking .gacha-knock-target:disabled { pointer-events: none; }
+.gacha-knock-art { display: block; }
+.gacha-stage-knocking .gacha-knock-art[data-knocks="0"] { animation: gacha-idle-wiggle 1.2s ease-in-out infinite; }
+.gacha-stage-knocking .gacha-knock-art:not([data-knocks="0"]) { animation: gacha-knock 250ms ease-out; }
+.gacha-knock-hint {
+  position: absolute;
+  top: calc(100% + 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 8px 14px;
+  color: #fff;
+  background: #382057;
+  border: 2px solid #debeff;
+  border-radius: 24px;
+  font-weight: 900;
+  pointer-events: none;
+}
+.gacha-stage-knocking .gacha-knock-target::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 3px solid #fff1ba;
+  border-radius: 50%;
+  animation: gacha-tap-ring 1.2s ease-out infinite;
+  pointer-events: none;
+}
+.gacha-crack { fill: none; stroke: #fff6ac; stroke-width: 5; stroke-linejoin: round; filter: drop-shadow(0 0 5px #fff); }
+.gacha-stage-opening .capsule-top { animation: gacha-lid-off 290ms ease-out both; }
+.gacha-stage-opening .capsule-bottom { animation: gacha-bottom-off 290ms ease-out both; }
+.gacha-stage-opening .gacha-knock-art { animation: gacha-card-flash 290ms ease-out both; }
+.gacha-stage-knocking .gacha-light { opacity: 0.52; }
+.gacha-stage-opening .gacha-light { opacity: 0.78; }
+.gacha-promoted { animation: gacha-quake 250ms ease-out; }
+.gacha-promoted .gacha-lines,
+.gacha-stage-opening .gacha-lines-rainbow { opacity: 0.68; }
+.gacha-stage-reveal .gacha-lines-rainbow { opacity: 0.55; }
+.gacha-stage-reveal .gacha-lines-gold { opacity: 0.3; }
+.gacha-reduced .gacha-shake,
+.gacha-reduced .gacha-shake *,
+.gacha-reduced .gacha-knock-target::before { animation: none !important; }
+.gacha-reduced .gacha-lines { opacity: 0.16; }
+@keyframes gacha-idle-wiggle {
+  35% { transform: rotate(-3deg); }
+  65% { transform: rotate(3deg); }
+}
+@keyframes gacha-knock {
+  25% { transform: rotate(-15deg) scale(1.1); }
+  60% { transform: rotate(10deg); }
+}
+@keyframes gacha-quake {
+  20% { transform: translate(-7px, 3px); }
+  50% { transform: translate(6px, -3px); }
+  75% { transform: translate(-3px, 1px); }
+}
+@keyframes gacha-tap-ring {
+  from { opacity: 0.8; }
+  to { opacity: 0; transform: scale(1.25); }
+}
+@keyframes gacha-lid-off {
+  to { transform: translateY(-48%) rotate(-22deg); opacity: 0; }
+}
+@keyframes gacha-bottom-off {
+  to { transform: translateY(38%) rotate(12deg); opacity: 0; }
+}
+
 .gacha-mon {
   position: absolute;
   left: 0;

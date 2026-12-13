@@ -54,8 +54,8 @@ export function installInputGuard(): () => void {
 
   let lastClick = 0;
   const onClick = (e: MouseEvent) => {
-    // Let native switch activation and label forwarding run without throttling.
-    if (inside(e, '[data-haptic-switch], .haptic-tap')) return;
+    // Native switches and independently opening capsules handle repeat taps locally.
+    if (inside(e, '[data-haptic-switch], .haptic-tap, [data-rapid-tap]')) return;
     const now = performance.now();
     if (now - lastClick < CLICK_GAP_MS) {
       stop(e);

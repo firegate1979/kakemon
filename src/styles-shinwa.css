@@ -341,7 +341,26 @@
   border: 3px solid #a18ac1;
   border-radius: 18px;
 }
-.gacha-batch-card > svg { width: min(100%, 95px); height: auto; }
+.gacha-batch-card { position: relative; overflow-wrap: anywhere; }
+.gacha-batch-target {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+}
+.gacha-batch-target > svg { width: min(75%, 95px); height: auto; }
+.gacha-card-opening .capsule-top {
+  animation: gacha-lid-off 190ms ease-out both;
+}
+.gacha-card-opening > svg {
+  animation: gacha-card-flash 190ms ease-out both;
+}
+.gacha-open-all { margin-top: 22px; min-height: 55px; }
+@keyframes gacha-card-flash {
+  45% { filter: brightness(1.45); transform: scale(1.1); }
+  to { opacity: 0; }
+}
 .gacha-batch-blue { background: #d7f2ff; }
 .gacha-batch-gold { background: #fff0af; }
 .gacha-batch-rainbow { background: linear-gradient(135deg, #ffc5eb, #fff3af, #c5f6ff, #e0ccff); }

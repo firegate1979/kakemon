@@ -5,6 +5,7 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'onClick' | 'onPointerDown' |
   onClick: () => void;
   stopPointerDown?: boolean;
   scrollable?: boolean;
+  rapidTap?: boolean;
   visualRef?: (element: HTMLButtonElement | HTMLLabelElement | null) => void;
 };
 
@@ -17,7 +18,7 @@ export function supportsNativeHapticSwitch() {
 }
 
 export function HapticButton({
-  reduced, disabled, children, onClick, stopPointerDown, scrollable, visualRef,
+  reduced, disabled, children, onClick, stopPointerDown, scrollable, rapidTap, visualRef,
   className, style, 'aria-label': ariaLabel, ...buttonProps
 }: Props) {
   if (reduced || !supportsNativeHapticSwitch()) {
@@ -29,6 +30,7 @@ export function HapticButton({
         className={className}
         style={style}
         aria-label={ariaLabel}
+        data-rapid-tap={rapidTap ? '' : undefined}
         disabled={disabled}
         onPointerDown={stopPointerDown ? (event) => event.stopPropagation() : undefined}
         onClick={(event) => {
