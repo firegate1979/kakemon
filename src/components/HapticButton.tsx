@@ -20,7 +20,7 @@ export function HapticButton({
   reduced, disabled, children, onClick, stopPointerDown, scrollable, visualRef,
   className, style, 'aria-label': ariaLabel, ...buttonProps
 }: Props) {
-  if (disabled || reduced || !supportsNativeHapticSwitch()) {
+  if (reduced || !supportsNativeHapticSwitch()) {
     return (
       <button
         {...buttonProps}
@@ -49,15 +49,26 @@ export function HapticButton({
       ref={visualRef}
       className={`haptic-tap${scrollable ? ' haptic-tap-scrollable' : ''}${className ? ` ${className}` : ''}`}
       style={style}
+      aria-disabled={disabled || undefined}
+      data-disabled={disabled ? '' : undefined}
       onPointerDown={stopPointerDown ? (event) => event.stopPropagation() : undefined}
-      onClick={stopPointerDown ? (event) => event.stopPropagation() : undefined}
+      onClick={(event) => {
+        if (disabled) {
+          event.preventDefault();
+          return;
+        }
+        if (stopPointerDown) event.stopPropagation();
+      }}
     >
       <input
         type="checkbox"
         {...{ switch: '' }}
         data-haptic-switch=""
         aria-label={ariaLabel}
-        onInput={onClick}
+        disabled={disabled}
+        onInput={() => {
+          if (!disabled) onClick();
+        }}
       />
       {children}
     </label>

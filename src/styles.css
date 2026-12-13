@@ -65,6 +65,10 @@ button, .haptic-tap {
   display: inline-block;
   text-align: center;
 }
+.haptic-tap[data-disabled] {
+  pointer-events: none;
+  cursor: default;
+}
 .haptic-tap > input[data-haptic-switch] {
   position: absolute;
   inset: 0;
@@ -209,7 +213,8 @@ ul {
   box-shadow: 0 2px 0 var(--ink);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[data-disabled] {
   filter: saturate(0.4) brightness(0.92);
 }
 

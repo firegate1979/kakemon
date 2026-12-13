@@ -57,18 +57,45 @@ describe('haptic action buttons', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
-  it('uses the desktop-mode iPad switch only when enabled and effects are on', () => {
+  it('uses the desktop-mode iPad switch whenever effects are on, even when disabled', () => {
     vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Macintosh AppleWebKit', maxTouchPoints: 5 });
     const action = vi.fn();
     const { rerender } = render(<HapticButton reduced={false} onClick={action}>まわす</HapticButton>);
     expect(screen.getByRole('checkbox')).toBeTruthy();
     rerender(<HapticButton reduced={false} disabled onClick={action}>まわす</HapticButton>);
-    fireEvent.click(screen.getByRole('button'));
+    const disabledSwitch = screen.getByRole<HTMLInputElement>('checkbox');
+    expect(disabledSwitch.disabled).toBe(true);
+    fireEvent.click(disabledSwitch);
     expect(action).not.toHaveBeenCalled();
-    expect(screen.queryByRole('checkbox')).toBeNull();
     rerender(<HapticButton reduced onClick={action}>まわす</HapticButton>);
     fireEvent.click(screen.getByRole('button'));
     expect(action).toHaveBeenCalledOnce();
     expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('keeps the same root DOM node without remounting when disabled toggles in iOS switch mode', () => {
+    vi.stubGlobal('navigator', iPhone);
+    const action = vi.fn();
+    const { container, rerender } = render(
+      <HapticButton reduced={false} disabled onClick={action}>8</HapticButton>,
+    );
+    const rootBefore = container.firstElementChild;
+    expect(rootBefore?.tagName).toBe('LABEL');
+    expect(rootBefore?.getAttribute('aria-disabled')).toBe('true');
+    expect(rootBefore?.hasAttribute('data-disabled')).toBe(true);
+
+    // Clicking while disabled must not fire onClick
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(rootBefore!);
+    expect(action).not.toHaveBeenCalled();
+
+    rerender(<HapticButton reduced={false} disabled={false} onClick={action}>8</HapticButton>);
+    const rootAfter = container.firstElementChild;
+    expect(rootAfter).toBe(rootBefore);
+    expect(rootAfter?.getAttribute('aria-disabled')).toBeNull();
+    expect(rootAfter?.hasAttribute('data-disabled')).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(action).toHaveBeenCalledOnce();
   });
 });
