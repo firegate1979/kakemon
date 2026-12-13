@@ -1,3 +1,4 @@
+import { minionStars, wallRank } from './enemyStars';
 import type { Equipment } from './shop';
 import { spilloverHits } from './battle';
 /**
@@ -156,7 +157,7 @@ export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 
   const budget = wallBudget(dan, tile, difficulty, losses);
   const hp = budget.hp - wallMinions(dan, tile, difficulty, losses).reduce((sum, minion) => sum + minion.hp, 0);
   const id = wallEnemyId(dan, tile);
-  const e: EnemyPlan = { ...budget, hp, id, type: typeOf(id), big: tile !== NUSHI_TILE };
+  const e: EnemyPlan = { ...budget, hp, id, stars: wallRank(dan, tile).stars, type: typeOf(id), big: tile !== NUSHI_TILE };
   // おおモヤを はらした時の メダル（ぬしは いつもの +5）
   if (tile !== NUSHI_TILE) e.defeatBonus = tile === 3 ? 3 : 4;
   return e;
@@ -164,22 +165,14 @@ export function wallEnemy(dan: number, tile: WallTile, difficulty: Difficulty = 
 
 /** かべのおとも。しまの 順番に 合わせて 少しずつ ふえる。 */
 export function wallMinionIds(dan: number, tile: WallTile): string[] {
-  const late = dan === 6 || dan === 7 || dan === 8 || dan === 9;
-  if (dan === 1 || dan === 10 || dan === 5) return [];
-  if (!late && tile === 3) return [];
-  if (dan === 2 && tile !== NUSHI_TILE) return [];
+  const { size } = wallRank(dan, tile);
   const island = ISLAND_MONS[dan] ?? ISLAND_MONS[5];
   const leaderId = wallEnemyId(dan, tile);
   const candidates = island.wildIds.filter((id) => id !== leaderId);
-  const r1 = candidates.filter((id) => rarityOf(id) === 1);
-  const r2 = candidates.filter((id) => rarityOf(id) === 2);
-  if (tile === 3) return [r1[0] ?? candidates[0]].filter(Boolean);
-  if (tile === 6) return [r1[1] ?? r1[0] ?? candidates[0]].filter(Boolean);
-  if (!late) return [r1[0] ?? candidates[0]].filter(Boolean);
-  const first = r1[0] ?? candidates[0];
-  const diffType = (id: string) => id !== first && typeOf(id) !== typeOf(first);
-  const second = r2.find(diffType) ?? r1.find(diffType) ?? r2.find((id) => id !== first) ?? r1.find((id) => id !== first) ?? candidates.find((id) => id !== first);
-  return [first, second].filter((id): id is string => !!id);
+  const first = candidates.find((id) => rarityOf(id) === 1) ?? candidates[0];
+  const rest = candidates.filter((id) => id !== first);
+  const second = rest.find((id) => rarityOf(id) === 2 && typeOf(id) !== typeOf(first)) ?? rest[0];
+  return [first, second].filter(Boolean).slice(0, size - 1);
 }
 
 /** かべの おとも（しまの たんいに なおした 数字）。 */
@@ -193,6 +186,7 @@ export function wallMinions(dan: number, tile: WallTile, difficulty: Difficulty 
     id,
     type: typeOf(id),
     rarity: wildRarityOf(id),
+    stars: minionStars(wallRank(dan, tile).stars),
     minion: true,
     attackEvery: 4 + idx,
   }));
@@ -290,7 +284,7 @@ export function expectedCounterRate(mastery: MasteryMap, difficulty: Difficulty)
  */
 export function forecastWall(
   team: TeamStats,
-  enemy: Pick<EnemyPlan, 'hp' | 'attack' | 'type'>,
+  enemy: Pick<EnemyPlan, 'hp' | 'attack' | 'type' | 'stars'>,
   dan: number,
   accuracy = 0.85,
   regen = WALL_REGEN,
@@ -407,13 +401,21 @@ export function forecastWall(
       for (const { index, damage } of spilloverHits(hps, target, overflow)) hps[index] -= damage;
       expected += dmg;
       firstTries += acc;
-      if (hps.every((hp) => hp === 0)) break;
+      if (hps.every((hp) => hp === 0)) {
+        // Keep the remaining question budget in the forecast after an early win.
+        // Comparing only damage until the kill made a faster clear look weaker.
+        const remaining = endless ? 0 : total - n;
+        expected += remaining * (dan * 5 + perAnswer * acc + quickExtra);
+        if (remaining > 0) expected += (team.specialHits - 1) * dan * 7.5;
+        break;
+      }
 
       partyHp -= applyBlock(counterDamage());
       if (!endless && n === total && partyHp > 0) continue;
       for (let idx = 0; idx < hps.length; idx++) {
         const every = idx === 0 ? WALL_ATTACK_EVERY : minions[idx - 1].attackEvery ?? 4;
-        const due = hps[idx] > 0 && n % every === 0 && (endless || n < total);
+        const offset = idx === 0 ? Number((enemy.stars ?? 1) >= 4) : 0;
+        const due = hps[idx] > 0 && (n + offset) % every === 0 && (endless || n < total);
         if (!due && !(idx === 0 && partyHp <= 0)) continue;
         const bossAtk = enemy.attack + (endless ? Math.floor((n - 1) / total) * endless.rage : 0);
         if (due && partyHp > 0) partyHp -= applyBlock(idx === 0 ? hitWith(bossAtk) : minionHitWith(idx - 1));

@@ -1,4 +1,5 @@
 import { pursuitOf, roleOf } from '../engine/party';
+import { PowerIncrease } from './ChallengeBadges';
 import { RoleIcon } from './ui';
 
 const STAT_LABEL = { atk: 'ついげき', hp: 'げんき', def: 'ぼうぎょ' };
@@ -20,7 +21,7 @@ export function PowerUpStats({ id, plus, unit, from }: { id: string; plus: numbe
       {(['atk', 'hp', 'def'] as const).map((kind, i) => values[i] > 0 && (
         <span key={kind} aria-label={STAT_LABEL[kind] + ' ' + values[i]}>
           <RoleIcon kind={kind} size={16} />
-          {previous && previous[i] !== values[i] ? previous[i] + ' → ' : ''}{values[i]}
+          {values[i]}{previous && <PowerIncrease amount={values[i] - previous[i]} />}
         </span>
       ))}
     </span>

@@ -1,3 +1,7 @@
+import { EnemyStarBadge } from '../components/ChallengeBadges';
+import { questRank, wallRank } from '../engine/enemyStars';
+import { isGraduated } from '../engine/challenge';
+import { shopItem } from '../engine/shop';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
@@ -155,6 +159,7 @@ export function QuestScreen() {
   const needBranch = needsBranchChoice(at, progress.sugorokuBranch, walls, progress.bossDefeated);
   const canSwitchBranch = SUGOROKU_MAP[at].step <= SUGOROKU_MAP[SUGOROKU_FORK_NODE].step && !progress.bossDefeated;
   const remainingSteps = stepsToGoal(at);
+  const cruise = isGraduated(save, dan);
 
   const [note, setNote] = useState<string | null>(null);
   const [wallModal, setWallModal] = useState<WallTile | null>(null);
@@ -243,6 +248,8 @@ export function QuestScreen() {
 
     const pt = stagePoint(pieceRef.current, 0.5, 0.45);
     const { event, move } = outcome;
+    if (outcome.challengeEquipment) setNote(`🔥 ${shopItem(outcome.challengeEquipment.id)?.name} ゲット！`);
+    if (outcome.challengeShard) setNote('🔥 🌈しんわの かけら +1');
     if (event.kind === 'treasure' && event.medals > 0) {
       if (pt) fx()?.stars(pt[0], pt[1], 18, 1.0, ['#ffd23f', '#ffffff', '#ff8fb4']);
       fx()?.confetti(40);
@@ -519,6 +526,8 @@ export function QuestScreen() {
                 const claimed = claimedSet.has(node.id);
                 const tile = calculationTile(node.id, save.sansuMode !== 'off', clearedDivisionDans.length > 0);
                 const wallTileHere = node.wall ?? null;
+                const rank = wallTileHere ? wallRank(dan, wallTileHere) :
+                  node.kind === 'strongMoya' ? questRank(dan, node.tier ?? 4, true) : null;
                 const tileRevenge = wallTileHere !== null && !wallWon(progress, wallTileHere) && wallLosses(progress, wallTileHere) > 0;
                 const tone = boss
                   ? `boss-${state === 'offBranch' ? 'ahead' : state}`
@@ -594,6 +603,7 @@ export function QuestScreen() {
                     {node.kind === 'moya' && state !== 'done' && <span className="quest-wall-tag">ストップ</span>}
                     {tileRevenge && <span className="quest-revenge-tag">リベンジ</span>}
                     <span className="quest-badge">
+                      {rank && <EnemyStarBadge stars={rank.stars} compact />}
                       {boss ? (
                         'ぬし'
                       ) : state === 'done' && node.kind !== 'stones' ? (
@@ -694,7 +704,7 @@ export function QuestScreen() {
             <button className="btn btn-primary quest-main-btn btn-ready" onClick={onAdventureButton} disabled={busy}>
               <AdventureIcon size={stage.portrait ? 30 : 42} />
               <span className="quest-main-text">
-                <span className="btn-main">ぼうけん（12もん）</span>
+                <span className="btn-main">{cruise ? 'おさらいクルーズ' : 'ぼうけん（12もん）'}</span>
                 <span className="btn-sub">
                   {at === SUGOROKU_GOAL && !openBoss ? `あと ${9 - lit}もん おぼえると ぬし解放！` : 'クリアで サイコロ+1 ／ ノーミスで +2！'}
                 </span>
@@ -707,7 +717,7 @@ export function QuestScreen() {
             <button className="btn quest-sub-btn" onClick={onAdventureButton} disabled={busy}>
               <AdventureIcon size={stage.portrait ? 22 : 30} />
               <span>
-                <b>ぼうけん</b>
+                <b>{cruise ? 'おさらいクルーズ' : 'ぼうけん'}</b>
                 <small>{stage.portrait ? 'サイコロ+1〜2' : '12もんで サイコロ+1〜2'}</small>
               </span>
               {dailyOpen && <DailyCapsule fog size={stage.portrait ? 26 : 34} />}
@@ -744,6 +754,7 @@ export function QuestScreen() {
                   <EggIcon size={42} />
                 </span>
                 <b>{SUGOROKU_BRANCH_INFO.safe.title}</b>
+                <EnemyStarBadge stars={questRank(dan, 1).stars} compact />
                 <span>{SUGOROKU_BRANCH_INFO.safe.desc}</span>
               </button>
               <button className="branch-card branch-card-bold" onClick={() => onPickBranch('bold')}>
@@ -753,6 +764,8 @@ export function QuestScreen() {
                   <ChestIcon size={44} />
                 </span>
                 <b>{SUGOROKU_BRANCH_INFO.bold.title}</b>
+                <EnemyStarBadge stars={questRank(dan, 4, true).stars} compact />
+                <span>🔥 チャレンジャーほし +2</span>
                 <span>{SUGOROKU_BRANCH_INFO.bold.desc}</span>
               </button>
             </div>
@@ -802,12 +815,15 @@ export function QuestScreen() {
       {eventModal && (
         <div className="overlay event-overlay" onClick={() => setEventModal(null)}>
           <div className={`dialog event-dialog event-dialog-${eventModal.event.kind}`} onClick={(e) => e.stopPropagation()}>
+            {eventModal.challengeEquipment && <p className="challenge-reward">🔥 {shopItem(eventModal.challengeEquipment.id)?.name} ゲット！</p>}
+            {eventModal.challengeShard && <p className="challenge-reward">🔥 🌈しんわの かけら +1</p>}
             {eventModal.event.kind === 'treasure' && (
               <>
                 <div className="event-art">
                   <ChestIcon size={86} />
                 </div>
-                <p className="dialog-title">{eventModal.event.alreadyClaimed ? 'あいた たからばこ！' : 'たからばこ を みつけた！'}</p>
+                <p className="dialog-title">
+{eventModal.event.alreadyClaimed ? 'あいた たからばこ！' : 'たからばこ を みつけた！'}</p>
                 <p className="event-desc">
                   {eventModal.event.medals > 0 ? (
                     <span className="event-reward-pill">
@@ -893,7 +909,7 @@ export function QuestScreen() {
                 <p className="event-desc">
                   ちょっと つよい てきと 12もん しょうぶ！
                   <br />
-                  負けても へっちゃら・クリアで <b>メダル +{eventModal.event.bonus}</b>＆サイコロ！
+                  {cruise ? 'おさらいクルーズ・メダルは 8まいまで！' : 'クリアで メダルの チャンス＆サイコロ！'}
                 </p>
                 <div className="dialog-buttons">
                   <button
@@ -997,6 +1013,7 @@ export function QuestScreen() {
                 <p className="wall-dialog-enemy">
                   <span>{shadowBossModal ? `モヤ${wallEnemyMon.name}` : wallEnemyMon.name}</span>
                   <TypeBadge type={wallEnemyMon.type} />
+                  <EnemyStarBadge stars={wallRank(dan, wallModal).stars} compact />
                   <span className="wall-hp-pill">モヤ {outlook.enemy.hp}</span>
                   {outlook.minions.length > 0 && (
                     <span className="wall-minions-pill">＋おとも {outlook.minions.length}たい</span>

@@ -1,3 +1,4 @@
+import { CHALLENGER_GOAL, isGraduated } from '../engine/challenge';
 import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engine/shop';
 import { DIVISION_DANS, divisionUnlocked, type DivisionMastery } from '../engine/division';
 import { cleanSansu, DEFAULT_SANSU, type SansuMode, type SansuProgress } from '../engine/sansu';
@@ -56,6 +57,8 @@ export interface PlayRecord {
 export interface StageProgress {
   /** この しまで 通常の ぼうけんを おえたことが ある */
   adventureStarted?: boolean;
+  landfallClaimed?: boolean;
+  graduationCelebrated?: boolean;
   /** しまが ひらいている */
   unlocked: boolean;
   /** ぬしバトルが ひらいた（9問 ぜんぶ おぼえ度2） */
@@ -85,11 +88,12 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
   shop: ShopState;
+  challengerStars: number;
   saveVersion: number;
   partner: PartnerKey | null;
   partnerStage: PartnerStage;
@@ -181,6 +185,7 @@ export function freshSave(): SaveData {
   return {
     saveVersion: SAVE_VERSION,
     shop: freshShop(),
+    challengerStars: 0,
     partner: null,
     partnerStage: 1,
     zukanComplete: false,
@@ -412,6 +417,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
   }
 
   const stages = freshStages();
+  const log = Array.isArray(rest.log) ? rest.log : [];
+  const beforeChallenge = count(rest.saveVersion) < 10;
   if (isObject(rest.stages)) {
     for (const dan of STAGE_ORDER) {
       const s = (rest.stages as Record<number, Partial<StageProgress> | undefined>)[dan];
@@ -501,6 +508,19 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     if (next !== null && stages[dan].bossDefeated) stages[next] = { ...stages[next], unlocked: true };
   }
 
+  for (const dan of STAGE_ORDER) {
+    const stage = stages[dan];
+    const previous = rest.stages?.[dan];
+    const completed = log.some((record) => record?.mode === 'adventure' &&
+      (record.dan ?? LEGACY_DAN) === dan && record.total >= 12 && record.won !== false);
+    if (previous?.landfallClaimed === true || (beforeChallenge && (stage.bossDefeated || (stage.adventureStarted && completed)))) {
+      stage.landfallClaimed = true;
+    }
+    if (previous?.graduationCelebrated === true || (beforeChallenge && isGraduated({ stages, masteryByDan }, dan))) {
+      stage.graduationCelebrated = true;
+    }
+  }
+
   // とびいしを おえた しま。むかしの introDone は 5のしまの こと
   const introDans = Array.isArray(rest.introDans) ? STAGE_ORDER.filter((dan) => (rest.introDans as unknown[]).includes(dan)) : [];
   if (fromBefore && rest.introDone === true && !introDans.includes(LEGACY_DAN)) introDans.push(LEGACY_DAN);
@@ -541,7 +561,8 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     stages,
     collection,
     party,
-    log: Array.isArray(rest.log) ? rest.log : [],
+    log,
+    challengerStars: Math.min(CHALLENGER_GOAL - 1, count(rest.challengerStars)),
     difficulty,
     wallThrill: typeof rest.wallThrill === 'boolean' ? rest.wallThrill : defaultWallThrill(difficulty),
     sinceRare: count(rest.sinceRare),
@@ -566,6 +587,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     mythBossGift: rest.mythBossGift === true || bossGift > 0,
     mythDungeonDay: typeof rest.mythDungeonDay === 'string' && DAY_KEY.test(rest.mythDungeonDay) ? rest.mythDungeonDay : '',
     mythRematchDay: typeof rest.mythRematchDay === 'string' && DAY_KEY.test(rest.mythRematchDay) ? rest.mythRematchDay : '',
+    mythStarDay: typeof rest.mythStarDay === 'string' && DAY_KEY.test(rest.mythStarDay) ? rest.mythStarDay : '',
     zukanAnniversary: rest.zukanAnniversary === true,
     dungeonDay: typeof rest.dungeonDay === 'string' && DAY_KEY.test(rest.dungeonDay) ? rest.dungeonDay : '',
     dungeonBest: Math.min(SESSION_LENGTH, count(rest.dungeonBest)),

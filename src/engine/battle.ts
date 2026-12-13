@@ -1,3 +1,4 @@
+import { STAR_DROP_MULT, type EnemyStars } from './enemyStars';
 import { isMythId, type MonType } from '../data/monsters';
 import { enemyAttackWith, PARTNER_PURSUIT, pursuitWith, teamMatchup, type Matchup } from './affinity';
 import { isQuickAnswer, QUICK_MEDAL_CAP } from './battleBonuses';
@@ -31,6 +32,7 @@ export const CHARGE_SECONDS = 18;
 export const FIRST_LAP = 9;
 
 export interface EnemyState {
+  stars?: EnemyStars;
   maxHp: number;
   hp: number;
   /** モヤモヤだまの つよさ */
@@ -89,6 +91,7 @@ export interface SkillUseEvent {
 }
 
 export interface BattleState {
+  firstAdventure?: boolean;
   dan?: number;
   mode: BattleMode;
   difficulty: Difficulty;
@@ -316,7 +319,8 @@ function makeWaveField(leader: EnemyState, defaultEvery: number): EnemyState[] {
     ...(leader.level !== undefined ? { level: leader.level } : {}),
     ...(leader.big ? { big: true } : {}),
     ...(leader.attackEvery !== undefined ? { attackEvery: leader.attackEvery } : {}),
-    orbs: leader.orbs ?? 0,
+    ...(leader.stars ? { stars: leader.stars } : {}),
+    orbs: leader.orbs ?? Number((leader.stars ?? 1) >= 4),
   };
   const minions: EnemyState[] = (leader.minions ?? []).map((m) => ({
     maxHp: m.hp,
@@ -330,6 +334,7 @@ function makeWaveField(leader: EnemyState, defaultEvery: number): EnemyState[] {
     ...(m.level !== undefined ? { level: m.level } : {}),
     ...(m.big ? { big: true } : {}),
     minion: true,
+    ...(m.stars ? { stars: m.stars } : {}),
     attackEvery: m.attackEvery ?? defaultEvery,
     orbs: 0,
   }));
@@ -358,6 +363,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
   const mythBonus = Number(team.allyIds?.some(isMythId) ?? false);
   const gauge = Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0) + mythBonus));
   const enemies: EnemyState[] = plan.enemies.map((e) => ({
+    ...(e.stars ? { stars: e.stars } : {}),
     maxHp: e.hp,
     hp: e.hp,
     attack: e.attack,
@@ -375,7 +381,8 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
   return {
     mode,
     difficulty: plan.difficulty ?? 'normal',
-    orbCount: 0,
+    ...(plan.firstAdventure ? { firstAdventure: true } : {}),
+    orbCount: Number((enemies[0].stars ?? 1) >= 4),
     missOrb: false,
     ...(plan.wall ? { wall: { ...plan.wall }, charge: 0, regens: 0 } : {}),
     questions: plan.questions,
@@ -746,7 +753,7 @@ function answerMiss(s: BattleState, q: Question, chosen: number, opts: AnswerOpt
     ...(orbAdvanced ? { orbCount: orbs + 1, missOrb: true } : {}),
   };
   const event: MissEvent = { type: 'miss', chosen, correctAnswer: q.answer, orbAdvanced, orbs: orbsLit(state) };
-  if (s.difficulty === 'easy' || opts.encounter || s.dizzy || field.every((e) => e.hp <= 0)) return { state, event };
+  if (s.firstAdventure || s.difficulty === 'easy' || opts.encounter || s.dizzy || field.every((e) => e.hp <= 0)) return { state, event };
 
   const unit = s.team.unit ?? BASE_UNIT;
   const streakMul = Math.min(1 + s.misses * 0.5, s.difficulty === 'hard' ? 2.5 : 2);
@@ -1041,10 +1048,11 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
 
   if (field.length === 1) {
     const orbsNow = calculation === 'sub' ? Math.max(0, orbsLit(s) - 1) : orbsLit(s) + 1;
-    const attackDue = !finished && !s.dizzy && orbsNow >= s.attackEvery;
+    const every = field[0].attackEvery ?? s.attackEvery;
+    const attackDue = !finished && !s.dizzy && orbsNow >= every;
     prevented = attackDue && (enemyDefeated || dizzied);
     if (attackDue && !prevented) fireEnemyAttack(0);
-    field[0] = { ...field[0], orbs: dizzy || finished ? 0 : attackDue ? orbsNow - s.attackEvery : orbsNow };
+    field[0] = { ...field[0], orbs: dizzy || finished ? 0 : attackDue ? orbsNow - every : orbsNow };
   } else {
     for (let idx = 0; idx < field.length; idx++) {
       const e = field[idx];
@@ -1092,7 +1100,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
       const detail = defeatedDetails[k];
       const eDef = field[detail.index];
       if (eDef.id === undefined) continue;
-      const lucky = rollsDrop(eDef.dropRoll ?? 1, eDef.rarity ?? 1, fever, drops.length, (s.dropMul ?? 1) * (preyCleared ? 2 : 1));
+      const lucky = rollsDrop(eDef.dropRoll ?? 1, eDef.rarity ?? 1, fever, drops.length, (s.dropMul ?? 1) * STAR_DROP_MULT[eDef.stars ?? 1] * (preyCleared ? 2 : 1));
       const guaranteeLast = finished && !retreated && k === defeatedDetails.length - 1 && drops.length === 0;
       if ((lucky || guaranteeLast) && drops.length < 3) {
         detail.drop = eDef.id;
@@ -1163,7 +1171,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length,
     ...wallState,
     ...(!wall && s.charge !== undefined && moyaBreak ? { charge: chargeAfterBreak } : {}),
-    orbCount: field.length > 1 && nextEnemy ? 0 : leaderOrbsAfter,
+    orbCount: nextEnemy && (field.length > 1 || (nextField[0].stars ?? 1) >= 4)
+      ? nextField[0].orbs ?? 0 : leaderOrbsAfter,
     missOrb: false,
     ...(retreated ? { won: false } : {}),
   };

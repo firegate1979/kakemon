@@ -1,3 +1,4 @@
+import { monsterPower } from '../engine/scale';
 import { useEffect, useRef, useState } from 'react';
 import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
@@ -251,6 +252,7 @@ export function ZukanScreen() {
                   ) : (
                     <RoleList monId={entry.monId} roles={rolesOf(entry.monId)} size={24} />
                   )}
+                    {monsterPower(entry.monId) > 1 && <small className="power-increase">⚔ しまの パワー ▲UP! (+{Math.round((monsterPower(entry.monId) - 1) * 100)}%)</small>}
                   <SkillBox monId={entry.monId} compact={portrait} />
                 </div>
               )}

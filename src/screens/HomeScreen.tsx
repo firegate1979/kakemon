@@ -1,3 +1,5 @@
+import { ChallengerGauge } from '../components/ChallengeBadges';
+import { frontierDan } from '../engine/challenge';
 import { useState } from 'react';
 import { DailyCapsule, StampCard } from '../components/daily';
 import { AdventureIcon, BookIcon, ChestIcon, DungeonIcon, FriendsIcon, FusionIcon, GachaIcon, ThemeIcon } from '../components/icons';
@@ -64,6 +66,7 @@ export function HomeScreen() {
   // そだてるドックの 絵（字が 読めなくても 絵で えらべる）
   const dockIconSize = stage.portrait ? 52 : 74;
 
+  const frontier = frontierDan(save);
   return (
     <div className="screen home-screen">
       <Backdrop variant="day" theme={island.theme} />
@@ -150,7 +153,7 @@ export function HomeScreen() {
             </span>
             <span className="btn-main">ぼうけん</span>
             <span className="btn-sub">
-              {cleared ? 'しまを えらんで ぼうけん！' : tickets < MAX_DAILY_TICKETS ? '12もん クリアで デイリーガチャ！' : '12もん クリアで スタンプ！'}
+              {frontier !== null ? `🌟 つぎは ${frontier}のしま！` : 'しまを えらんで ぼうけん！'}
             </span>
             {/* きょうは まだ: モヤに つつまれた カプセル（クリアすると ガチャボタンへ うつる） */}
             {!cleared && tickets < MAX_DAILY_TICKETS && (
@@ -159,6 +162,8 @@ export function HomeScreen() {
               </span>
             )}
           </button>
+
+          <ChallengerGauge stars={save.challengerStars} />
 
           {/* きょうの ダンジョン: 日がわりの テーマ。1日 1回 クリアで ごほうび（ぬしバトルは ぼうけんマップの おくへ） */}
           {dPhase === 'locked' ? (

@@ -17,9 +17,13 @@ export function islandPower(dan: number): number {
   return index >= 7 ? 1.10 : index >= 3 ? 1.05 : 1;
 }
 
-export function monsterPower(id: string): number {
-  const index = STAGE_ORDER.indexOf(homeDanOf(id) ?? 0);
+export function monsterPowerForDan(dan: number): number {
+  const index = STAGE_ORDER.indexOf(dan);
   return index >= 7 ? 1.3 : index >= 3 ? 1.15 : 1;
+}
+
+export function monsterPower(id: string): number {
+  return monsterPowerForDan(homeDanOf(id) ?? 0);
 }
 
 /** もとに なる だん（いまの 数字が 作られた しま）。 */

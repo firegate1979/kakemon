@@ -1,3 +1,6 @@
+import { ChallengerGauge, EnemyStarBadge } from '../components/ChallengeBadges';
+import { LANDFALL_MEDALS } from '../engine/challenge';
+import { shopItem } from '../engine/shop';
 import { EquipmentRewardDialog } from '../components/EquipmentReward';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -216,7 +219,7 @@ export function ResultScreen() {
   }
   // たてむき: おしらせ・ボタンが多いときは、かけモンを小さくして1画面におさめる
   const monSize = portrait
-    ? Math.round(clamp(stageH - 530 - (notice ? 68 : 0) - (!retreated && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (retreated ? 30 : 0), 110, isBoss ? 200 : 260))
+    ? Math.round(clamp(stageH - 580 - (summary.landfall || summary.graduatedDans?.length ? 42 : 0) - (notice ? 68 : 0) - (!retreated && canGacha ? 74 : 0) - 46 - (summary.review ? 50 : 0) - (summary.mythShardsEarned > 0 || summary.kukuJoined || summary.bossMarksEarned ? 45 : 0) - (summary.diceEarned > 0 ? 40 : 0) - (retreated ? 30 : 0), 110, isBoss ? 200 : 260))
     : 0;
 
   return (
@@ -248,6 +251,18 @@ export function ResultScreen() {
                 : 'れんしゅう クリア！'
               : 'ぼうけん クリア！'}
       </h1>
+
+      <div className="result-challenge" aria-live="polite">
+        {summary.graduatedDans?.map((graduated) => <strong key={graduated} className="graduation-ribbon">🎓 {graduated}のしま マスターそつぎょう！</strong>)}
+        {summary.landfall && <strong className="landfall-result">🎁 はつじょうりく タマゴばこ <br />{MONS[summary.landfall.id].name} ＋メダル{LANDFALL_MEDALS}</strong>}
+        {summary.starVictory && <strong className="graduation-ribbon">👑 ★5 げきは！</strong>}
+        {retreated && (summary.enemyStars ?? 1) >= 3 && <div className="challenge-reward">
+          <EnemyStarBadge stars={summary.enemyStars!} compact /> なかまを そだてて リベンジしよう！
+        </div>}
+        <ChallengerGauge stars={save.challengerStars} gained={summary.challengerEarned} />
+        {summary.challengeEquipment && <span className="challenge-reward">🔥 {shopItem(summary.challengeEquipment.id)?.name} ゲット！</span>}
+        {summary.challengeShard && <span className="challenge-reward">🔥 🌈しんわの かけら +1</span>}
+      </div>
 
       <div className="result-main">
         <div className="result-mon result-team" style={{ width: portrait ? monSize : 230, height: portrait ? monSize : 230 }}>

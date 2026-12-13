@@ -66,9 +66,9 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
 
   it('島と壁に応じておともが解禁され、合計HP予算を分ける', () => {
     const waves = [
-      [1, [1, 1, 1]], [10, [1, 1, 1]], [5, [1, 1, 1]], [2, [1, 1, 2]],
-      [3, [1, 2, 2]], [4, [1, 2, 2]], [6, [2, 2, 3]], [7, [2, 2, 3]],
-      [8, [2, 2, 3]], [9, [2, 2, 3]],
+      [1, [1, 1, 1]], [10, [1, 1, 1]], [5, [2, 2, 2]], [2, [2, 2, 2]],
+      [3, [2, 2, 2]], [4, [2, 2, 2]], [6, [2, 3, 2]], [7, [2, 3, 3]],
+      [8, [2, 3, 3]], [9, [2, 3, 3]], [11, [2, 3, 3]], [19, [2, 3, 3]],
     ] as const;
     for (const [dan, sizes] of waves) {
       ([3, 6, 7] as const).forEach((tile, index) => {
@@ -103,9 +103,9 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
     }
   });
 
-  it('きょうの ダンジョン: ちか1〜4は 1体・ちか5〜8は 2体・ちか9〜12は 3体', () => {
-    expect(DUNGEON_MULTI_FLOOR).toBe(5);
-    expect(Array.from({ length: 12 }, (_, i) => dungeonWaveSize(i + 1))).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
+  it('きょうの ダンジョン: ちか1〜2は 1体・ちか3〜5は 2体・ちか6〜12は 3体', () => {
+    expect(DUNGEON_MULTI_FLOOR).toBe(3);
+    expect(Array.from({ length: 12 }, (_, i) => dungeonWaveSize(i + 1))).toEqual([1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3]);
     const pool = stageOf(5).wildIds.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) }));
     const plan = buildAdventure(initialMastery(), seededRng(4), {
       dan: 5,
@@ -119,10 +119,10 @@ describe('複数体の敵（おおモヤ・ぬし・ダンジョン後半・通�
       const waveCount = 1 + (plan.enemies[i].minions?.length ?? 0);
       expect(waveCount, `floor=${i + 1}`).toBe(expected);
     }
-    // ウェーブ撃破すると 5かいめで 2体に 増える
+    // ウェーブ撃破すると 3かいめで 2体に 増える
     let s = createBattle('adventure', plan, teamStats(['ryusei', 'koinobon'], true, undefined, PARTNERS.fire.type, unitOf(5)));
-    while (!s.finished && s.enemyIndex < 4) s = hit(s).state;
-    expect(s.enemyIndex).toBe(4); // ちか 5かい
+    while (!s.finished && s.enemyIndex < 2) s = hit(s).state;
+    expect(s.enemyIndex).toBe(2); // ちか 3かい
     expect(activeField(s)).toHaveLength(2);
   });
 
@@ -271,7 +271,7 @@ describe('おおモヤ・ぬし戦の 手ごたえバランス（ふつう vs �
       for (let seed = 1; seed <= 60; seed++) if (simulateWall(5, 7, diff, party, 'fire', evolved, useSkills, seed).won) w++;
       return w / 60;
     };
-    expect(wins([], false, false)).toBeLessThan(0.1);
+    expect(wins([], false, false)).toBeLessThan(0.15);
     expect(wins(['ryusei', 'koinobon'], true, false)).toBeGreaterThan(0.6);
     expect(wins(['ryusei', 'koinobon'], true, true)).toBeGreaterThan(0.6);
     expect(wins(['hitoden', 'hanago'], false, true, 'easy')).toBeGreaterThanOrEqual(wins(['hitoden', 'hanago'], false, false, 'normal'));

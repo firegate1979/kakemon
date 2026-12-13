@@ -31,11 +31,12 @@ export interface ShinwaState {
   mythBossGift: boolean;
   mythDungeonDay: string;
   mythRematchDay: string;
+  mythStarDay: string;
   zukanAnniversary: boolean;
 }
 
 export function freshShinwa(): ShinwaState {
-  return { mythShards: 0, mythBossGift: false, mythDungeonDay: '', mythRematchDay: '', zukanAnniversary: false };
+  return { mythShards: 0, mythBossGift: false, mythDungeonDay: '', mythRematchDay: '', mythStarDay: '', zukanAnniversary: false };
 }
 
 function owns(collection: Collection, id: string): boolean {
@@ -70,8 +71,10 @@ export function bossShardGift(stages: Readonly<Record<number, { bossDefeated: bo
 
 export function grantMythShards(
   state: ShinwaState,
-  sources: { dungeonDay?: string; rematchDay?: string; stampCardCompleted: boolean; bossGift?: number },
+  sources: { dungeonDay?: string; rematchDay?: string; starDay?: string; stampCardCompleted: boolean; bossGift?: number },
 ): ShinwaState {
+  const starDay = sources.starDay ?? '';
+  const star = starDay > state.mythStarDay;
   const dungeonDay = sources.dungeonDay ?? '';
   const rematchDay = sources.rematchDay ?? '';
   const dungeon = dungeonDay > state.mythDungeonDay;
@@ -81,7 +84,8 @@ export function grantMythShards(
     zukanAnniversary: state.zukanAnniversary,
     mythDungeonDay: dungeon ? dungeonDay : state.mythDungeonDay,
     mythRematchDay: rematch ? rematchDay : state.mythRematchDay,
-    mythShards: state.mythShards + Number(dungeon) + Number(rematch) + (sources.stampCardCompleted ? 2 : 0) + (sources.bossGift ?? 0),
+    mythStarDay: star ? starDay : state.mythStarDay,
+    mythShards: state.mythShards + Number(star) + Number(dungeon) + Number(rematch) + (sources.stampCardCompleted ? 2 : 0) + (sources.bossGift ?? 0),
   };
 }
 

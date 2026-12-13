@@ -131,6 +131,15 @@ export function teamStats(
   return partnerType ? { ...stats, partnerType, allyTypes: members.map((id) => typeOf(id)), allyIds: members.slice() } : stats;
 }
 
+export function teamPower(team: TeamStats) {
+  const hp = team.maxHp;
+  const attack = team.pursuits.reduce((sum, hit) => sum + hit, 0) + (team.gear?.pursuit ?? 0);
+  const defense = team.defense;
+  return { hp, attack, defense, total: hp + 4 * attack + 6 * defense };
+}
+
+export type TeamPower = ReturnType<typeof teamPower>;
+
 /** モヤモヤだまで うける ダメージ（てきの こうげき − ぼうぎょ、さいてい 5。ほかの しまは たんい ぶん）。 */
 export function damageTaken(attack: number, defense: number, unit: number = BASE_UNIT): number {
   if (attack <= 0) return 0;

@@ -1,6 +1,7 @@
 import type { PartnerSkillId } from '../engine/partnerSkills';
 
 const patterns = {
+  warning: [25],
   enemy: [45, 30, 75],
   counter: [35, 25, 55],
   ally: [40],

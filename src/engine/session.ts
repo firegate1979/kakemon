@@ -1,4 +1,4 @@
-import { dungeonWaveSize } from './dungeon';
+import { dungeonRank, minionStars, type EncounterRank, type EnemyStars } from './enemyStars';
 import { arithmeticBlend } from './curriculum';
 import { makeDivisionQuestions, type DivisionSource } from './division';
 import { markPrey, type MissedFact } from './battleBonuses';
@@ -22,6 +22,7 @@ export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 
 /** てき1体ぶん。モヤ（HP）を はらしたら 次の てきが 出る。 */
 export interface EnemyPlan {
+  stars?: EnemyStars;
   /** モヤの量（HP） */
   hp: number;
   /** モヤモヤだまの つよさ */
@@ -82,6 +83,7 @@ export function applyTier(e: EnemyPlan, tier: EnemyTier): EnemyPlan {
  * てったいするまで、この ならびで 出題する（ぼうけん12問・ぬしは9問ずつ）。
  */
 export interface BattlePlan {
+  firstAdventure?: boolean;
   dan?: number;
   difficulty?: Difficulty;
   /** かべバトル（おおモヤ③⑥・ぬし）の ルール。わたさない時は いつもの バトル */
@@ -235,6 +237,7 @@ export interface EnemyInfo {
 const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : r >= 3 ? 3 : (r as 1 | 2));
 
 export interface PlanOptions {
+  encounter?: EncounterRank;
   sansu?: { mode: SansuMode; progress: SansuProgress };
   division?: DivisionSource;
   firstAdventure?: boolean;
@@ -479,55 +482,69 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     const list = t as readonly EnemyTier[];
     return list.length === 0 ? null : list[Math.min(i, list.length - 1)];
   };
-  const enemies = questions.map((_, i) => {
+  const rankAt = (i: number) => opts.encounter ?? (
+    opts.multiFloorFrom !== undefined ? dungeonRank(i + 1) : undefined
+  );
+  const pool = opts.minionPool?.length ? opts.minionPool : opts.enemyInfo ?? [];
+  const rarePool = pool.filter((info) => info.rarity === 2 || info.rarity === 3);
+  const leaders: (EnemyInfo | undefined)[] = [];
+  for (let i = 0; i < questions.length; i++) {
     const info = opts.enemyInfo?.[i];
+    const highRank = (rankAt(i)?.stars ?? 1) >= 4;
+    const previous = leaders[i - 1]?.id;
+    if (highRank && rarePool.length && (!info || info.rarity === 1 || info.id === previous)) {
+      const candidates = rarePool.filter((candidate) => candidate.id !== previous);
+      leaders.push(candidates.length ? candidates[i % candidates.length] : rarePool[0]);
+    } else leaders.push(info);
+  }
+  const enemies = questions.map((_, i) => {
+    const info = leaders[i];
     const rarity = wildRarity(info?.rarity ?? opts.rarities?.[i]);
     const tier = tierAt(i);
     // マスの つよさ → 「やさしい」の じゅんに 5のしまの 数字で かけてから、しまの たんいに なおす（どの しまでも きれいな 数字）
     const base = tier ? applyTier(ENEMY_STATS[rarity], tier) : ENEMY_STATS[rarity];
-    const e = scaleForDan(scaleEnemy(base, difficulty), scaleDan);
+    const stars = rankAt(i)?.stars;
+    const e: EnemyPlan = {
+      ...scaleForDan(scaleEnemy(base, difficulty), scaleDan),
+      ...(stars ? { stars } : {}),
+      ...(stars && stars >= 4 ? { attackEvery: 2 } : {}),
+    };
     const marked: EnemyPlan = tier ? { ...e, defeatBonus: tier.defeatBonus, level: tier.level, ...(tier.big ? { big: true } : {}) } : e;
     // はじめての ぼうけんは、とびかぞえの じゅんばんに 合わせた モヤ（つよさの せっていに よらない）
     return first && i < FIRST_ADVENTURE_HP.length ? { ...marked, hp: Math.round((FIRST_ADVENTURE_HP[i] / DAN) * (dan === 1 ? 1 : hpUnitOf(dan))) } : marked;
   });
   // ドロップの 乱数は 出題の 乱数を ぜんぶ つかった あとに ふる（出題は てきの 正体に よらず 同じ）
-  const named = opts.enemyInfo ? enemies.map((e, i) => withInfo(e, opts.enemyInfo?.[i], rng)) : enemies;
-  const multiFrom = opts.multiFloorFrom;
-  const finalEnemies =
-    multiFrom !== undefined && multiFrom > 0
-      ? named.map((e, i) => {
-          const floor = i + 1;
-          if (floor < multiFrom) return e;
-          const waveSize = dungeonWaveSize(floor);
-          if (waveSize === 1) return e;
-          const leaderHp = Math.max(1, Math.round(e.hp * (waveSize === 2 ? 0.72 : 0.65)));
-          const pool = opts.minionPool && opts.minionPool.length > 0 ? opts.minionPool : opts.enemyInfo ?? [];
-          const pickedIds: string[] = e.id ? [e.id] : [];
-          const minions: EnemyPlan[] = [];
-          for (let m = 0; m < waveSize - 1; m++) {
-            const hpRatio = waveSize === 2 ? 0.45 : m === 0 ? 0.35 : 0.3;
-            const atkRatio = waveSize === 2 ? 0.55 : m === 0 ? 0.5 : 0.45;
-            const candidates = pool.filter((c) => !pickedIds.includes(c.id));
-            const from = candidates.length > 0 ? candidates : pool;
-            const info = from.length > 0 ? from[Math.floor(rng() * from.length)] : undefined;
-            if (info) pickedIds.push(info.id);
-            const minion: EnemyPlan = {
-              hp: Math.max(1, Math.round(e.hp * hpRatio)),
-              attack: Math.max(1, Math.round(e.attack * atkRatio)),
-              minion: true,
-              attackEvery: m === 0 ? 2 : 3,
-              ...(info ? { id: info.id, type: info.type, rarity: wildRarity(info.rarity), dropRoll: rng() } : e.type ? { type: e.type } : {}),
-            };
-            minions.push(minion);
-          }
-          return { ...e, hp: leaderHp, minions };
-        })
-      : named;
-  const plan: BattlePlan = { questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty, ...(opts.sansu ? { dan } : {}) };
+  const finalEnemies = enemies.map((base, i) => {
+    const leader = withInfo(base, leaders[i], rng);
+    const size = i + 1 < (opts.multiFloorFrom ?? 1) ? 1 : rankAt(i)?.size ?? 1;
+    return splitEnemyWave(leader, size, pool, rng);
+  });
+  const plan: BattlePlan = {
+    questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty,
+    ...(opts.sansu ? { dan } : {}),
+    ...(first && opts.firstAdventure ? { firstAdventure: true } : {}),
+  };
   if (opts.dropMul !== undefined && opts.dropMul !== 1) plan.dropMul = opts.dropMul;
   if (opts.gaugeGain !== undefined && opts.gaugeGain !== 1) plan.gaugeGain = opts.gaugeGain;
   if (opts.gaugeStart !== undefined && opts.gaugeStart > 0) plan.gaugeStart = opts.gaugeStart;
   return plan;
+}
+
+function splitEnemyWave(leader: EnemyPlan, size: number, pool: readonly EnemyInfo[], rng: Rng): EnemyPlan {
+  if (size === 1 || leader.hp < size) return leader;
+  const shares = size === 2 ? [0.28] : [0.21, 0.16];
+  const remaining = pool.filter((candidate) => candidate.id !== leader.id);
+  const minions = shares.map((share, index): EnemyPlan => {
+    const [info] = remaining.splice(Math.floor(rng() * remaining.length), 1);
+    return withInfo({
+      hp: Math.max(1, Math.round(leader.hp * share)),
+      attack: Math.max(1, Math.round(leader.attack * (index === 0 ? 0.4 : 0.3))),
+      minion: true,
+      attackEvery: 4 + index,
+      ...(leader.stars ? { stars: minionStars(leader.stars) } : {}),
+    }, info, rng);
+  });
+  return { ...leader, hp: leader.hp - minions.reduce((sum, enemy) => sum + enemy.hp, 0), minions };
 }
 
 /** てったい後の ぼうけん・ダンジョン 1回だけ、すべての モヤが 10% うすい。 */

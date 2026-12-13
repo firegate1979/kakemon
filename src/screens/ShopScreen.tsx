@@ -1,3 +1,6 @@
+import { TeamPowerPanel } from '../components/ChallengeBadges';
+import { teamPower, teamStats } from '../engine/party';
+import { unitOf } from '../engine/scale';
 import { EquipmentStars } from '../components/EquipmentReward';
 import { EquipmentIcon } from '../monsters/EquipmentArt';
 import { useEffect, useRef, useState } from 'react';
@@ -33,6 +36,11 @@ export function ShopScreen() {
   const hidden = !!item && item.source !== 'shop' && !owned;
   const preview = item && !hidden ? { ...shop.equipment, [item.slot]: item.id } : shop.equipment;
 
+  const powerWith = (equipment: typeof preview) => teamPower(teamStats(
+    save.party, save.partnerStage, undefined, undefined, unitOf(save.currentDan), equipment, save.plus));
+  const [beforeEquip, setBeforeEquip] = useState<ReturnType<typeof powerWith>>();
+  const equippedPower = powerWith(shop.equipment);
+
   useEffect(() => {
     if (confirmation && !dialog.current?.open) dialog.current?.showModal();
     if (!confirmation && dialog.current?.open) dialog.current.close();
@@ -48,6 +56,7 @@ export function ShopScreen() {
       <div className="shop-categories" role="group" aria-label="そうびの しゅるい">
         {SHOP_SLOTS.map((category) => (
           <button key={category} type="button" aria-pressed={slot === category} onClick={() => {
+            setBeforeEquip(undefined);
             setSlot(category);
             setSelected(null);
           }}>
@@ -58,7 +67,7 @@ export function ShopScreen() {
       <div className="shop-body">
         <section className="shop-preview" aria-label="あいぼうの そうび">
           <div className={`shop-preview-art${item ? ' equipment-frame' : ''}`} data-rarity={item?.rarity}>
-            <Mon id={partnerId} equipment={preview} size={portrait ? 158 : 230} />
+            <Mon id={partnerId} equipment={preview} size={portrait ? 158 : 196} />
           </div>
           <div className="shop-item-detail" aria-live="polite">
             <h1>{item?.name ?? MONS[partnerId].name}</h1>
@@ -68,10 +77,12 @@ export function ShopScreen() {
               : item?.description ?? (unlocked ? 'そうびを タップして ためそう！' : '1のしまの ぬしに かつと おかいもの できるよ！')}</p>
             {item && !equipped && !hidden && <span className="shop-try">しちゃく</span>}
           </div>
+          <TeamPowerPanel power={powerWith(preview)} previous={beforeEquip ?? equippedPower} />
           {item && !hidden && (
             <div className="shop-item-actions">
               {owned ? (
                 <button type="button" className="btn shop-buy" onClick={() => {
+                  setBeforeEquip(equippedPower);
                   equipItem(item.slot, equipped ? null : item.id);
                   if (equipped) setSelected(null);
                 }}>{equipped ? 'はずす' : 'つける'}</button>
@@ -95,7 +106,7 @@ export function ShopScreen() {
             return (
               <li key={entry.id}>
                 <button type="button" className="shop-product equipment-frame" data-rarity={entry.rarity}
-                  aria-pressed={selected === entry.id} onClick={() => setSelected(entry.id)}>
+                  aria-pressed={selected === entry.id} onClick={() => { setBeforeEquip(undefined); setSelected(entry.id); }}>
                   {limited && <EquipmentIcon id={entry.id} silhouette={!hasItem} />}
                   <div className="shop-product-name">
                     <b>{entry.name}</b>
@@ -123,6 +134,7 @@ export function ShopScreen() {
               <button type="button" className="btn shop-buy" onClick={() => {
                 if (confirmation === 'buy') setConfirmation(buyEquipment(item.id) ? 'equip' : null);
                 else {
+                  setBeforeEquip(equippedPower);
                   equipItem(item.slot, item.id);
                   setConfirmation(null);
                 }

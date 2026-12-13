@@ -129,8 +129,8 @@ describe('しまごとの セーブ（1A）: むかしのセーブを なにも 
     expect(save.masteryByDan[5]).toEqual(old.mastery);
     expect(masteryOf(save)).toEqual(old.mastery);
     // 5のしまは ひらいていて、ぬしは たおした まま
-    expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, adventureStarted: true });
-    expect(stageProgress(save)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, adventureStarted: true });
+    expect(save.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, adventureStarted: true, landfallClaimed: true });
+    expect(stageProgress(save)).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, adventureStarted: true, landfallClaimed: true });
     expect(save.currentDan).toBe(5);
     expect(defeatedBossIds(save)).toEqual(['gotchi']);
     // とびいしは 5のしまを おえている
@@ -487,12 +487,14 @@ describe('セーブデータの後方互換', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
         'adventureRevenge',
+        'challengerStars',
         'collection',
         'commemorativeTicket',
         'mythBossGift',
         'mythDungeonDay',
         'mythRematchDay',
         'mythShards',
+        'mythStarDay',
         'zukanAnniversary',
         'zukanComplete',
         'currentDan',
@@ -615,7 +617,7 @@ describe('かべバトルの セーブ（v4）: むかしのセーブは とお�
   it('ぬしを たおした しま: ぜんぶ かっている（しるしは ふやさない）', () => {
     const s = mergeSave(v3({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5 }));
     expect(s.saveVersion).toBe(SAVE_VERSION);
-    expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5, adventureStarted: true });
+    expect(s.stages[5]).toEqual({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 5, adventureStarted: true, landfallClaimed: true });
     expect(questWalls(s.stages[5])).toEqual({ wall3: true, wall6: true });
     expect(bossOpen(s.stages[5])).toBe(true);
   });

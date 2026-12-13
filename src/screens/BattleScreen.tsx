@@ -1,3 +1,6 @@
+import { EnemyStarBadge } from '../components/ChallengeBadges';
+import { dungeonDans, frontierDan } from '../engine/challenge';
+import { questRank } from '../engine/enemyStars';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
@@ -9,7 +12,7 @@ import { quickThreshold } from '../engine/battleBonuses';
 import { questionSymbol } from '../engine/sansu';
 import { isMultiplication } from '../engine/types';
 import { BlockDiagram } from '../components/BlockDiagram';
-import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge, TypeDot } from '../components/ui';
+import { Backdrop, BagIcon, HeartIcon, MedalCounter, ShieldIcon, SparkIcon, TypeBadge } from '../components/ui';
 import { BOSS_ID, MONS, PARTNERS, partnerMonId, rarityOf, TYPE_COLOR, typeOf } from '../data/monsters';
 import { prevDan, stageOf } from '../data/stages';
 import { MATCHUP_MARK, teamMatchup, type Matchup } from '../engine/affinity';
@@ -46,13 +49,13 @@ import { DUNGEON_MULTI_FLOOR, DUNGEON_THEME_DEFS, DUNGEON_TIERS, dungeonFloor } 
 import { learnedPartnerSkills, PARTNER_GAUGE_MAX, PARTNER_SKILLS, type PartnerSkillId } from '../engine/partnerSkills';
 import { SKILL_BADGE_LABEL, skillOf } from '../engine/skills';
 import { needsAutoHint } from '../engine/mastery';
-import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamStats } from '../engine/party';
+import { adventureLineup, CHEERS, ENEMY_WEIGHT, PARTY_SIZE, RARE_ENEMY_WEIGHT, roleOwners, teamPower, teamStats } from '../engine/party';
 import { PlusBadge } from '../components/PowerUpStats';
 import { buildWall, NUSHI_TILE, wallEnemyId, wallName, type WallTile } from '../engine/wall';
 import { tileTier } from '../engine/quest';
 import { ANSWER_LOCK_MS, isAnswerLocked, reshuffleChoices } from '../engine/questions';
 import { pick } from '../engine/rng';
-import { buildAdventure, isFirstEver, planScaleDan, scaleEnemyForIsland, withAdventureRevenge, type BattlePlan, type PlanOptions } from '../engine/session';
+import { buildAdventure, planScaleDan, scaleEnemyForIsland, withAdventureRevenge, type BattlePlan, type PlanOptions } from '../engine/session';
 import type { Question, QuestionResult } from '../engine/types';
 import { fx } from '../fx/particles';
 import { battleLayout, damagePopCenter, orbsWidth } from '../layout/battleLayout';
@@ -60,7 +63,7 @@ import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame, wallOutlook } from '../store/gameStore';
 import { scaled, unitOf } from '../engine/scale';
-import { defeatedBossIds, masteryOf, openDans, stageProgress } from '../store/saveData';
+import { defeatedBossIds, masteryOf, stageProgress } from '../store/saveData';
 
 /** enter: てきの登場 / ask: 出題中 / anim: 演出中 / teach: おしい！の あと / leave: モヤが はれる・てったい */
 type Phase = 'enter' | 'ask' | 'anim' | 'teach' | 'leave';
@@ -140,19 +143,18 @@ export function BattleScreen() {
   // なかま（あいぼうの足もとに ならぶ2体）。ロールで パーティを 強くする
   const [allies] = useState<string[]>(() => (save.party ?? []).filter((id) => MONS[id]).slice(0, PARTY_SIZE));
   const mythParty = allies.some((id) => rarityOf(id) === 5);
-  // いまの しま（だん）。出題・おぼえ度は この だんの もの
-  const dan = save.currentDan;
-  const island = stageOf(dan);
-  const mastery = masteryOf(save, dan);
-  const bossId = island.bossId ?? BOSS_ID;
-  // バトルの ばしょ: ぼうけんマップの マス（おくほど てきが つよい）か、きょうの ダンジョン
   const [venue] = useState(() => useGame.getState().battleVenue);
   const [powerUp] = useState(() => useGame.getState().battlePowerUp);
   const [revenge] = useState(() => useGame.getState().battleRevenge);
-  // かべバトル（おおモヤ③⑥・ぬし）: 9問（ぬしは たおせるまで）で モヤを 0 に できたら かち
   const wallTile: WallTile | null = isBoss ? (venue.kind === 'wall' ? venue.tile : NUSHI_TILE) : null;
   const isNushi = wallTile === NUSHI_TILE;
   const dungeon = !isBoss && venue.kind === 'dungeon' ? venue : null;
+  const dans = dungeon ? dungeonDans(save) : [save.currentDan];
+  const dan = dans[0];
+  const island = stageOf(dan);
+  const mastery = masteryOf(save, dan);
+  const bossId = island.bossId ?? BOSS_ID;
+  const firstAdventure = !isBoss && !dungeon && !stageProgress(save, dan).adventureStarted && !stageProgress(save, dan).bossDefeated;
   const dungeonDef = dungeon ? DUNGEON_THEME_DEFS[dungeon.theme] : null;
   // テーマの ごほうび（なかまに なりやすい・レアが 出やすい）は その日の さいしょの 1回だけ。れんしゅうでは つかない
   const themeBonus = !!dungeon && !dungeon.practice;
@@ -165,32 +167,30 @@ export function BattleScreen() {
   // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう。ミックス出題の時は 問題の だんの 平均に そろえる
   const [equipment] = useState(() => save.shop.equipment);
   const [{ enemyIds, team, initial }] = useState(() => {
-    // おさらいデー: もう あそんだ ことの ある しま（ひらいている しま）の 問題を まぜる
-    const mixSources = dungeonDef?.mix
-      ? openDans(save)
-          .filter((d) => !isFirstEver(masteryOf(save, d)))
-          .map((d) => ({ dan: d, mastery: masteryOf(save, d) }))
-      : [];
+    const mixSources = dungeon ? dans.map((d) => ({ dan: d, mastery: masteryOf(save, d) })) : [];
     const mixed = mixSources.length > 1;
     // パーティにいる子も てきに 出る（はらすと なかまに なる ことが ある）。はじめての ぼうけんは ★1 の子だけ
     const pool = mixed ? mixSources.flatMap((s) => stageOf(s.dan).wildIds) : island.wildIds;
     const rareUp = dungeon ? themeBonus && !!dungeonDef?.rareUp : tier.big || strongMoya;
-    const ids = wallTile !== null ? [wallEnemyId(dan, wallTile)] : adventureLineup(Math.random, pool, !mixed && isFirstEver(mastery), 12, rarityOf, rareUp ? RARE_ENEMY_WEIGHT : ENEMY_WEIGHT);
+    const ids = wallTile !== null ? [wallEnemyId(dan, wallTile)] : adventureLineup(Math.random, pool, firstAdventure, 12, rarityOf, rareUp ? RARE_ENEMY_WEIGHT : ENEMY_WEIGHT);
     const opts: PlanOptions = {
       difficulty: save.difficulty,
       dan,
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
-      review,
+      review: dungeon ? undefined : review,
       sansu: { mode: save.sansuMode, progress: save.sansu },
       division: { dans: divisionDans(save.stages), mastery: save.divMasteryByDan },
-      firstAdventure: !stageProgress(save, dan).adventureStarted && !stageProgress(save, dan).bossDefeated,
+      firstAdventure,
+      encounter: dungeon ? undefined : questRank(dan, tier.level, strongMoya, firstAdventure),
+      dropMul: dungeon ? (themeBonus ? dungeonDef?.dropMul : 1) : frontierDan(save) === dan ? 1.5 : 1,
+      minionPool: pool.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       ...(dungeon ? { arithmeticVenue: dungeon.theme === 'calculation' ? 'calculation' : 'dungeon' } : {}),
       prey: { history: save.missedFacts, limit: (dungeon ? 3 : 2) + Number(equipmentEffects(equipment).preyBoost ?? false) },
       // ダンジョンは はらすたびに 1かい おりて つよく なる。ぼうけんマップは マスの つよさ
       tier: dungeon ? DUNGEON_TIERS : tier,
       ...(mixed ? { mix: mixSources } : {}),
-      ...(dungeonDef ? { dropMul: themeBonus ? dungeonDef.dropMul : 1, gaugeGain: dungeonDef.gaugeGain, gaugeStart: dungeonDef.gaugeStart } : {}),
-      ...(dungeon ? { multiFloorFrom: DUNGEON_MULTI_FLOOR, minionPool: pool.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })) } : {}),
+      ...(dungeonDef ? { gaugeGain: dungeonDef.gaugeGain, gaugeStart: dungeonDef.gaugeStart } : {}),
+      ...(dungeon ? { multiFloorFrom: DUNGEON_MULTI_FLOOR } : {}),
       ...(powerUp ? { gaugeStart: SPECIAL_GAUGE_MAX } : {}),
     };
     // かべは リベンジ（負けた 回数ぶん モヤが うすい）と「かべの スリル」を のせる。出題は かわらない
@@ -214,6 +214,7 @@ export function BattleScreen() {
   const endless = initial.wall?.endless === true;
   const thrill = initial.wall?.thrill === true;
   const unit = team.unit ?? 5;
+  const power = teamPower(team);
 
   const battleRef = useRef<BattleState>(initial);
   const phaseRef = useRef<Phase>('enter');
@@ -264,7 +265,7 @@ export function BattleScreen() {
   const [teamHp, setTeamHp] = useState(initial.partyHp);
   const [teamHit, setTeamHit] = useState(0);
   const [loss, setLoss] = useState(0);
-  const [slotOrbs, setSlotOrbs] = useState<number[]>(() => activeField(initial).map(() => 0));
+  const [slotOrbs, setSlotOrbs] = useState<number[]>(() => activeField(initial).map((_, i) => enemyOrbsLit(initial, i)));
   const [attackingSlot, setAttackingSlot] = useState<number | null>(null);
   const [gauge, setGauge] = useState(initial.gauge);
   const [armed, setArmed] = useState(false);
@@ -424,7 +425,7 @@ export function BattleScreen() {
     if (!retryQuestion) {
       // であい: おぼえ度0の問題は、ブロック図を最初から見せる
       // （おさらいの 問題は その だんの おぼえ度で 見る）
-      const auto = !isNushi && isEncounter(question);
+      const auto = !isNushi && (firstAdventure || isEncounter(question));
       if (auto) s = markHint(s);
       battleRef.current = s;
       setHintOpen(auto);
@@ -446,6 +447,7 @@ export function BattleScreen() {
   const playEnter = (state: BattleState) => {
     syncField(state);
     const enterField = activeField(state);
+    if (enterField[0]?.stars === 4) playHaptic('warning', reduced);
     const id = enterField[0]?.id ?? enemyIds[state.enemyIndex];
     const name = shadowBoss ? `モヤ${MONS[id].name}` : MONS[id].name;
     const extra = enterField.length - 1;
@@ -1225,7 +1227,9 @@ export function BattleScreen() {
     setAttackingSlot(null);
     setCharge(0);
     const left = waveRemainingHp(state).remaining;
-    setBanner(wallTile !== null ? `おしい！ あと ${left}！` : 'てったい！ つぎは いけるよ！');
+    const stars = activeField(state)[0]?.stars ?? 1;
+    setBanner(stars >= 3 ? `★${stars}の きょうてき！ そだてて リベンジ！` :
+      wallTile !== null ? `おしい！ あと ${left}！` : 'てったい！ つぎは いけるよ！');
     const P = partnerRef.current;
     const Bn = bannerRef.current;
     const tl = gsap.timeline({ onComplete: () => finish(state) });
@@ -1559,6 +1563,7 @@ export function BattleScreen() {
   const ghostAllyBg = allyColors.length > 1 ? `linear-gradient(90deg, ${allyColors[0]}, ${allyColors[1]})` : (allyColors[0] ?? '#ffd23f');
   const hasBarrier = barrier > 0 || barrierHalf > 0;
   const totalBarrier = barrier + barrierHalf;
+  const leaderStars = field[0]?.stars ?? 1;
   const canTapField = !paused && (phase === 'ask' || phase === 'teach');
 
   return (
@@ -1570,6 +1575,14 @@ export function BattleScreen() {
       <div className="battle-shake" ref={shakeRef}>
         <Backdrop variant={isBoss ? 'boss' : dungeon ? 'night' : 'battle'} theme={dungeon ? undefined : island.theme} />
         <div className="fever-bg" aria-hidden="true" />
+        {!reduced && phase === 'enter' && leaderStars >= 3 && (
+          <div key={`warning-${enemyIdx}`} className="enemy-entry-warning" data-stars={leaderStars} role="status">
+            <b>{leaderStars === 3 ? '⚡ つよいぞ！' : leaderStars === 4 ? '🔥 きょうてき！ ★4' : '👑 ぬし こうりん！ ★5'}</b>
+          </div>
+        )}
+        {!reduced && firstAdventure && enemyIdx === 0 && phase === 'enter' && (
+          <div className="landfall-entry" role="status">🛡 はつじょうりく おうえんバリア！<small>はんげき 0・ヒントつき！</small></div>
+        )}
 
         <header className="battle-hud">
           <button className="btn-pause" onClick={onPause} aria-label="ひとやすみ">
@@ -1594,6 +1607,7 @@ export function BattleScreen() {
 
         <div className="fighter-info fighter-left">
           <span className="fighter-name">{MONS[partnerId].name}</span>
+          <span className="battle-power-chip" aria-label={`ついげき ${power.attack} まもり ${power.defense}`}>⚔+{power.attack} 🛡{power.defense}</span>
         </div>
 
         {/* みんなの げんき（HP）。へるのは モヤモヤだまの 時だけ */}
@@ -1605,6 +1619,7 @@ export function BattleScreen() {
               げんき {teamHp}
             </span>
           </span>
+          {firstAdventure && <span className="landfall-shield" aria-label="はつじょうりく おうえんバリア">🛡</span>}
           {hasBarrier && (
             <span className="barrier-pill" aria-label={`バリア ${totalBarrier}かい`}>
               <ShieldIcon size={pv ? 14 : 17} /> バリア{totalBarrier > 1 ? ` ×${totalBarrier}` : ''}
@@ -1659,7 +1674,10 @@ export function BattleScreen() {
             <span className="hp-fill" style={{ width: `${(hpFill / maxHp) * 100}%` }} />
             <span className="hp-ghost hp-ghost-ally" ref={ghostAllyRef} style={{ background: ghostAllyBg }} />
             <span className="hp-ghost hp-ghost-answer" ref={ghostAnswerRef} />
-            <span className="hp-text">{dizzy ? 'ふらふら' : `モヤ ${hp}`}</span>
+            <span className="hp-text">
+              {dizzy ? 'ふらふら' : `モヤ ${hp}`}
+              <EnemyStarBadge stars={field[activeTarget]?.stars ?? leaderStars} compact />
+            </span>
           </span>
         </div>
         {(rage > 0 || charge > 0) && !dizzy && !happy && !retreating && (
@@ -1689,7 +1707,7 @@ export function BattleScreen() {
           </span>
         </div>
 
-        <div className={`battle-partner${armed ? ' is-armed' : ''}${hasBarrier ? ' has-barrier' : ''}`} ref={partnerRef} style={L.partnerBox}>
+        <div className={`battle-partner${firstAdventure ? ' has-landfall' : ''}${armed ? ' is-armed' : ''}${hasBarrier ? ' has-barrier' : ''}`} ref={partnerRef} style={L.partnerBox}>
           <Mon id={partnerId} equipment={equipment} size={L.partnerSize} bob={phase === 'ask'} />
           {showQuestion && affinity.partner !== 'even' && (
             <span className={`affinity-mark affinity-${affinity.partner} affinity-partner`} aria-label={affinity.partner === 'good' ? 'とくい' : 'にがて'}>
@@ -1866,7 +1884,7 @@ export function BattleScreen() {
                     <span className="mini-hp-fill" style={{ width: `${(eFill / Math.max(1, e.maxHp)) * 100}%` }} />
                     <span className="mini-hp-num">{eDead ? '0' : eHp}</span>
                   </span>
-                  <TypeDot type={eMon.type} size={pv ? 13 : 15} />
+                  <EnemyStarBadge stars={e.stars ?? 1} compact />
                 </button>
               </div>
             );

@@ -131,10 +131,10 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect(wallBase(11, 7)).toEqual(NUSHI_WALL[9]);
   });
 
-  it('5のしまの かべ: ③ モヤ 313・⑥ モヤ 454・ぬし モヤ 540（しまの たんいが そのまま）', () => {
-    expect(wallEnemy(5, 3)).toMatchObject({ hp: 313, attack: 10, big: true, defeatBonus: 3, id: 'koinobon', type: 'みず' });
-    expect(wallEnemy(5, 6)).toMatchObject({ hp: 454, attack: 15, big: true, defeatBonus: 4, id: 'ryusei', type: 'ほのお' });
-    expect(wallEnemy(5, 7)).toMatchObject({ hp: 540, attack: 15, big: false, id: 'gotchi' });
+  it('5のしまの かべ: リーダーと おともが モヤの 予算を わける', () => {
+    expect(wallEnemy(5, 3)).toMatchObject({ hp: 257, attack: 10, big: true, defeatBonus: 3, id: 'koinobon', type: 'みず' });
+    expect(wallEnemy(5, 6)).toMatchObject({ hp: 372, attack: 15, big: true, defeatBonus: 4, id: 'ryusei', type: 'ほのお' });
+    expect(wallEnemy(5, 7)).toMatchObject({ hp: 443, attack: 15, big: false, id: 'gotchi' });
     expect(wallEnemy(5, 7).defeatBonus).toBeUndefined();
   });
 
@@ -157,9 +157,9 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect((['easy', 'normal', 'hard'] as const).map((difficulty) =>
       buildWall(seededRng(1), { dan: 5, tile: 3, difficulty }).wall?.regen,
     )).toEqual([0.08, 0.10, 0.15]);
-    expect(wallEnemy(5, 7, 'easy')).toMatchObject({ hp: 432, attack: 10 });
-    expect(wallEnemy(5, 7, 'normal')).toMatchObject({ hp: 540, attack: 15 });
-    expect(wallEnemy(5, 7, 'hard')).toMatchObject({ hp: 621, attack: 20 });
+    expect(wallEnemy(5, 7, 'easy')).toMatchObject({ hp: 354, attack: 10 });
+    expect(wallEnemy(5, 7, 'normal')).toMatchObject({ hp: 443, attack: 15 });
+    expect(wallEnemy(5, 7, 'hard')).toMatchObject({ hp: 509, attack: 20 });
     for (const tile of [3, 6, 7] as const) {
       for (const d of [1, 5, 2, 10, 3, 4, 6, 7, 8, 9]) {
         expect(wallEnemy(d, tile, 'easy').hp).toBeLessThan(wallEnemy(d, tile).hp);
@@ -177,8 +177,8 @@ describe('かべの 数字（しま・つよさ・リベンジ）', () => {
     expect(revengeCut(-3)).toBe(0);
     expect(revengeCut(Number.NaN)).toBe(0);
     // モヤだけ うすく なる（こうげきは そのまま）
-    expect(wallEnemy(5, 7, 'normal', 1)).toMatchObject({ hp: 475, attack: 15 });
-    expect(wallEnemy(5, 7, 'normal', 3)).toMatchObject({ hp: 346, attack: 15 });
+    expect(wallEnemy(5, 7, 'normal', 1)).toMatchObject({ hp: 389, attack: 15 });
+    expect(wallEnemy(5, 7, 'normal', 3)).toMatchObject({ hp: 284, attack: 15 });
     expect(wallEnemy(5, 7, 'normal', 8).hp).toBe(wallEnemy(5, 7, 'normal', 3).hp);
   });
 
@@ -575,7 +575,7 @@ describe('かべの 予報 と おすすめ', () => {
 
   it('予報は 3だんかい（いけそう！／いい しょうぶ！／まだ つよい…）。そだてるほど よく なる', () => {
     expect(FORECAST_LABEL).toEqual({ good: 'いけそう！', even: 'いい しょうぶ！', hard: 'まだ つよい…' });
-    const enemy = wallEnemy(5, 6);
+    const enemy = wallBase(5, 6);
     const solo = forecastWall(team([], 'fire', false), enemy, 5);
     const two = forecastWall(team(['hitoden', 'hanago'], 'fire', false), enemy, 5);
     const strong = forecastWall(team(['ryusei', 'koinobon']), enemy, 5);
@@ -607,9 +607,10 @@ describe('かべの 予報 と おすすめ', () => {
 
   it('ぬしの 予報: げんきが つきる までに へらせる モヤで みこむ（まもり・こうげきの どちらも きく）', () => {
     const enemy = wallEnemy(5, 7);
+    const minions = buildWall(seededRng(1), { dan: 5, tile: 7 }).enemies[0].minions;
     const rage = { rage: wallRage(5, 7) };
-    const solo = forecastWall(team([], 'fire', false), enemy, 5, 0.85, undefined, rage);
-    const strong = forecastWall(team(['ryusei', 'koinobon']), enemy, 5, 0.85, undefined, rage);
+    const solo = forecastWall(team([], 'fire', false), enemy, 5, 0.85, undefined, rage, minions);
+    const strong = forecastWall(team(['ryusei', 'koinobon']), enemy, 5, 0.85, undefined, rage, minions);
     expect(solo.level).toBe('hard');
     expect(strong.level).not.toBe('hard');
     expect(strong.ratio).toBeGreaterThan(solo.ratio * 1.5);
@@ -625,7 +626,7 @@ describe('かべの 予報 と おすすめ', () => {
       SOLO_TEAM, { hp: 45, attack: 500 }, 5, 0,
       undefined, null, [{ hp: 90, attack: 5, attackEvery: 4 }],
     );
-    expect(forecast).toMatchObject({ hp: 135, expected: 150, downs: 0 });
+    expect(forecast).toMatchObject({ hp: 135, expected: 300, downs: 0 });
   });
 
   it('りゆうは 1ぎょう: いちばん ききそうな ことを いう', () => {

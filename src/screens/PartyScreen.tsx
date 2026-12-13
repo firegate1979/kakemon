@@ -1,3 +1,4 @@
+import { TeamPowerPanel } from '../components/ChallengeBadges';
 import { EquipmentStars } from '../components/EquipmentReward';
 import { SHOP_SLOTS, SLOT_LABELS, shopItem } from '../engine/shop';
 import { useEffect, useRef, useState } from 'react';
@@ -5,7 +6,7 @@ import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
 import { MonsterFilterBar, MonsterListEmpty } from '../components/MonsterFilterBar';
 import { HeaderMedalButton, PartyFusionTabs } from '../components/PartyFusionTabs';
 import { Backdrop, Hearts, PowerBadge, RarityStars, RoleChips, RoleIcon, RoleList, SkillBox, TypeBadge, TypeDot } from '../components/ui';
-import { isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, ROLE_NAME, rolesOf, typeOf, type MonType } from '../data/monsters';
+import { isBossId, isLegendId, MONS, PARTNERS, partnerMonId, rarityOf, rolesOf, typeOf, type MonType } from '../data/monsters';
 import { homeDanOf, stageOf } from '../data/stages';
 import { coverage, matchup, MATCHUP_MARK, strongAgainst, TRIANGLE, weakAgainst } from '../engine/affinity';
 import { canBeBase, fusionNeed, evolvableBases, plusOf, pointsOf, powerUpRule } from '../engine/fusion';
@@ -19,7 +20,7 @@ import {
   type SortMode,
   type TypeFilter,
 } from '../engine/monsterFilter';
-import { canPlaceMember, hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, powerMeters, teamStats } from '../engine/party';
+import { canPlaceMember, hasRoom, isInParty, PARTY_POOL, PARTY_SIZE, teamPower, teamStats } from '../engine/party';
 import { learnedPartnerSkills, PARTNER_SKILLS } from '../engine/partnerSkills';
 import { defeatedBossIds } from '../store/saveData';
 import { unitOf } from '../engine/scale';
@@ -85,7 +86,21 @@ export function PartyScreen() {
   const nextSkill = PARTNER_SKILLS.find((skill) => skill.clears > clears);
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   // ちからの 数字は いま いる しまの たんい（だん × ○）
-  const meters = powerMeters(teamStats(party, save.partnerStage, undefined, undefined, unitOf(save.currentDan), save.shop.equipment, save.plus));
+  const powerWith = (plus: typeof save.plus) => teamPower(teamStats(
+    party, save.partnerStage, undefined, undefined, unitOf(save.currentDan), save.shop.equipment, plus));
+  const power = powerWith(save.plus);
+  const [comparison, setComparison] = useState(() => {
+    const last = save.lastFusion;
+    const previous = last && (last.plusAfter ?? 0) > (last.plusBefore ?? 0) &&
+      save.plus[last.baseId] === last.plusAfter && party.includes(last.baseId)
+      ? powerWith({ ...save.plus, [last.baseId]: last.plusBefore ?? 0 })
+      : power;
+    return { current: power, previous };
+  });
+  if (comparison.current.total !== power.total || comparison.current.attack !== power.attack ||
+    comparison.current.hp !== power.hp || comparison.current.defense !== power.defense) {
+    setComparison({ current: power, previous: comparison.current });
+  }
   // おすすめは あいぼうの ぞくせいも 見る（3すくみが かぶらない子を えらびやすい）
   const recommended = recommendFor(save);
   // 3すくみ: あいての ぞくせい 3つに たいする いまの パーティの あいしょう（◎ まもれる / △ にがて）
@@ -259,24 +274,7 @@ export function PartyScreen() {
                 {swapBaseSlot >= 0 && party[swapBaseSlot] ? `${MONS[party[swapBaseSlot]].name} と こうたい しよう！` : rarityOf(swapping) === 5 && party.some((id) => rarityOf(id) === 5) ? '★5は 1ぴき。★5の子と こうたい！' : 'だれと こうたい する？'}
               </b>
             ) : (
-              <>
-                <span className="party-power-title">
-                  パーティの
-                  <br />
-                  ちから
-                </span>
-                {meters.map((m) => (
-                  <span key={m.kind} className={`power-meter power-meter-${m.kind}`} aria-label={`${ROLE_NAME[m.kind]} ${m.text}`}>
-                    <RoleIcon kind={m.kind} size={portrait ? 18 : 22} />
-                    <b key={m.text} className="power-meter-text">
-                      {m.text}
-                    </b>
-                    <span className="power-meter-bar">
-                      <span className="power-meter-fill" style={{ width: `${Math.round(m.ratio * 100)}%` }} />
-                    </span>
-                  </span>
-                ))}
-              </>
+              <TeamPowerPanel power={power} previous={comparison.previous} />
             )}
           </div>
 

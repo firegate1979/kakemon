@@ -1,3 +1,4 @@
+import { dungeonRank } from './enemyStars';
 /**
  * 「きょうの ダンジョン」（デイリーダンジョン）の 純粋なロジック（Vitest でテスト）。時計は 外から わたす。
  *
@@ -150,13 +151,10 @@ export const DEEP_TIERS: readonly EnemyTier[] = [
 
 /** ふかい かいが はじまる ところ（ちか 7かい）。 */
 export const DEEP_FLOOR = TILE_TIERS.length + 1;
-/** 複数体の敵が出はじめる かい（ちか 5かい以降: 2〜3体）。 */
-export const DUNGEON_MULTI_FLOOR = 5;
+export const DUNGEON_MULTI_FLOOR = 3;
 
-/** その かい（1はじまり）に 同時に 出てくる てきの かず（ちか1〜4: 1体 / ちか5〜8: 2体 / ちか9〜: 3体）。 */
 export function dungeonWaveSize(floor: number): 1 | 2 | 3 {
-  if (floor < DUNGEON_MULTI_FLOOR) return 1;
-  return floor < 9 ? 2 : 3;
+  return dungeonRank(floor).size;
 }
 
 /**

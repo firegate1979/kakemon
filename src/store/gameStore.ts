@@ -1,4 +1,7 @@
-import { awardEquipment, rollBossEquipment, rollGachaEquipment, type EquipmentReward, type GachaEquipmentMode } from '../engine/equipmentRewards';
+import { adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, LANDFALL_MEDALS, landfallMon } from '../engine/challenge';
+import type { EnemyStars } from '../engine/enemyStars';
+import { SESSION_LENGTH } from '../engine/session';
+import { awardEquipment, rollBossEquipment, rollEncounterEquipment, rollGachaEquipment, type EquipmentReward, type GachaEquipmentMode } from '../engine/equipmentRewards';
 import { buyItem, itemAvailable, SHOP_SLOTS, shopItem, undoPurchase, type ShopItemId, type ShopSlot } from '../engine/shop';
 import { divisionDans, divisionUnlocked, isDivisionFact, recordDivision } from '../engine/division';
 import { recordSansu, type SansuMode } from '../engine/sansu';
@@ -143,6 +146,14 @@ export interface DungeonSummary {
 
 /** リザルト画面に見せる、直前のセッションのまとめ。 */
 export interface SessionSummary {
+  enemyStars?: EnemyStars;
+  graduatedDans?: number[];
+  landfall?: DropResult;
+  challengerEarned?: number;
+  challengeEquipment?: EquipmentReward;
+  challengeShard?: boolean;
+  starVictory?: boolean;
+
   retreated: boolean;
   mode: BattleMode;
   total: number;
@@ -216,6 +227,8 @@ export interface SugorokuRollOutcome {
   dan: number;
   move: SugorokuMoveResult;
   event: SugorokuTileEvent;
+  challengeEquipment?: EquipmentReward;
+  challengeShard?: boolean;
 }
 
 /** ガチャに 出る子: ひらいている しまの やせいモン（しまの 順番どおり）。 */
@@ -618,10 +631,13 @@ export const useGame = create<GameStore>()(
           ...(claimed.size > 0 ? { sugorokuClaimed: [...claimed] } : {}),
         };
         if (move.final === SUGOROKU_START) delete nextStage.sugorokuNode;
+        const tookBoldRoute = move.path.includes('n6b');
+        const challenge = tookBoldRoute ? challengeReward(save.shop, save.challengerStars, 2, rng) : null;
 
         set({
           save: {
             ...save,
+            ...(challenge ? { shop: challenge.shop, challengerStars: challenge.stars, mythShards: save.mythShards + challenge.shards } : {}),
             dice,
             medals,
             totalMedals,
@@ -631,7 +647,11 @@ export const useGame = create<GameStore>()(
             stages: { ...save.stages, [dan]: nextStage },
           },
         });
-        return { dan, move, event };
+        return {
+          dan, move, event,
+          ...(challenge?.reward ? { challengeEquipment: challenge.reward } : {}),
+          ...(challenge?.shards ? { challengeShard: true } : {}),
+        };
       },
 
       celebrateDivision: () => set((s) => divisionUnlocked(s.save.stages)
@@ -685,7 +705,7 @@ export const useGame = create<GameStore>()(
 
       completeBattle: (battle, seconds) => {
         const { save, battleVenue, battlePowerUp } = get();
-        const dan = save.currentDan;
+        const dan = battleVenue.kind === 'dungeon' ? dungeonDans(save)[0] : save.currentDan;
         const sessionId = save.sessionCount + 1;
         const before = masteryOf(save, dan);
         const stage = stageProgress(save, dan);
@@ -739,13 +759,33 @@ export const useGame = create<GameStore>()(
         // サイコロ獲得（1ぼうけんクリアで +1、ノーミスで +2）と つよいモヤボーナス（+10）
         const diceEarned = won ? diceForBattle(battle.mode, battle.results.length, firstTry) : 0;
         const noMissDice = diceEarned >= 2;
-        const strongBonus = won && wallTile === null && battleVenue.kind === 'quest' && battleVenue.strong ? STRONG_MOYA_BONUS : 0;
+        const graduated = isGraduated(save, dan);
+        const front = frontierDan(save) === dan;
+        const regular = wallTile === null && !inDungeon;
+        const fullAdventure = won && regular && battle.results.length === SESSION_LENGTH;
+        const reached = battle.enemies.slice(0, battle.enemyIndex + 1);
+        const defeated = reached.filter((_, i) => i < battle.enemyIndex || (battle.cleared > i));
+        const enemyStars = reached.reduce<EnemyStars>((rank, enemy) => Math.max(rank, enemy.stars ?? 1) as EnemyStars, 1);
+        const highVictory = defeated.some((enemy) => (enemy.stars ?? 1) >= 4);
+        const starVictory = defeated.some((enemy) => enemy.stars === 5);
+        const wildVictory = won && battleVenue.kind === 'quest' && battleVenue.strong;
+        const beforeStrong = regular ? adventureMedals(battle.medalsEarned, firstTry, fullAdventure, front, graduated) : battle.medalsEarned;
+        const baseMedals = wildVictory && !graduated
+          ? adventureMedals(battle.medalsEarned + STRONG_MOYA_BONUS, firstTry, fullAdventure, front, graduated)
+          : beforeStrong;
+        const strongBonus = baseMedals - beforeStrong;
+        const firstLandfall = fullAdventure && !stage.landfallClaimed && !stage.bossDefeated;
+        const preyClears = battle.results.filter((r) => r.preyCleared).length;
+        const challengerEarned = Number(!inDungeon && front && battle.results.length > 0)
+          + (wallTile !== null || enemyStars >= 4 ? (won && (wallTile !== null || highVictory) ? 3 : 1) : 0)
+          + Number(preyClears > 0);
         // バトルの メダル ＋ ダンジョン・かべ・つよいモヤの ごほうび（リザルトで いっしょに 数える）
         const quickHits = battle.results.filter((r) => r.quick).length;
         const equipment = awardEquipment(save.shop, won && wallTile !== null
           ? rollBossEquipment(isBoss ? 'boss' : 'wall', firstTry > 0 && firstTry === battle.results.length, quickHits, Math.random)
-          : undefined);
-        const earned = battle.medalsEarned + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + strongBonus;
+          : won && highVictory ? rollEncounterEquipment(save.shop, Math.random) : undefined);
+        const challenge = challengeReward(equipment.shop, save.challengerStars, challengerEarned, Math.random);
+        const earned = baseMedals + (reward?.total ?? 0) + recordBonus + (wallReward?.medals ?? 0) + (firstLandfall ? LANDFALL_MEDALS : 0);
         const gained = earned + grant.medalBonus + (equipment.reward?.duplicateMedals ?? 0);
         // であった子に「みた」しるし → バッグの子が なかまに なる（いま いる数 +1）
         const wallEnemyHere = wallTile !== null && wallTile !== NUSHI_TILE ? wallEnemyId(dan, wallTile) : null;
@@ -766,7 +806,12 @@ export const useGame = create<GameStore>()(
           undefined,
         );
         const bag = won ? battle.drops : rescued ? [rescued] : [];
-        const { collection, results: drops } = applyDrops(markSeen(save.collection, met), noDrops ? rewardMons : bag);
+        const eggId = firstLandfall ? landfallMon(dan, save.collection, Math.random) : undefined;
+        // Add the egg first so that a simultaneous wild drop cannot hide a first discovery.
+        const { collection, results: obtained } = applyDrops(markSeen(save.collection, met),
+          [...(eggId ? [eggId] : []), ...(noDrops ? rewardMons : bag)]);
+        const landfall = eggId ? obtained[0] : undefined;
+        const drops = eggId ? obtained.slice(1) : obtained;
         const wallRem = waveRemainingHp(battle);
         const wall: WallSummary | null =
           wallTile === null
@@ -805,6 +850,8 @@ export const useGame = create<GameStore>()(
         const bossMarks = (stage.bossMarks ?? 0) + marksEarned;
         const nextStage: StageProgress = {
           unlocked: true,
+          ...(stage.landfallClaimed || firstLandfall ? { landfallClaimed: true } : {}),
+          ...(stage.graduationCelebrated ? { graduationCelebrated: true } : {}),
           bossUnlocked,
           bossDefeated,
           ...(stage.adventureStarted || (battle.mode === 'adventure' && battleVenue.kind !== 'dungeon') ? { adventureStarted: true } : {}),
@@ -831,15 +878,27 @@ export const useGame = create<GameStore>()(
         };
         const stages: SaveData['stages'] = { ...save.stages, [dan]: nextStage };
         if (next !== null) stages[next] = { ...stageProgress(save, next), unlocked: true };
+        const graduatedDans = [dan, ...otherDans].filter((d) =>
+          !save.stages[d]?.graduationCelebrated && !isGraduated(save, d) && isGraduated({ stages, masteryByDan }, d));
+        for (const d of graduatedDans) stages[d] = { ...stages[d], graduationCelebrated: true };
         const withKuku = awardKuku(collection, stages, masteryByDan);
-        const shinwa = grantMythShards(save, {
+        const shinwa = grantMythShards({ ...save, mythShards: save.mythShards + challenge.shards }, {
           dungeonDay: won && inDungeon && dungeonFloor(battle.cleared) >= 6 ? inDungeon.day : undefined,
-          rematchDay: isBoss && stage.bossDefeated ? today : undefined,
+          rematchDay: isBoss && stage.bossDefeated && eligibleRematch(save, dan) ? today : undefined,
+          starDay: won && starVictory && !inDungeon && !graduated && !stage.bossDefeated &&
+            today > save.mythStarDay && Math.random() < 0.25 ? today : undefined,
           stampCardCompleted: grant.shinyBoost,
           bossGift: bossShardGift(stages, save.mythBossGift),
         });
         const summary: SessionSummary = {
           retreated: !won,
+          enemyStars,
+          graduatedDans,
+          ...(landfall ? { landfall } : {}),
+          challengerEarned,
+          ...(challenge.reward ? { challengeEquipment: challenge.reward } : {}),
+          ...(challenge.shards ? { challengeShard: true } : {}),
+          ...(won && starVictory ? { starVictory: true } : {}),
           mode: battle.mode,
           total: battle.results.length,
           firstTry,
@@ -875,7 +934,7 @@ export const useGame = create<GameStore>()(
           strongBonus,
           quickHits,
           equipmentReward: equipment.reward,
-          preyClears: battle.results.filter((r) => r.preyCleared).length,
+          preyClears,
         };
         set({
           summary,
@@ -888,8 +947,9 @@ export const useGame = create<GameStore>()(
             divMasteryByDan: recordDivision(save.divMasteryByDan, battle.questions, battle.results, sessionId),
             stages,
             collection: withKuku,
-            shop: equipment.shop,
-            party: drops.reduce((party, drop) => joinParty(party, drop.id), save.party),
+            shop: challenge.shop,
+            challengerStars: challenge.stars,
+            party: obtained.reduce((party, drop) => joinParty(party, drop.id), save.party),
             sessionCount: sessionId,
             sansu: recordSansu(save.sansu, battle.results),
             personalTimes: recordTimes(save.personalTimes, battle.questions, battle.results),

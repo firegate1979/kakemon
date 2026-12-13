@@ -40,6 +40,12 @@ export function rollBossEquipment(source: 'wall' | 'boss', noMiss: boolean, quic
   return rollFrom(LIMITED_EQUIPMENT.filter((item) => item.source === source), rates, rng);
 }
 
+/** 強敵の勝利報酬。所持済み装備をメダルに換えない。 */
+export function rollEncounterEquipment(shop: ShopState, rng: Rng): ShopItem | undefined {
+  const pool = LIMITED_EQUIPMENT.filter((item) => item.rarity >= 3 && !shop.owned.includes(item.id));
+  return pool.length && rng() < 0.12 ? pool[Math.floor(rng() * pool.length)] : undefined;
+}
+
 export interface EquipmentReward {
   id: ShopItemId;
   duplicateMedals: number;
