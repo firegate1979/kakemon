@@ -1,0 +1,65 @@
+import type { ComponentPropsWithRef } from 'react';
+
+type Props = Omit<ComponentPropsWithRef<'button'>, 'onClick' | 'onPointerDown' | 'ref'> & {
+  reduced: boolean;
+  onClick: () => void;
+  stopPointerDown?: boolean;
+  scrollable?: boolean;
+  visualRef?: (element: HTMLButtonElement | HTMLLabelElement | null) => void;
+};
+
+export function supportsNativeHapticSwitch() {
+  return typeof navigator !== 'undefined'
+    && typeof navigator.vibrate !== 'function'
+    && navigator.maxTouchPoints > 0
+    && /AppleWebKit/.test(navigator.userAgent)
+    && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel');
+}
+
+export function HapticButton({
+  reduced, disabled, children, onClick, stopPointerDown, scrollable, visualRef,
+  className, style, 'aria-label': ariaLabel, ...buttonProps
+}: Props) {
+  if (disabled || reduced || !supportsNativeHapticSwitch()) {
+    return (
+      <button
+        {...buttonProps}
+        type={buttonProps.type ?? 'button'}
+        ref={visualRef}
+        className={className}
+        style={style}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onPointerDown={stopPointerDown ? (event) => event.stopPropagation() : undefined}
+        onClick={(event) => {
+          if (stopPointerDown) event.stopPropagation();
+          onClick();
+        }}
+      >
+        {children}
+      </button>
+    );
+  }
+
+  // A real label keeps the visible content as the switch's accessible name.
+  // In a scroller, let the label receive the gesture so WebKit can distinguish
+  // a pan from a tap (WebKit bug 321591).
+  return (
+    <label
+      ref={visualRef}
+      className={`haptic-tap${scrollable ? ' haptic-tap-scrollable' : ''}${className ? ` ${className}` : ''}`}
+      style={style}
+      onPointerDown={stopPointerDown ? (event) => event.stopPropagation() : undefined}
+      onClick={stopPointerDown ? (event) => event.stopPropagation() : undefined}
+    >
+      <input
+        type="checkbox"
+        {...{ switch: '' }}
+        data-haptic-switch=""
+        aria-label={ariaLabel}
+        onInput={onClick}
+      />
+      {children}
+    </label>
+  );
+}

@@ -25,7 +25,7 @@
   accent-color: #9966e8;
 }
 .partner-skill-buttons { display: flex; gap: 4px; }
-.partner-skill-buttons button {
+.partner-skill-buttons :is(button, .haptic-tap) {
   flex: 1;
   min-width: 0;
   border: 2px solid var(--ink);
@@ -38,16 +38,22 @@
   padding: 0 1px;
   white-space: nowrap;
 }
-.partner-skill-buttons button b { color: #63409b; }
-.partner-skill-buttons button:nth-child(3) { flex-grow: 1.2; }
-.partner-skill-buttons button:disabled { cursor: default; }
+.partner-skill-buttons .haptic-tap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+}
+.partner-skill-buttons :is(button, .haptic-tap) b { color: #63409b; }
+.partner-skill-buttons :is(button, .haptic-tap):nth-child(3) { flex-grow: 1.2; }
+.partner-skill-buttons :is(button, .haptic-tap):disabled { cursor: default; }
 .partner-skill-buttons .is-ready {
   background: linear-gradient(#fffbd4, #ffde6d);
   box-shadow: inset 0 0 0 1px #fff8b0, 0 0 8px #fff095;
   cursor: pointer;
 }
 .partner-skill-buttons .is-armed { background: #f0b7ff; }
-.is-portrait .partner-skill-buttons button { font-size: 18px; letter-spacing: 0; padding: 0 2px; }
+.is-portrait .partner-skill-buttons :is(button, .haptic-tap) { font-size: 18px; letter-spacing: 0; padding: 0 2px; }
 .party-team .party-slot { height: 106px; }
 .is-portrait .party-team .party-slot { height: 104px; }
 .is-portrait .party-slot-partner .party-slot-art { width: 44px; }

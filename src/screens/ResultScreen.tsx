@@ -1,3 +1,4 @@
+import { HapticButton } from '../components/HapticButton';
 import { ChallengerGauge, EnemyStarBadge } from '../components/ChallengeBadges';
 import { LANDFALL_MEDALS } from '../engine/challenge';
 import { shopItem } from '../engine/shop';
@@ -229,9 +230,9 @@ export function ResultScreen() {
       <Backdrop variant={wallLost ? 'boss' : dungeon ? 'night' : 'day'} theme={stageOf(dan).theme} />
       <header className="home-head">
         {retreated ? (
-          <button className="btn btn-small" onClick={() => go('quest')}>
+          <HapticButton reduced={save.reducedFx} className="btn btn-small" onClick={() => go('quest')}>
             マップへ
-          </button>
+          </HapticButton>
         ) : (
           <span />
         )}
@@ -474,22 +475,22 @@ export function ResultScreen() {
           {summary.temple ? (
             <button className="btn btn-primary btn-big" onClick={() => go('map')}>たいりくの ちずへ</button>
           ) : summary.bossJustUnlocked ? (
-            <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
+            <HapticButton reduced={save.reducedFx} className="btn btn-primary btn-big" onClick={() => go('quest')}>
               ぬしの マスへ！
-            </button>
+            </HapticButton>
           ) : newIsland ? (
             <button className="btn btn-primary btn-big" onClick={() => go('map')}>
               つぎの しまへ！
             </button>
           ) : save.dice > 0 ? (
-            <button className="btn btn-primary btn-big btn-ready" onClick={() => go('quest')}>
+            <HapticButton reduced={save.reducedFx} className="btn btn-primary btn-big btn-ready" onClick={() => go('quest')}>
               すごろくで サイコロ！
               <small>サイコロ ×{save.dice}</small>
-            </button>
+            </HapticButton>
           ) : (
-            <button className="btn btn-primary btn-big" onClick={() => go('quest')}>
+            <HapticButton reduced={save.reducedFx} className="btn btn-primary btn-big" onClick={() => go('quest')}>
               ぼうけんマップへ
-            </button>
+            </HapticButton>
           )}
           <button className="btn btn-big" onClick={() => go('home')}>
             ホームへ

@@ -1,3 +1,4 @@
+import { HapticButton } from '../components/HapticButton';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
 import { questRank, wallRank } from '../engine/enemyStars';
 import { isGraduated } from '../engine/challenge';
@@ -700,13 +701,13 @@ export function QuestScreen() {
             </button>
           )}
           {mainMode === 'dice' && (
-            <button className="btn btn-primary quest-main-btn btn-ready" onClick={onDiceButton} disabled={busy}>
+            <HapticButton reduced={save.reducedFx} className="btn btn-primary quest-main-btn btn-ready" onClick={onDiceButton} disabled={busy}>
               <DiceIcon size={stage.portrait ? 30 : 42} />
               <span className="quest-main-text">
                 <span className="btn-main">サイコロを ふる！</span>
                 <span className="btn-sub">{needBranch ? 'まず みちを えらぼう！' : `1〜3が 出るよ（のこり ${save.dice}かい）`}</span>
               </span>
-            </button>
+            </HapticButton>
           )}
           {mainMode === 'adventure' && (
             <button className="btn btn-primary quest-main-btn btn-ready" onClick={onAdventureButton} disabled={busy}>
@@ -755,7 +756,7 @@ export function QuestScreen() {
             <p className="dialog-title branch-title">どっちの みちに すすむ？</p>
             <p className="branch-sub">おおモヤ①を こえたよ！ すきな ルートを えらぼう！</p>
             <div className="branch-cards">
-              <button className="branch-card branch-card-safe" onClick={() => onPickBranch('safe')}>
+              <HapticButton reduced={save.reducedFx} className="branch-card branch-card-safe" onClick={() => onPickBranch('safe')}>
                 <span className="branch-card-icons">
                   <ChestIcon size={44} />
                   <SpecialIcon size={40} />
@@ -764,8 +765,8 @@ export function QuestScreen() {
                 <b>{SUGOROKU_BRANCH_INFO.safe.title}</b>
                 <EnemyStarBadge stars={questRank(dan, 1).stars} compact />
                 <span>{SUGOROKU_BRANCH_INFO.safe.desc}</span>
-              </button>
-              <button className="branch-card branch-card-bold" onClick={() => onPickBranch('bold')}>
+              </HapticButton>
+              <HapticButton reduced={save.reducedFx} className="branch-card branch-card-bold" onClick={() => onPickBranch('bold')}>
                 <span className="branch-card-icons">
                   <StormMoyaIcon size={44} />
                   <EggIcon size={42} />
@@ -775,7 +776,7 @@ export function QuestScreen() {
                 <EnemyStarBadge stars={questRank(dan, 4, true).stars} compact />
                 <span>🔥 チャレンジャーほし +2</span>
                 <span>{SUGOROKU_BRANCH_INFO.bold.desc}</span>
-              </button>
+              </HapticButton>
             </div>
             <button className="btn btn-small branch-cancel" onClick={() => setBranchModal(null)}>
               あとで えらぶ

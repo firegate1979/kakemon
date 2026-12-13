@@ -1,3 +1,4 @@
+import { HapticButton } from '../components/HapticButton';
 import gsap from 'gsap';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { RarityStars } from '../components/ui';
@@ -134,11 +135,11 @@ export function ShinwaFusion({ initialBase }: { initialBase: string | null }) {
             {confirming && ready && <p className="shinwa-confirm">{kiwami ? 'しるし' : 'かけら'}を {cost}こ つかうよ。いいかな？</p>}
             <div className="shinwa-buttons">
               {confirming && <button type="button" className="btn btn-small" onClick={() => setConfirming(false)}>もどる</button>}
-              <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => {
+              <HapticButton reduced={save.reducedFx} scrollable type="button" className="btn btn-primary" disabled={!ready} onClick={() => {
                 if (!confirming) { setConfirming(true); return; }
                 const success = kiwami ? evolveKiwami(target) : !!base && fuse(base, target);
                 if (success) { setConfirming(false); setJoined(target); }
-              }}>{progress?.joined ? 'なかまに なったよ' : confirming ? 'これで きまり！' : kiwami ? 'きわみに しんか' : 'しんわに しんか'}</button>
+              }}>{progress?.joined ? 'なかまに なったよ' : confirming ? 'これで きまり！' : kiwami ? 'きわみに しんか' : 'しんわに しんか'}</HapticButton>
             </div>
           </>}
         </div>

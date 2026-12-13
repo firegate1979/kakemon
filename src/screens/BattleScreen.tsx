@@ -1,3 +1,4 @@
+import { HapticButton } from '../components/HapticButton';
 import { advancedFact, answerLabel, correctChoice, isOmiyage, remainderChoice, remainderUnlocked, templeUnlocked } from '../engine/advanced';
 import { OmiyageDiagram } from '../components/OmiyageDiagram';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
@@ -250,7 +251,7 @@ export function BattleScreen() {
   const dodgeRef = useRef<HTMLDivElement>(null);
   const missRef = useRef<HTMLDivElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
-  const allyRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const allyRefs = useRef<(HTMLButtonElement | HTMLLabelElement | null)[]>([]);
   const pursuitRefs = useRef<(HTMLDivElement | null)[]>([]);
   const multiRefs = useRef<(HTMLDivElement | null)[]>([]);
   const ghostAnswerRef = useRef<HTMLSpanElement>(null);
@@ -387,7 +388,7 @@ export function BattleScreen() {
   const affinity = teamMatchup(team.partnerType, team.allyTypes ?? [], targeted.type ?? typeOf(targetedId));
   const bagCenter: [number, number] = [L.bag.left + L.bag.width / 2, L.bag.top + L.bag.height / 2];
 
-  const allyEls = () => allies.map((_, i) => allyRefs.current[i]).filter((el): el is HTMLButtonElement => !!el);
+  const allyEls = () => allies.map((_, i) => allyRefs.current[i]).filter((el): el is HTMLButtonElement | HTMLLabelElement => !!el);
   const allyCenter = (slot: number): [number, number] => [L.allyBoxes[slot].left + L.allySize / 2, L.allyBoxes[slot].top + L.allySize / 2];
   const rushTo = (idx: number) => {
     if (!multi) return { x: L.rushX, y: L.rushY };
@@ -1372,16 +1373,16 @@ export function BattleScreen() {
     setPhase('anim'); // 連打防止: 演出が終わるまで次の答えは受けつけない
     if (event.type === 'hit') {
       if (event.special || event.partnerSkill) {
-        playHaptic(specialHaptic(event.special?.hits ?? 1, event.partnerSkill), reduced, true);
+        playHaptic(specialHaptic(event.special?.hits ?? 1, event.partnerSkill), reduced);
       } else if (event.skillsFired?.length) {
-        playHaptic('ally', reduced, true);
+        playHaptic('ally', reduced);
       }
       if (event.skillsFired?.length) {
         setAllySkills((prev) => prev.map((sk, idx) => (event.skillsFired!.includes(idx) ? { ...sk, gauge: 0, armed: false } : sk)));
       }
       playHit(event, state, preField, hitTarget);
     } else {
-      if (event.counter && event.counter.damage > 0) playHaptic('counter', reduced, true);
+      if (event.counter && event.counter.damage > 0) playHaptic('counter', reduced);
       playMiss(event, state);
     }
   };
@@ -1407,7 +1408,7 @@ export function BattleScreen() {
     const next = armPartnerSkill(current, id);
     if (next === current) return;
     battleRef.current = next;
-    playHaptic('ally', reduced, true);
+    playHaptic('ally', reduced);
     setPartnerSkill(next.partnerArmed);
     setPartnerGauge(next.partnerGauge);
     fx()?.ring(...partnerCenter, '#ffe066', 100);
@@ -1432,7 +1433,7 @@ export function BattleScreen() {
       say(slot, 'やめたよ');
       return;
     }
-    playHaptic('ally', reduced, true);
+    playHaptic('ally', reduced);
     if (ev.skill.tier === 5) {
       popKey.current += 1;
       setMythCutin({ id: ev.id, name: ev.skill.name, key: popKey.current });
@@ -1490,7 +1491,7 @@ export function BattleScreen() {
     const p = phaseRef.current;
     if (paused || (p !== 'ask' && p !== 'teach') || !canArm(battleRef.current)) return;
     battleRef.current = armSpecial(battleRef.current);
-    playHaptic('ally', reduced, true);
+    playHaptic('ally', reduced);
     setArmed(true);
     const cx = L.special.left + L.special.width / 2;
     const cy = L.special.top + L.special.height / 2;
@@ -1744,21 +1745,16 @@ export function BattleScreen() {
           const skillArmed = !!sk?.armed;
           const readySkill = canTapField && !!sk && (gaugeFull || skillArmed);
           return (
-            <button
+            <HapticButton reduced={reduced}
               type="button"
               key={id}
               className={`battle-ally${readySkill && (skDef?.healAmount ?? 0) > 0 && teamHp <= team.maxHp * 0.3 ? ' is-heal-urgent' : ''}${gaugeFull ? ' is-skill-ready' : ''}${skillArmed ? ' is-skill-armed' : ''}${sk ? ` skill-role-${sk.kind}` : ''}`}
-              ref={(el) => {
+              visualRef={(el) => {
                 allyRefs.current[i] = el;
               }}
               style={{ ...L.allyBoxes[i], width: L.allySize, height: L.allySize }}
-              onPointerDown={(e) => {
-                if (readySkill) e.stopPropagation();
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onTapAllySkill(i);
-              }}
+              stopPointerDown={readySkill}
+              onClick={() => onTapAllySkill(i)}
               disabled={!readySkill}
               aria-label={
                 skDef
@@ -1794,7 +1790,7 @@ export function BattleScreen() {
                   ))}
                 </span>
               )}
-            </button>
+            </HapticButton>
           );
         })}
 
@@ -1966,11 +1962,11 @@ export function BattleScreen() {
               const active = partnerSkill === skill.id;
               const ready = !partnerSkill && partnerGauge >= skill.cost;
               return (
-                <button key={skill.id} type="button" className={active ? 'is-armed' : ready ? 'is-ready' : undefined}
+                <HapticButton reduced={reduced} key={skill.id} type="button" className={active ? 'is-armed' : ready ? 'is-ready' : undefined}
                   disabled={!canTapField || !ready} onClick={() => onTapPartnerSkill(skill.id)}
                   aria-label={`${skill.label} ${skill.name} ゲージ${skill.cost}${active ? ' かまえ中' : ''}`}>
                   {active ? 'かまえ中！' : skill.name} <b>★{skill.cost}</b>
-                </button>
+                </HapticButton>
               );
             })}
           </div>
@@ -1984,17 +1980,17 @@ export function BattleScreen() {
             </svg>
           ))}
         </div>
-        <button
+        <HapticButton reduced={reduced}
           className={`btn-special btn-special-${specialState}`}
           style={L.special}
           onClick={onArm}
-          disabled={specialState === 'charging'}
+          disabled={!canTapField || specialState !== 'ready'}
           aria-label={specialState === 'ready' ? 'ひっさつわざを かまえる' : specialLabel}
         >
           <SparkIcon size={pv ? 30 : 32} />
           <span className="btn-special-text">{specialLabel}</span>
           {specialState === 'ready' && <span className="btn-special-tag">おして！</span>}
-        </button>
+        </HapticButton>
 
         <div className={`pop-word${pop.division ? ' pop-division-word' : ''}${pop.word.startsWith('⚡') || pop.word.startsWith('🎯') ? ' pop-bonus-word' : ''}`} ref={wordRef} style={pop.division ? { ...wordPos, left: pv ? (stage.w - 280) / 2 : wordPos.left + 10 } : wordPos}>
           {pop.division && <span className="division-attack-name">わけるアタック！</span>}
@@ -2113,9 +2109,9 @@ export function BattleScreen() {
 
         <div className="answer-area">
           {phase === 'teach' ? (
-            <button className="btn btn-primary btn-big" onClick={onRetry}>
+            <HapticButton reduced={reduced} className="btn btn-primary btn-big" onClick={onRetry}>
               もういちど！
-            </button>
+            </HapticButton>
           ) : (
             showQuestion && (
               <>
@@ -2130,17 +2126,18 @@ export function BattleScreen() {
                 )}
                 <div className={`choices choices-${q.choices.length}${q.remainder !== undefined ? ' choices-remainder' : L.choiceGrid ? ' choices-grid' : ''}`}>
                   {q.choices.map((c, i) => (
-                    <button
+                    <HapticButton reduced={reduced}
                       key={`${qKey}-${c}`}
                       aria-label={answerLabel(q, c)}
                       className={`choice${c >= 100 ? ' choice-long' : ''}${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
                       style={{ animationDelay: `${i * 0.05}s` }}
+                      disabled={!ready || phase !== 'ask'}
                       onClick={() => onAnswer(c)}
                     >
                       {q.remainder === undefined ? c : <>
                         <span>{remainderChoice(c).quotient}</span><small>あまり</small><span>{remainderChoice(c).remainder}</span>
                       </>}
-                    </button>
+                    </HapticButton>
                   ))}
                 </div>
               </>

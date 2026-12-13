@@ -1,3 +1,4 @@
+import { HapticButton, supportsNativeHapticSwitch } from '../components/HapticButton';
 import gsap from 'gsap';
 import { useEffect, useRef, useState } from 'react';
 import { PlusBadge, PowerUpStats } from '../components/PowerUpStats';
@@ -127,6 +128,11 @@ export function FusionScreen() {
   const before = preview?.before ?? 0;
   const shownTotal = preview ? preview.total : before;
 
+  const [confirmedSelection, setConfirmedSelection] = useState<string | null>(null);
+  const selection = JSON.stringify([baseId, materials]);
+  const needsTap = !reduced && supportsNativeHapticSwitch();
+  const canConfirm = needsTap && ready && !played && confirmedSelection === selection;
+
   const stopHold = () => {
     if (holdRef.current) cancelAnimationFrame(holdRef.current.raf);
     holdRef.current = null;
@@ -139,6 +145,7 @@ export function FusionScreen() {
 
   const doFuse = () => {
     if (!baseId || !preview) return;
+    setConfirmedSelection(null);
     const record = fuseMons(baseId, materials);
     if (!record) return;
     setPlayed({ record, preview });
@@ -154,7 +161,8 @@ export function FusionScreen() {
       if (t >= 1) {
         holdRef.current = null;
         setHold(0);
-        doFuse();
+        if (needsTap) setConfirmedSelection(selection);
+        else doFuse();
         return;
       }
       holdRef.current = { raf: requestAnimationFrame(tick), start };
@@ -163,12 +171,14 @@ export function FusionScreen() {
   };
 
   const pickBase = (id: string) => {
+    setConfirmedSelection(null);
     stopHold();
     setBaseId(id);
     setMaterials([]);
   };
 
   const onCard = (id: string) => {
+    setConfirmedSelection(null);
     if (played) return;
     stopHold();
     if (!baseId) {
@@ -179,11 +189,13 @@ export function FusionScreen() {
   };
 
   const removeMaterial = (slot: number) => {
+    setConfirmedSelection(null);
     stopHold();
     setMaterials(materials.filter((_, i) => i !== slot));
   };
 
   const clearBase = () => {
+    setConfirmedSelection(null);
     stopHold();
     setBaseId(null);
     setMaterials([]);
@@ -191,6 +203,7 @@ export function FusionScreen() {
 
   /** おすすめ: しんか できる子（いなければ ポイントが いちばん 入る子）と そざいを ならべる。 */
   const onAuto = () => {
+    setConfirmedSelection(null);
     stopHold();
     const base = baseId ?? evolvableBases(collection, evoPoints, plus)[0] ?? PARTY_POOL.find((id) => canBeBase(id) && countOf(id) > 0 && bestMaterials(collection, evoPoints, id, plus).length > 0) ?? null;
     if (!base) return;
@@ -232,7 +245,7 @@ export function FusionScreen() {
       <div className="fusion-body">
         <div className="shinwa-mode" role="group" aria-label="がったいの えらびかた">
           <button className="btn btn-small" aria-pressed={!showShinwa} disabled={!!played} onClick={() => setShowShinwa(false)}>ポイント がったい</button>
-          <button className="btn btn-small" aria-pressed={showShinwa} disabled={!!played} onClick={() => { stopHold(); setShowShinwa(true); }}>★5 しんわ</button>
+          <button className="btn btn-small" aria-pressed={showShinwa} disabled={!!played} onClick={() => { stopHold(); setConfirmedSelection(null); setShowShinwa(true); }}>★5 しんわ</button>
         </div>
         {showShinwa ? <ShinwaFusion initialBase={fusionBase} /> : <>
         <p className="fusion-guide">{guide}</p>
@@ -397,7 +410,11 @@ export function FusionScreen() {
           <button className="btn btn-big fusion-auto" onClick={onAuto} disabled={!anyBase || !anySpare || (!!baseId && !evoNeed) || !!played}>
             おすすめ
           </button>
-          <button
+          {canConfirm ? (
+            <HapticButton reduced={reduced} className="btn btn-primary btn-big fusion-go btn-ready" onClick={doFuse}>
+              <span className="fusion-go-text">これで きまり！</span>
+            </HapticButton>
+          ) : <button
             className={`btn btn-primary btn-big fusion-go${ready ? ' btn-ready' : ' btn-locked'}${hold > 0 ? ' fusion-go-holding' : ''}`}
             disabled={!ready || !!played}
             onPointerDown={startHold}
@@ -411,7 +428,7 @@ export function FusionScreen() {
             <span className="fusion-go-text">
               {hold > 0 ? 'そのまま…！' : !baseId && anyBase ? 'ベースを えらんでね' : willEvolve ? (toLegend ? 'ながおしで でんせつへ！' : 'ながおしで しんか！') : 'ながおしで がったい！'}
             </span>
-          </button>
+          </button>}
         </footer>
         </>}
       </div>

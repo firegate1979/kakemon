@@ -17,11 +17,11 @@ export function installInputGuard(): () => void {
   const inside = (e: Event, selector: string) => e.target instanceof Element && e.target.closest(selector) !== null;
   /** 保護者メニューの 文字入力（バックアップの はりつけ）では、えらぶ・はりつけるを 止めない。 */
   const preventUnlessEditable = (e: Event) => {
-    if (!inside(e, 'textarea, input')) e.preventDefault();
+    if (!inside(e, 'textarea, input:not([data-haptic-switch])')) e.preventDefault();
   };
   /** たてに スクロールできる所（保護者メニュー）では、ゆびの うごきを 止めない。 */
   const preventUnlessScrollable = (e: Event) => {
-    if (!inside(e, '[data-scroll], textarea')) e.preventDefault();
+    if (!inside(e, '[data-scroll], textarea, [data-haptic-switch]')) e.preventDefault();
   };
 
   const onTouchStart = (e: TouchEvent) => {
@@ -54,8 +54,8 @@ export function installInputGuard(): () => void {
 
   let lastClick = 0;
   const onClick = (e: MouseEvent) => {
-    // The native switch is activated synchronously inside the original tap.
-    if (inside(e, '[data-haptic-switch]')) return;
+    // Let native switch activation and label forwarding run without throttling.
+    if (inside(e, '[data-haptic-switch], .haptic-tap')) return;
     const now = performance.now();
     if (now - lastClick < CLICK_GAP_MS) {
       stop(e);

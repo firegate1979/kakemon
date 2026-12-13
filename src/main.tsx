@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { installInputGuard } from './fx/inputGuard';
+import { installPwaUpdates } from './pwaUpdates';
 import './styles.css';
 import './styles-portrait.css';
 import './styles-party.css';
@@ -26,6 +27,7 @@ import './styles-mastery.css';
 import './styles-advanced.css';
 
 installInputGuard();
+if (import.meta.env.PROD) installPwaUpdates();
 
 // 開発時だけ: 演出をスローで確認できるように GSAP をコンソールから触れるようにする
 if (import.meta.env.DEV) {

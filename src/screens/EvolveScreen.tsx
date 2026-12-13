@@ -1,3 +1,4 @@
+import { HapticButton } from '../components/HapticButton';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BOSS_ID, MONS, partnerMonId } from '../data/monsters';
@@ -148,9 +149,9 @@ export function EvolveScreen() {
         </button>
       )}
       {stage === 'friend' && (
-        <button className="btn btn-primary btn-big evolve-button" onClick={() => go('result')}>
+        <HapticButton reduced={reduced} className="btn btn-primary btn-big evolve-button" onClick={() => go('result')}>
           つぎへ
-        </button>
+        </HapticButton>
       )}
       {(stage === 'before' || stage === 'morph') && <p className="skip-note">タップで スキップ</p>}
     </div>

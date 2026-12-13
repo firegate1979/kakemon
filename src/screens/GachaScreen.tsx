@@ -1,3 +1,4 @@
+import { HapticButton } from '../components/HapticButton';
 import { EquipmentRewardDialog, EquipmentStars } from '../components/EquipmentReward';
 import { shopItem } from '../engine/shop';
 import gsap from 'gsap';
@@ -633,7 +634,7 @@ export function GachaScreen() {
         >
           {hasTicket ? (
             <>
-              <button
+              <HapticButton reduced={reduced}
                 className={`btn btn-daily-gacha-main btn-big btn-ready${goldNext ? ' btn-daily-gacha-gold' : ''}`}
                 onClick={() => roll('daily')}
               >
@@ -645,12 +646,12 @@ export function GachaScreen() {
                 <small className="gacha-rateup-tag">
                   {goldNext ? 'かくりつ アップ！ いろちがい かくてい！' : 'かくりつ アップ！ ★2・★3 が でやすい！'}
                 </small>
-              </button>
+              </HapticButton>
               {canMedal ? (
-                <button className="btn btn-gacha btn-big" onClick={() => roll('medal')}>
+                <HapticButton reduced={reduced} className="btn btn-gacha btn-big" onClick={() => roll('medal')}>
                   20メダルで まわす
                   <small>つうじょうガチャ</small>
-                </button>
+                </HapticButton>
               ) : (
                 <div className="btn btn-big btn-locked">
                   あと {GACHA_COST - save.medals}メダル
@@ -659,10 +660,10 @@ export function GachaScreen() {
               )}
             </>
           ) : canMedal ? (
-            <button className={`btn btn-gacha btn-big${showJoin ? '' : ' btn-ready'}`} onClick={() => roll('medal')}>
+            <HapticButton reduced={reduced} className={`btn btn-gacha btn-big${showJoin ? '' : ' btn-ready'}`} onClick={() => roll('medal')}>
               {stage === 'reveal' ? 'もういちど！' : 'まわす！'}
               <small>{GACHA_COST}メダル</small>
-            </button>
+            </HapticButton>
           ) : (
             <div className="btn btn-big btn-locked">
               あと {GACHA_COST - save.medals}メダル
@@ -670,10 +671,10 @@ export function GachaScreen() {
             </div>
           )}
           {stage === 'idle' && (
-            <button className="btn btn-gacha btn-big" disabled={save.medals < FIVE_DRAW_COST} onClick={rollFive}>
+            <HapticButton reduced={reduced} className="btn btn-gacha btn-big" disabled={save.medals < FIVE_DRAW_COST} onClick={rollFive}>
               5れん！
               <small>90メダル・5こめ ★2いじょう かくてい！</small>
-            </button>
+            </HapticButton>
           )}
           {batch.length > 0 && <button className="btn btn-big" onClick={() => { setBatch([]); setLight('white'); setStage('idle'); }}>ガチャへ</button>}
           {showJoin && (

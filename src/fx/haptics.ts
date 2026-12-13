@@ -14,32 +14,10 @@ export function specialHaptic(hits: number, skill?: PartnerSkillId): PartnerSkil
   return skill ?? (hits >= 5 ? 'burst' : hits >= 3 ? 'sweep' : 'quick');
 }
 
-/** Pass fromTap only inside the synchronous handler of an accepted action. */
-export function playHaptic(kind: keyof typeof patterns, reducedEffects: boolean, fromTap = false): void {
-  if (reducedEffects || typeof navigator === 'undefined') return;
+export function playHaptic(kind: keyof typeof patterns, reducedEffects: boolean): void {
+  if (reducedEffects || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
   try {
-    if (typeof navigator.vibrate === 'function') {
-      navigator.vibrate(patterns[kind]);
-      return;
-    }
-    if (!fromTap || !/iPhone/.test(navigator.userAgent) || typeof document === 'undefined' || !document.body) return;
-
-    const label = document.createElement('label');
-    label.setAttribute('aria-hidden', 'true');
-    label.setAttribute('data-haptic-switch', '');
-    label.style.cssText = 'position:fixed;left:-100px;top:0;opacity:0;pointer-events:none';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.tabIndex = -1;
-    input.setAttribute('switch', '');
-    input.addEventListener('focus', () => input.blur());
-    label.append(input);
-    document.body.append(label);
-    try {
-      label.click();
-    } finally {
-      label.remove();
-    }
+    navigator.vibrate(patterns[kind]);
   } catch {
     // Haptics are optional on browsers that block them.
   }
