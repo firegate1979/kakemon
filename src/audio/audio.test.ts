@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 describe('BGMエンジン', () => {
-  it('解錠するまでコンテキストを作らず、許可後にambientで再生する', async () => {
+  it('解錠するまでコンテキストを作らず、許可後にplaybackで再生し、OFFでambientに戻す', async () => {
     const engine = new BgmEngine();
     engine.setEnabled(true);
     engine.setVolume(.5);
@@ -89,8 +89,11 @@ describe('BGMエンジン', () => {
     engine.unlock();
     await vi.advanceTimersByTimeAsync(100);
     expect(instances).toHaveLength(1);
-    expect(navigator).toMatchObject({ audioSession: { type: 'ambient' } });
+    expect(navigator).toMatchObject({ audioSession: { type: 'playback' } });
     expect(oscillators).toHaveBeenCalled();
+
+    engine.setEnabled(false);
+    expect(navigator).toMatchObject({ audioSession: { type: 'ambient' } });
   });
 
   it('ミュートのまま曲とムードを切り替えても発音もコンテキスト生成もしない', async () => {
@@ -193,9 +196,9 @@ describe('BGMエンジン', () => {
       engine.setMood({ combo: 5, thinking: true });
       await vi.advanceTimersByTimeAsync(1000);
       engine.setMood({ combo: 5, hint: true });
-      const cutoff = instances[0].filterFrequencies.find((param) =>
-        param.linearRampToValueAtTime.mock.calls.some(([hz]) => hz === 1100));
-      expect(cutoff).toBeDefined();
+      const dimmed = instances[0].filterFrequencies.find((param) =>
+        param.linearRampToValueAtTime.mock.calls.some(([hz]) => hz < 18000));
+      expect(dimmed).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1000);
       engine.setMood({});
       const loopEnd = (16 + introBars) * 4 * 60000 / bpm;
@@ -220,8 +223,8 @@ describe('BGMエンジン', () => {
       expect(mixLevels(track, { combo: 2 })).toMatchObject({ hat: 0, arp: 0 });
       expect(mixLevels(track, { combo: 3 })).toMatchObject({ hat: 1, arp: 0 });
       expect(mixLevels(track, { combo: 5 })).toMatchObject({ hat: 1, arp: 1 });
-      expect(mixLevels(track, { combo: 5, hint: true })).toMatchObject({ hat: 0, arp: 0, mel: .6, drum: .5 });
-      expect(mixLevels(track, { combo: 5, thinking: true })).toMatchObject({ hat: 0, arp: 0 });
+      expect(mixLevels(track, { combo: 5, hint: true })).toMatchObject({ hat: 1, arp: 1, mel: 1, drum: 1 });
+      expect(mixLevels(track, { combo: 5, thinking: true })).toMatchObject({ hat: 1, arp: 1, mel: 1, drum: 1 });
     }
     expect(mixLevels('boss', { heavy: true }).heavy).toBe(1);
     expect(mixLevels('battle', { heavy: true }).heavy).toBe(0);

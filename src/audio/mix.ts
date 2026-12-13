@@ -75,15 +75,14 @@ export function createTrackMix(ctx: AudioContext, output: ReturnType<typeof crea
 
 export function mixLevels(track: Track, mood: Mood) {
   const home = track === 'home';
-  const quiet = mood.hint || mood.thinking || mood.rest;
   const combo = mood.combo ?? 0;
   return {
-    mel: mood.hint ? .6 : mood.rest ? .7 : 1,
-    harm: mood.hint ? .8 : 1,
+    mel: 1,
+    harm: 1,
     bass: 1,
-    drum: (home ? .6 : 1) * (mood.hint || mood.rest ? .5 : 1),
-    hat: quiet ? 0 : home ? .5 : combo >= 3 ? 1 : 0,
-    arp: quiet ? 0 : home ? (mood.sparkle ? .7 : 0) : (combo >= 5 || mood.fever) ? 1 : 0,
+    drum: home ? .6 : 1,
+    hat: home ? .5 : combo >= 3 ? 1 : 0,
+    arp: home ? (mood.sparkle ? .7 : 0) : (combo >= 5 || mood.fever) ? 1 : 0,
     heavy: track === 'boss' && mood.heavy ? 1 : 0,
   };
 }
@@ -96,6 +95,6 @@ export function applyMood(ctx: AudioContext, mix: ReturnType<typeof createTrackM
     else ramp(param, value, now, .25);
   };
   for (const layer of layers) set(mix.bus[layer].gain, values[layer] * levels[layer]);
-  set(mix.lowpass.frequency, mood.hint ? 1100 : mood.rest ? 2600 : 18000);
+  set(mix.lowpass.frequency, 18000);
   return values;
 }

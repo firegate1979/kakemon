@@ -19,11 +19,11 @@ interface Playback {
 type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 type AmbientNavigator = Navigator & { audioSession?: { type: string } };
 
-function configureAmbientAudio() {
+function configureAudioSession(type: 'playback' | 'ambient') {
   const device = navigator as AmbientNavigator;
   try {
     if (device.audioSession) {
-      device.audioSession.type = 'ambient';
+      device.audioSession.type = type;
     }
   } catch {
     // Web Audio API follows the iOS silent switch by default when audioSession is unavailable.
@@ -50,6 +50,7 @@ export class BgmEngine {
   setEnabled(enabled: boolean) {
     if (this.enabled === enabled) return;
     this.enabled = enabled;
+    configureAudioSession(enabled ? 'playback' : 'ambient');
     if (enabled) this.resume();
     else this.pause();
   }
@@ -68,11 +69,16 @@ export class BgmEngine {
 
   unlock() {
     if (!this.enabled || this.hidden) return;
-    if (!this.ctx) {
+    if (!this.ctx || this.ctx.state === 'closed') {
+      if (this.ctx?.state === 'closed') {
+        this.stopClock();
+        this.clearTracks();
+        this.ctx = undefined;
+      }
       const browser = window as AudioWindow;
       const Context = browser.AudioContext ?? browser.webkitAudioContext;
       if (!Context) return;
-      configureAmbientAudio();
+      configureAudioSession('playback');
       try {
         const ctx = new Context({ latencyHint: 'interactive' });
         this.output = createOutput(ctx);
