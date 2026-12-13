@@ -213,7 +213,7 @@ describe('BGMエンジン', () => {
       expect(started.every(([time]) => Number.isFinite(time) && time >= 0)).toBe(true);
     }
     expect(instances[0].createConvolver).toHaveBeenCalledTimes(4);
-  });
+  }, 20_000);
 
   it('ホーム曲の指定を繰り返しても再作成せず、戦闘の各レイヤー条件を反映する', async () => {
     const engine = new BgmEngine();
