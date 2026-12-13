@@ -19,19 +19,15 @@ interface Playback {
 type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 type AmbientNavigator = Navigator & { audioSession?: { type: string } };
 
-function allowAmbientAudio() {
+function configureAmbientAudio() {
   const device = navigator as AmbientNavigator;
-  const ios = /iPad|iPhone|iPod/.test(device.userAgent) ||
-    (device.platform === 'MacIntel' && device.maxTouchPoints > 1);
   try {
     if (device.audioSession) {
       device.audioSession.type = 'ambient';
-      return !ios || device.audioSession.type === 'ambient';
     }
   } catch {
-    // Older iOS Safari cannot explicitly select the silent-switch-aware category.
+    // Web Audio API follows the iOS silent switch by default when audioSession is unavailable.
   }
-  return !ios;
 }
 
 export class BgmEngine {
@@ -75,7 +71,8 @@ export class BgmEngine {
     if (!this.ctx) {
       const browser = window as AudioWindow;
       const Context = browser.AudioContext ?? browser.webkitAudioContext;
-      if (!Context || !allowAmbientAudio()) return;
+      if (!Context) return;
+      configureAmbientAudio();
       try {
         const ctx = new Context({ latencyHint: 'interactive' });
         this.output = createOutput(ctx);

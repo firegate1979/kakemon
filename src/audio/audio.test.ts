@@ -161,12 +161,12 @@ describe('BGMエンジン', () => {
     expect(ctx.state).toBe('running');
   });
 
-  it('ambientを選べないiOSでは再生しない', () => {
+  it('audioSessionがないiOSでもWeb Audioで再生する', () => {
     vi.stubGlobal('navigator', { userAgent: 'iPhone' });
     const engine = new BgmEngine();
     engine.setEnabled(true);
     engine.unlock();
-    expect(instances).toHaveLength(0);
+    expect(instances).toHaveLength(1);
   });
 
   it('全曲のA・Bメロと折り返しをスケジュールし、ボスだけにイントロを持つ', async () => {
