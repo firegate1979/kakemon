@@ -1,3 +1,6 @@
+import { newReplay, replayAnswer, type IslandReplay } from '../engine/islandReplay';
+import { getTrack, recordZpd, setZpdFixed } from '../engine/zpd';
+import type { QuestionOp } from '../engine/types';
 import { adventureMedalCap, adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, landfallMon, scoutDan } from '../engine/challenge';
 import { recordReviewCare, sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
 import type { MathMix } from '../engine/curriculum';
@@ -10,7 +13,7 @@ import { divisionDans, divisionUnlocked, isDivisionFact, recordDivision } from '
 import { recordSansu, type SansuMode } from '../engine/sansu';
 import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battleBonuses';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { MONS, PARTNERS, rarityOf, wildRarityOf, ZUKAN_TOTAL, type PartnerStage, type PartnerKey } from '../data/monsters';
 import { CONTINENT_ORDER, isStageDan, nextPlayableDan, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
@@ -77,6 +80,7 @@ import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session
 import { selectDefeatAdvice, type DefeatAdvice } from '../engine/defeatAdvice';
 import type { MasteryMap, Question, QuestionLevel, QuestionResult } from '../engine/types';
 import {
+  validCommandId,
   bossOpen,
   defaultWallThrill,
   defeatedBossIds,
@@ -277,9 +281,24 @@ function gachaEquipment(save: SaveData, count: number) {
   };
 }
 
+// Keep legacy aggregate history for charts/unlocks, but do not let its old speed rule
+// promote one operation because of the other. New fixed levels never count as promotion.
+function study(save:SaveData,questions:readonly Question[],results:readonly QuestionResult[],day:string) {
+  const zpd=recordZpd(save.zpd,questions,results,day);
+  const history=recordSansu(save.sansu,results,0);
+  // Preserve earlier advanced unlock eligibility even after an adaptive downshift.
+  const level=Math.max(save.sansu.level,Math.min(getTrack(zpd,'add').auto,getTrack(zpd,'sub').auto)) as QuestionLevel;
+  return {zpd,sansu:{...history,level}};
+}
 const LOG_LIMIT = 60;
 
+export type IslandCommandStatus = 'applied'|'duplicate'|'deferred'|'locked'|'invalid'|'storage-error';
 interface GameStore {
+  applyIslandCommand:(dan:number,commandId:string)=>IslandCommandStatus;
+  replay:IslandReplay|null;
+  startIslandReplay:(dan:number)=>boolean;
+  answerReplay:(turn:number,choice:number,branch?:SugorokuBranch)=>void;
+  setOpLevel:(op:QuestionOp,level:QuestionLevel|null,dan?:number)=>void;
   screen: Screen;
   battleMode: BattleMode;
   /** バトルの ばしょ（ぼうけんマップの マス / きょうの ダンジョン）。保存しない */
@@ -516,6 +535,15 @@ function summarizeDefeat(
   };
 }
 
+const SAVE_KEY = 'kakemon-phase0-save';
+let precommitted: string | undefined;
+const storage = createJSONStorage(()=> {
+  const backing=localStorage;
+  return {
+    getItem:(k:string)=>backing.getItem(k), removeItem:(k:string)=>backing.removeItem(k),
+    setItem:(k:string,v:string)=>{ if(k!==SAVE_KEY || v!==precommitted) backing.setItem(k,v); },
+  };
+});
 export const useGame = create<GameStore>()(
   persist(
     (set, get) => ({
@@ -537,7 +565,7 @@ export const useGame = create<GameStore>()(
 
       go: (screen) =>
         set((s) => ({
-          screen,
+          screen, replay:null,
           ...(screen === 'shop' && s.screen !== 'shop' ? { shopReturnTo: s.screen } : {}),
           ...(screen === 'intro' ? { introReturnTo: s.screen === 'quest' ? 'quest' : 'home' } : {}),
         })),
@@ -578,8 +606,8 @@ export const useGame = create<GameStore>()(
         else set({ screen: 'home' });
       },
 
-      startNewGame: () => set(({ save: { bgmOn, bgmAsked, bgmVolume, bgmMusicOn, sfxOn } }) => ({
-        save: { ...freshSave(), bgmOn, bgmAsked, bgmVolume, bgmMusicOn, sfxOn },
+      startNewGame: () => set(({ save: { bgmOn, bgmAsked, bgmVolume, bgmMusicOn, sfxOn, familyResetEpoch } }) => ({
+        replay:null, save: { ...freshSave(), familyResetEpoch:familyResetEpoch+1, bgmOn, bgmAsked, bgmVolume, bgmMusicOn, sfxOn },
         screen: 'choose', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null,
         fusionAltar: false, introReturnTo: 'home', battlePowerUp: false,
       })),
@@ -593,12 +621,39 @@ export const useGame = create<GameStore>()(
           return { save: { ...s.save, introDone: true, introDans }, screen: s.introReturnTo, introReturnTo: 'home' };
         }),
 
+      replay:null,
+      startIslandReplay:(dan)=>{
+        const {save,screen}=get();
+        if (!['home','map','quest','title'].includes(screen) || !save.partner || !isStageDan(dan) || !stageOf(dan).playable || !save.stages[dan]?.unlocked || !save.stages[dan]?.bossDefeated) return false;
+        set({replay:newReplay(dan,save.zpd,Math.random,save.sansuMode!=='off',divisionDans(save.stages)),screen:'quest'});
+        return true;
+      },
+      answerReplay:(turn,choice,branch)=>set(({screen,replay,save})=>screen==='quest' && replay
+        ? {replay:replayAnswer(replay,save.zpd,turn,choice,Math.random,branch)} : {}),
+      applyIslandCommand:(dan,id)=>{
+        const {screen,save}=get();
+        if (!validCommandId(id) || !isStageDan(dan) || !stageOf(dan).playable) return 'invalid';
+        if (save.islandCommandReceipts.includes(id)) return 'duplicate';
+        if (screen!=='home' && screen!=='map') return 'deferred';
+        if (!save.partner || !save.stages[dan]?.unlocked) return 'locked';
+        const next={...save,currentDan:dan,islandCommandReceipts:[...save.islandCommandReceipts,id]};
+        // Zustand persist notifies listeners BEFORE writing. Commit the identical single-key
+        // envelope first: a quota/private-mode error must not move the child or acknowledge.
+        try {
+          const envelope=JSON.stringify({state:{save:next},version:1});
+          localStorage.setItem(SAVE_KEY,envelope);
+          precommitted=envelope;
+        } catch {return 'storage-error';}
+        try {set({save:next,replay:null,...(introSeen(next,dan) ? {screen:'quest' as const} : {screen:'intro' as const,introReturnTo:'quest' as const})});}
+        finally {precommitted=undefined;}
+        return 'applied';
+      },
       selectIsland: (dan) => {
         const { save } = get();
         if (!isStageDan(dan) || !stageOf(dan).playable || !stageProgress(save, dan).unlocked) return;
         const next = { ...save, currentDan: dan };
-        if (introSeen(next, dan)) set({ save: next, screen: 'quest' });
-        else set({ save: next, screen: 'intro', introReturnTo: 'quest' });
+        if (introSeen(next, dan)) set({ replay:null, save: next, screen: 'quest' });
+        else set({ replay:null, save: next, screen: 'intro', introReturnTo: 'quest' });
       },
 
       chooseSugorokuBranch: (branch) => {
@@ -766,7 +821,7 @@ export const useGame = create<GameStore>()(
           medals: save.medals + reward,
           totalMedals: save.totalMedals + reward,
           stages: { ...save.stages, [dan]: { ...stage, sugorokuClaimed: [...claimed, node] } },
-          sansu: recordSansu(save.sansu, [result], save.fixedSansuLevel),
+          ...study(save,question?[question]:[],[result],dayKey(new Date())),
           ...(question ? {
             personalTimes: recordTimes(save.personalTimes, [question], [result]),
             missedFacts: recordMissedFacts(save.missedFacts, [{ ...question, prey: true }], [result]),
@@ -1085,7 +1140,7 @@ export const useGame = create<GameStore>()(
             party,
             sessionCount: sessionId,
             reviewCare,
-            sansu: recordSansu(save.sansu, battle.results, save.fixedSansuLevel),
+            ...study(save,answeredQuestions,battle.results,today),
             personalTimes: recordTimes(save.personalTimes, answeredQuestions, battle.results),
             missedFacts: recordMissedFacts(save.missedFacts, answeredQuestions, battle.results),
             medals: save.medals + gained,
@@ -1231,7 +1286,8 @@ export const useGame = create<GameStore>()(
       setDifficulty: (difficulty) => set((s) => ({ save: { ...s.save, difficulty, wallThrill: defaultWallThrill(difficulty) } })),
 
       setMathMix: (mathMix) => set((s) => ({ save: { ...s.save, mathMix, sansuMode: 'normal' } })),
-      setFixedSansuLevel: (fixedSansuLevel) => set((s) => ({ save: { ...s.save, fixedSansuLevel } })),
+      setOpLevel:(op,level,dan)=>set(({save})=>({save:{...save,zpd:setZpdFixed(save.zpd,op,level,dan ?? save.currentDan)}})),
+      setFixedSansuLevel: (fixedSansuLevel) => set((s) => ({ save: { ...s.save, fixedSansuLevel, zpd:setZpdFixed(setZpdFixed(s.save.zpd,'add',fixedSansuLevel),'sub',fixedSansuLevel) } })),
       setUpwardInvites: (upwardInvites) => set((s) => ({ save: { ...s.save, upwardInvites } })),
       setAdvancedMode: (topic, mode) => set((s) => ({ save: { ...s.save, advanced: { ...s.save.advanced, [topic === 'd3' ? 'd3Mode' : 'm3Mode']: mode } } })),
       celebrateAdvanced: (topic) => set((s) => {
@@ -1325,12 +1381,12 @@ export const useGame = create<GameStore>()(
         return true;
       },
 
-      importSave: (save) => set({ save: mergeSave(save), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
+      importSave: (save) => set({ replay:null, save: { ...mergeSave(save), islandCommandReceipts:[], familyResetEpoch:get().save.familyResetEpoch+1 }, screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
 
-      resetAll: () => set({ save: freshSave(), screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
+      resetAll: () => set({ replay:null, save: {...freshSave(), familyResetEpoch:get().save.familyResetEpoch+1}, screen: 'title', summary: null, pendingJoin: null, pendingSwapBase: null, fusionBase: null, fusionAltar: false, introReturnTo: 'home', battlePowerUp: false }),
     }),
     {
-      name: 'kakemon-phase0-save',
+      name: SAVE_KEY, storage,
       // セーブの かたちの ちがいは mergeSave が 見る（persist の version は かえない: かえると 古いセーブが すてられる）
       version: 1,
       partialize: (s) => ({ save: s.save }),

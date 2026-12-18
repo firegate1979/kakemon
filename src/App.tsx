@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
+import { familySync } from './family/sync';
 import { chooseBgm, useBgm, useSceneBgm } from './audio/useBgm';
 import { remainderUnlocked, templeUnlocked } from './engine/advanced';
 import { divisionUnlocked } from './engine/division';
@@ -60,6 +61,7 @@ function CurrentScreen() {
  * スマホを たてに持っても、iPad を よこに置いても、そのまま あそべる。
  */
 export function App() {
+  useEffect(()=>familySync.listen(),[]);
   const fit = useStageFit();
   const screen = useGame((s) => s.screen);
   const reduced = useGame((s) => s.save.reducedFx);

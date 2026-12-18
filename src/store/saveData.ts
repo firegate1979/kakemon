@@ -1,3 +1,4 @@
+import { cleanZpd, freshZpd, type Zpd } from '../engine/zpd';
 import { CHALLENGER_GOAL, isGraduated } from '../engine/challenge';
 import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engine/shop';
 import { cleanReviewCare, freshReviewCare, type ReviewCare } from '../engine/reviewCare';
@@ -94,10 +95,14 @@ export interface StageProgress {
  * 4 =「かべバトル」が できた（それより まえの セーブは、とおりすぎた おおモヤ・たおした ぬしを「かった」ことに する）。
  * 5 =「すごろくマップ」が できた（サイコロ・パワーアップ・18マスの いち）。
  */
-export const SAVE_VERSION = 12;
+export const validCommandId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_:.\-]{1,128}$/.test(id);
+export const SAVE_VERSION = 13;
 
 /** localStorage に保存するデータ。個人情報は入れない・端末の外に出さない。 */
 export interface SaveData extends DailyState, DungeonState, ShinwaState {
+  zpd: Zpd;
+  islandCommandReceipts: string[];
+  familyResetEpoch: number;
   shop: ShopState;
   challengerStars: number;
   saveVersion: number;
@@ -201,6 +206,7 @@ function freshMasteryByDan(): Record<number, MasteryMap> {
 export function freshSave(): SaveData {
   return {
     saveVersion: SAVE_VERSION,
+    zpd: freshZpd(), islandCommandReceipts: [], familyResetEpoch: 0,
     shop: freshShop(),
     challengerStars: 0,
     partner: null,
@@ -608,6 +614,10 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     ...base,
     ...rest,
     saveVersion: SAVE_VERSION,
+    zpd: cleanZpd(rest.zpd, cleanSansu(rest.sansu, beforeSansuStages).level,
+      QUESTION_LEVELS.includes(rest.fixedSansuLevel as QuestionLevel) ? rest.fixedSansuLevel! : null),
+    familyResetEpoch: Number.isSafeInteger(rest.familyResetEpoch) ? count(rest.familyResetEpoch) : 0,
+    islandCommandReceipts: Array.isArray(rest.islandCommandReceipts) ? [...new Set(rest.islandCommandReceipts.filter(validCommandId))] : [],
     bgmAsked: rest.bgmAsked === true,
     bgmMusicOn: rest.bgmMusicOn !== false,
     sfxOn: rest.sfxOn !== false,

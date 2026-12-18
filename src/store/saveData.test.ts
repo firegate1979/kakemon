@@ -483,10 +483,10 @@ describe('セーブデータの後方互換', () => {
     expect(current.missedFacts.map((fact) => fact.level)).toEqual([0, 1]);
   });
 
-  it('個人情報の項目は ふえていない（端末の外に出すものは ない）', () => {
+  it('ローカル保存は承認された学習・設定・再開メタデータだけ（連携資格情報なし）', () => {
     expect(Object.keys(freshSave()).sort()).toEqual(
       [
-        'advanced',
+        'advanced', 'islandCommandReceipts', 'familyResetEpoch', 'zpd',
         'adventureRevenge',
         'bgmAsked',
         'bgmMusicOn',

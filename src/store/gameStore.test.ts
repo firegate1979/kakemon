@@ -113,7 +113,7 @@ describe('タイトルからの画面遷移と はじめから リセット', ()
 
     const state = useGame.getState();
     expect(state.screen).toBe('choose');
-    expect(state.save).toEqual(freshSave());
+    expect(state.save).toEqual({...freshSave(),familyResetEpoch:1});
     expect(state.summary).toBeNull();
     expect(state.pendingJoin).toBeNull();
   });
@@ -128,7 +128,7 @@ describe('タイトルからの画面遷移と はじめから リセット', ()
 
     const state = useGame.getState();
     expect(state.screen).toBe('title');
-    expect(state.save).toEqual(freshSave());
+    expect(state.save).toEqual({...freshSave(),familyResetEpoch:1});
   });
 });
 

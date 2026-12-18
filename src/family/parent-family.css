@@ -1,0 +1,31 @@
+.kd-dashboard {color:#253c45; font-size:16px;}
+.kd-dashboard > header {margin:0 0 12px;padding:12px 17px;border-radius:12px;background:#143f45;color:#fff;}
+.kd-dashboard h2,.kd-dashboard h3,.kd-dashboard h4,.kd-dashboard p {margin:0 0 7px;line-height:1.45;}
+.kd-overline {font-size:11px;letter-spacing:.16em;font-weight:800;color:#b8eadd;}
+.kd-card {border:1px solid #c6d9d6;background:#fffefa;border-radius:12px;margin:0 0 12px;padding:14px;}
+.kd-card h3 {color:#175653;font-size:20px;}
+.kd-card h4 {border-bottom:1px solid #c7d9d2;font-size:18px;}
+.kd-card select {font:inherit;padding:6px;color:inherit;max-width:94%;}
+.kd-card p,.kd-note,.kd-ops small {font-size:14px;}
+.kd-ops {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.kd-ops article {border-radius:6px;background:#edf6f1;padding:8px;}
+.kd-ops h4 span {font-size:14px;color:#265d4e;}
+.kd-ops ol {padding-left:20px;margin:3px 0 8px;font-size:15px;}
+.kd-ops small {white-space:nowrap;color:#435b55;}
+.kd-ops b {font-size:13px;}
+.kd-heat {width:100%;table-layout:fixed;text-align:center;border-spacing:2px;font-size:14px;}
+.kd-heat td {color:#123d36;border-radius:4px;font-weight:bold;}
+.kd-heat td[data-grade="none"] {background:#eef0f0;color:#687778;}
+.kd-heat td[data-grade="0"] {background:#ffe8cc;}
+.kd-heat td[data-grade="1"] {background:#a9dcd7;}
+.kd-heat td[data-grade="2"] {background:#1b7163;color:white;}
+.kd-period {display:flex;gap:8px;margin-bottom:8px;}
+.kd-bars {display:grid;gap:5px;width:100%;max-width:680px;align-items:end;}
+.kd-bar-group {text-align:center;font:600 12px/1.4 system-ui;}
+.kd-bar {display:flex;align-items:end;background:#edc99e;height:50px;border-radius:4px;overflow:hidden;}
+.kd-bar i {width:100%;background:#197362;}
+.kd-bar.kd-unknown {background:repeating-linear-gradient(135deg,#eaeeec,#eaeeec 4px,#f5f8f7 4px,#f5f8f7 8px);}
+.kd-note {margin-top:8px!important;color:#495e60;}
+.kd-code {font:800 24px monospace;letter-spacing:3px;}
+.is-portrait .kd-ops {grid-template-columns:repeat(2,minmax(0,1fr));}
+.is-portrait .kd-bars {gap:2px;}

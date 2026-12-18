@@ -1,3 +1,4 @@
+import { getOpLevel, tagZpd, type Zpd } from './zpd';
 import { isOmiyage, makeOmiyageQuestions, makeRemainderQuestions } from './advanced';
 import { dungeonRank, minionStars, type EncounterRank, type EnemyStars } from './enemyStars';
 import { arithmeticBlend, type MathMix } from './curriculum';
@@ -240,6 +241,7 @@ export interface EnemyInfo {
 const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : r >= 3 ? 3 : (r as 1 | 2));
 
 export interface PlanOptions {
+  zpd?: Zpd;
   encounter?: EncounterRank;
   sansu?: { mode: SansuMode; progress: SansuProgress; fixed?: QuestionLevel | null; mix?: MathMix };
   care?: ReviewSource & { setbacks?: readonly number[]; sos?: boolean };
@@ -489,7 +491,7 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     const level = sansuLevel(mode, progress, fixed);
     const available = slots.slice(1, -1).map((_, i) => i + 1).filter((i) => !reservedCare.has(i));
     ops.splice(available.length);
-    const divisions = opts.division ? makeDivisionQuestions(opts.division, ops.filter((op) => op === 'div').length, rng) : [];
+    const divisions = opts.division ? makeDivisionQuestions(opts.division, ops.filter((op) => op === 'div').length, rng, opts.zpd ? getOpLevel(opts.zpd,'div') : undefined) : [];
     // 島の未習得の九九を優先しながら、混ぜる問題をなるべく均等に置く。
     const reserved = new Set([slots[0], slots.at(-1)!].filter((slot) => slot.dan === dan).map((slot) => slot.b));
     const priority = slots.map(({ dan: slotDan, b }) =>
@@ -508,7 +510,7 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     }).sort((a, b) => a - b);
     positions.forEach((i, order) => {
       const op = ops[order];
-      questions[i] = op === 'div' ? divisions.shift()! : makeSansu(rng, level, dan, op);
+      questions[i] = op === 'div' ? divisions.shift()! : makeSansu(rng, opts.zpd ? getOpLevel(opts.zpd,op) : level, dan, op);
     });
   }
   if (!first && !opts.arithmeticVenue && !care?.sos) {
@@ -582,7 +584,7 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     return splitEnemyWave(leader, size, pool, rng);
   });
   const plan: BattlePlan = {
-    questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty,
+    questions: opts.zpd ? questions.map(q=>tagZpd(q,opts.zpd!)) : questions, enemies: finalEnemies, attackEvery: ADVENTURE_ATTACK_EVERY, difficulty,
     ...(opts.sansu ? { dan } : {}),
     ...(first && opts.firstAdventure ? { firstAdventure: true } : {}),
   };

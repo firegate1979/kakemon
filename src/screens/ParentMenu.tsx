@@ -1,3 +1,4 @@
+import { FamilyDashboard } from '../family/ParentDashboard';
 import { ParentMastery } from './ParentMastery';
 import { shopItem } from '../engine/shop';
 import { useRef, useState, type ChangeEvent } from 'react';
@@ -94,7 +95,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
     if (!file) return;
     void file.text().then(tryImport, () => setBackupNote('ファイルを読めませんでした。'));
   };
-  const [tab, setTab] = useState<0 | 1 | 2>(0);
+  const [tab, setTab] = useState<0 | 1 | 2 | 3>(0);
 
   const recent = save.log.slice(-6).reverse();
   const totalSeconds = save.log.reduce((s, r) => s + r.seconds, 0);
@@ -119,9 +120,10 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
           <button className={'btn btn-small' + (tab === 2 ? ' btn-on' : '')} onClick={() => setTab(2)} aria-pressed={tab === 2}>
             四則習熟マップ
           </button>
+          <button className={'btn btn-small'+(tab===3?' btn-on':'')} onClick={()=>setTab(3)} aria-pressed={tab===3}>家族レポート</button>
         </div>
 
-        {tab === 2 ? <ParentMastery save={save} /> : <div className={`parent-body parent-tab-${tab}`} data-scroll>
+        {tab === 3 ? <FamilyDashboard save={save} onClose={onClose} /> : tab === 2 ? <ParentMastery save={save} /> : <div className={`parent-body parent-tab-${tab}`} data-scroll>
           <section className="parent-col" data-scroll>
             <h3>プレイ記録</h3>
             <ul className="parent-stats">
@@ -455,7 +457,7 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 </button>
               )}
             </div>
-            <p className="parent-note">データはこの端末の中（localStorage）だけに保存され、外部には送信されません。</p>
+            <p className="parent-note">セーブの原本はこの端末内です。「家族レポート」で連携した場合だけ、許可された学習集計を家族用サーバーへ送信します。</p>
           </section>
         </div>}
       </div>

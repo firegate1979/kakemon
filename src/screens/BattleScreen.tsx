@@ -1,3 +1,4 @@
+import { inverseDiv, inverseMul, shownChoice, promptCue } from '../engine/zpd';
 import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import { useSceneBgm, useThinkingBgm } from '../audio/useBgm';
@@ -189,6 +190,7 @@ export function BattleScreen() {
       dan,
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review: dungeon ? undefined : review,
+      zpd:save.zpd,
       sansu: { mode: save.sansuMode, progress: save.sansu, fixed: save.fixedSansuLevel, mix: save.mathMix },
       care: careDan === undefined ? undefined
         : { dan: careDan, mastery: masteryOf(save, careDan), setbacks: save.reviewCare.setbacks[careDan], sos },
@@ -1733,12 +1735,18 @@ export function BattleScreen() {
           {q.prey ? (
             <span className="q-review q-prey">{phase === 'anim' && revealed && picked === correctChoice(q) && battleRef.current.results.at(-1)?.preyCleared ? '🎯にがてこくふく！' : '🎯えもの！'}</span>
           ) : !q.guest && !isOmiyage(q) && isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
+          {promptCue(q) && <span style={{position:'absolute',top:1,left:0,right:0,textAlign:'center',fontSize:12,lineHeight:1,fontWeight:700,pointerEvents:'none'}}>{promptCue(q)}</span>}
           <span key={qKey} className="question-inner">
+          {inverseMul(q) || inverseDiv(q) ? <>
+            <span className="q-num">{inverseMul(q) ? q.a : q.b}</span><span className="q-op">×</span>
+            <span className={revealed ? 'q-num q-answer':'q-num q-blank'}>{revealed ? shownChoice(q,q.answer) : '？'}</span>
+            <span className="q-op">=</span><span className="q-num">{inverseMul(q) ? q.answer : q.a}</span>
+          </> : <>
             <span className="q-num">{q.a}</span>
             <span className="q-op">{questionSymbol(q.op)}</span>
             <span className="q-num">{q.b}</span>
             <span className="q-op">=</span>
-            <span className={revealed ? 'q-num q-answer' : 'q-num q-blank'}>{revealed ? answerLabel(q) : '？'}</span>
+            <span className={revealed ? 'q-num q-answer' : 'q-num q-blank'}>{revealed ? answerLabel(q) : '？'}</span></>}
           </span>
         </div>
 
@@ -2146,13 +2154,13 @@ export function BattleScreen() {
                   {q.choices.map((c, i) => (
                     <HapticButton reduced={reduced}
                       key={`${qKey}-${c}`}
-                      aria-label={answerLabel(q, c)}
+                      aria-label={inverseMul(q) ? String(shownChoice(q,c)) : answerLabel(q, c)}
                       className={`choice${c >= 100 ? ' choice-long' : ''}${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
                       style={{ animationDelay: `${i * 0.05}s` }}
                       disabled={!ready || phase !== 'ask'}
                       onClick={() => onAnswer(c)}
                     >
-                      {q.remainder === undefined ? c : <>
+                      {q.remainder === undefined ? shownChoice(q,c) : <>
                         <span>{remainderChoice(c).quotient}</span><small>あまり</small><span>{remainderChoice(c).remainder}</span>
                       </>}
                     </HapticButton>

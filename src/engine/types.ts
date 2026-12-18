@@ -28,6 +28,8 @@ export function isMultiplication(op?: QuestionOp): boolean {
 }
 
 export interface Question {
+  zpdLevel?: QuestionLevel;
+  zpdFixed?: boolean;
   op?: QuestionOp;
   level?: QuestionLevel;
   a: number;

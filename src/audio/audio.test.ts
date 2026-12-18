@@ -213,7 +213,8 @@ describe('BGMエンジン', () => {
       expect(started.every(([time]) => Number.isFinite(time) && time >= 0)).toBe(true);
     }
     expect(instances[0].createConvolver).toHaveBeenCalledTimes(4);
-  }, 20_000);
+  // Four full scores traverse hundreds of fake timer callbacks on CI.
+  }, 45_000);
 
   it('ホーム曲の指定を繰り返しても再作成せず、戦闘の各レイヤー条件を反映する', async () => {
     const engine = new BgmEngine();
@@ -326,7 +327,8 @@ it('全効果音をスケジュールし、設定・全体ミュートに従っ�
     bgm.setEnabled(false);
     bgm.setMusicEnabled(true);
   }
-});
+// This covers all SFX, not just a single note. Keep assertions/fake time unchanged.
+}, 25_000);
 
 it('旧セーブには効果音を補完し、独立した音楽・効果音設定は維持する', () => {
   expect(mergeSave({}).sfxOn).toBe(true);

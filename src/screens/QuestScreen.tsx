@@ -1,3 +1,5 @@
+import { IslandReplayScreen } from './IslandReplayScreen';
+import { getOpLevel, tagZpd, promptCue, inverseDiv } from '../engine/zpd';
 import { PowerComparison } from '../components/PowerComparison';
 import { NUSHI_MAX_QUESTIONS } from '../engine/battle';
 import { HapticButton } from '../components/HapticButton';
@@ -11,7 +13,7 @@ import { ShareDiagram } from '../components/ShareDiagram';
 import { divisionDans, divisionEncounter, makeDivisionQuestions } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
 import { sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
-import { makeSansu, questionSymbol, sansuLevel } from '../engine/sansu';
+import { makeSansu, questionSymbol } from '../engine/sansu';
 import type { Question } from '../engine/types';
 import { DailyCapsule } from '../components/daily';
 import { DiceOverlay } from '../components/DiceOverlay';
@@ -133,6 +135,10 @@ function nodeAriaLabel(node: SugorokuNode, state: string, bossName: string): str
  * - おおモヤ①・おおモヤ②・ぬし は 強制ストップ関門。
  */
 export function QuestScreen() {
+  const replay=useGame(s=>s.replay);
+  return replay ? <IslandReplayScreen replay={replay}/> : <NormalQuestScreen/>;
+}
+function NormalQuestScreen() {
   const save = useGame((s) => s.save);
   const go = useGame((s) => s.go);
   const startBattle = useGame((s) => s.startBattle);
@@ -177,13 +183,14 @@ export function QuestScreen() {
   const [calculationHint, setCalculationHint] = useState(false);
   const [calculationMiss, setCalculationMiss] = useState(false);
   const showCalculation = (node: SugorokuNodeId, tile: CalculationTile) => {
-    const level = sansuLevel(save.sansuMode, save.sansu, save.fixedSansuLevel);
+    const op = tile==='plus' ? 'add' : tile==='minus' ? 'sub' : Math.random()<0.5 ? 'add':'sub';
+    const level=getOpLevel(save.zpd,op);
     const question = useGame.getState().save.stages[dan]?.sugorokuClaimed?.includes(node)
       ? null
       : tile === 'division'
-        ? makeDivisionQuestions({ dans: clearedDivisionDans, mastery: save.divMasteryByDan }, 1, Math.random)[0]
-        : makeSansu(Math.random, level, dan, tile === 'plus' ? 'add' : tile === 'minus' ? 'sub' : undefined);
-    setCalculation({ node, tile, question, shownAt: performance.now() });
+        ? makeDivisionQuestions({ dans: clearedDivisionDans, mastery: save.divMasteryByDan }, 1, Math.random, getOpLevel(save.zpd,'div'))[0]
+        : makeSansu(Math.random, level, dan, op);
+    setCalculation({ node, tile, question:question ? tagZpd(question,save.zpd) : null, shownAt: performance.now() });
     setCalculationReward(null);
     setCalculationHint(question !== null && divisionEncounter(save.divMasteryByDan, question));
     setCalculationMiss(false);
@@ -455,6 +462,7 @@ export function QuestScreen() {
         <header className="home-head">
           <h1 className="home-title outlined">{island.name}</h1>
           <div className="quest-head-status">
+            {progress.bossDefeated && <button className="btn btn-small" onClick={()=>useGame.getState().startIslandReplay(dan)}>入口から れんしゅう</button>}
             {sos && (
               <button className="btn btn-small sos-quest" onClick={() => startBattle('adventure', { kind: 'quest', tile: 1 })}>
                 ⚡ SOS！ おたすけへ
@@ -799,7 +807,8 @@ export function QuestScreen() {
               const q = calculation.question;
               return (
                 <>
-                  <p className="calculation-equation">{q.a} {questionSymbol(q.op)} {q.b} = ？</p>
+                  {promptCue(q) && <p>{promptCue(q)}</p>}
+                  <p className="calculation-equation">{inverseDiv(q) ? q.b+' × ？ = '+q.a : q.a+' '+questionSymbol(q.op)+' '+q.b+' = ？'}</p>
                   {calculationHint && (q.op === 'div' ? <ShareDiagram question={q} /> : <TenBundleDiagram question={q} dan={dan} />)}
                   <div className="calculation-choices">
                     {q.choices.map((choice) => (

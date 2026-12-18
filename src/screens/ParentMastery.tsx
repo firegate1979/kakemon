@@ -1,3 +1,4 @@
+import { getOpLevel, getTrack, levelsFor } from '../engine/zpd';
 import { advancedKey, DIVISION_READY, divisionPracticed, OMIYAGE_NUMBERS, omiyageExpanded, REMAINDER_DIVISORS, remainderExpanded, remainderUnlocked, templeUnlocked, type AdvancedMode } from '../engine/advanced';
 import { useState } from 'react';
 import { PLAYABLE_DANS } from '../data/stages';
@@ -6,8 +7,7 @@ import type { MathMix } from '../engine/curriculum';
 import { divisionDans } from '../engine/division';
 import { masteredCount } from '../engine/mastery';
 import { dueDans } from '../engine/reviewCare';
-import { sansuLevel } from '../engine/sansu';
-import { MULTIPLIERS, QUESTION_LEVELS, type QuestionLevel } from '../engine/types';
+import { MULTIPLIERS, type QuestionLevel } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import type { SaveData } from '../store/saveData';
 
@@ -35,9 +35,10 @@ export function ParentMastery({ save }: { save: SaveData }) {
   const d3Facts = Object.values(save.advanced.d3);
   const m3Facts = Object.values(save.advanced.m3);
   const setMix = useGame((s) => s.setMathMix);
-  const setLevel = useGame((s) => s.setFixedSansuLevel);
+  const setLevel = useGame((s) => s.setOpLevel);
+  const [editDan,setEditDan]=useState(save.currentDan);
   const setInvites = useGame((s) => s.setUpwardInvites);
-  const step = sansuLevel(save.sansuMode, save.sansu, save.fixedSansuLevel);
+
   const frontier = frontierDan(save);
   const due = new Set(dueDans(save));
   const divDans = divisionDans(save.stages);
@@ -64,7 +65,7 @@ export function ParentMastery({ save }: { save: SaveData }) {
         </article>
         <article>
           <h3>➕➖ たしひき</h3>
-          <p><b>S{step}</b> {steps[step]}</p>
+          <p>たし算 S{getOpLevel(save.zpd,'add')} ／ ひき算 S{getOpLevel(save.zpd,'sub')}</p>
           <p>最近の一発正答率 <b>{recent === null ? '記録なし' : recent + '%'}</b></p>
           <p>たし算 {add === null ? '―' : add + '%'} ／ ひき算 {sub === null ? '―' : sub + '%'}</p>
         </article>
@@ -109,12 +110,21 @@ export function ParentMastery({ save }: { save: SaveData }) {
         </div>
         <div className="mastery-panel mastery-settings">
           <h3>手動調整</h3>
-          <label>たしひきステップ
-            <select value={save.fixedSansuLevel ?? 'auto'} onChange={(e) => setLevel(e.target.value === 'auto' ? null : Number(e.target.value) as QuestionLevel)}>
-              <option value="auto">おまかせ（自動昇降格）</option>
-              {QUESTION_LEVELS.map((level) => <option key={level} value={level}>S{level} {steps[level]}</option>)}
-            </select>
-          </label>
+          <p>固定は出題だけを変更します。自動に戻すと、それまでの自動Lvから再開します。</p>
+          <label>設定するかけ算の段<select value={editDan} onChange={e=>setEditDan(Number(e.target.value))}>
+            {PLAYABLE_DANS.filter(d=>save.stages[d]?.unlocked).map(d=><option key={d} value={d}>{d}の段</option>)}
+          </select></label>
+          {(['add','sub','mul','div'] as const).map(op=>{
+            const track=getTrack(save.zpd,op,editDan);
+            const name={add:'たし算',sub:'ひき算',mul:editDan+'の段',div:'わり算'}[op];
+            const labels=op==='mul'?['まとまり','とびかぞえ・分解','式を思い出す','かける数の穴埋め']
+              : op==='div'?['等分','いくつ分','式を思い出す','逆算で穴埋め']:steps;
+            return <label key={op}>{name}（自動Lv{track.auto}）
+              <select value={track.fixed ?? 'auto'} onChange={e=>setLevel(op,e.target.value==='auto'?null:Number(e.target.value) as QuestionLevel,editDan)}>
+                <option value="auto">おまかせ（自動昇降格）</option>
+                {levelsFor(op).map(n=><option key={n} value={n}>Lv{n} {labels[n]}</option>)}
+              </select></label>;
+          })}
           <label>四則ミックス量
             <select value={save.sansuMode === 'off' ? 'off' : save.mathMix} onChange={(e) => setMix(e.target.value as MathMix)}>
               {save.sansuMode === 'off' && <option value="off" disabled>OFF（以前の設定）</option>}
