@@ -7,6 +7,8 @@ import { projectFamily, slot } from './project';
 import { familySync, type FamilyStatus } from './sync';
 import type { Daily, Finding, Op, Snapshot } from './schema';
 import './parent-family.css';
+import { CloudPanel } from '../cloud/ui';
+import { kakeCloud } from '../cloud/kakeCloud';
 
 const operation:Record<Op,string>={add:'たし算',sub:'ひき算',mul:'かけ算',div:'わり算'};
 const describeFormula=(s:string)=>s.replace('*',' × ').replace('/',' ÷ ').replace('+',' ＋ ').replace('-',' − ');
@@ -95,6 +97,7 @@ export function FamilyDashboard({save,onClose}:{save:SaveData;onClose:()=>void})
       <div className="kd-ops">{snapshot.ops.map(o=><article key={o.op}><h4>{operation[o.op]} <span>Lv{o.level}</span></h4>
         <FindingList items={o.strengths} label="得意な式"/><FindingList items={o.gaps} label="復習候補"/></article>)}</div>
     </section><Heatmap snapshot={snapshot}/></>:<p role="status">現在の記録は集計できません。元のセーブは変更していません。</p>}
+    <CloudPanel cloud={kakeCloud} names={{kake:'お姉ちゃん（かけモン）'}}/>
     <LinkControls/>
   </section>;
 }

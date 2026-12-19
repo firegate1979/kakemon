@@ -295,6 +295,8 @@ const LOG_LIMIT = 60;
 export type IslandCommandStatus = 'applied'|'duplicate'|'deferred'|'locked'|'invalid'|'storage-error';
 interface GameStore {
   applyIslandCommand:(dan:number,commandId:string)=>IslandCommandStatus;
+  /** Family cloud: replace the save with a merged cloud document (title / home / map only). Never a reset: the epoch is the merged one. */
+  applyCloudMerge:(save:SaveData,envelope:string)=>boolean;
   replay:IslandReplay|null;
   startIslandReplay:(dan:number)=>boolean;
   answerReplay:(turn:number,choice:number,branch?:SugorokuBranch)=>void;
@@ -630,6 +632,14 @@ export const useGame = create<GameStore>()(
       },
       answerReplay:(turn,choice,branch)=>set(({screen,replay,save})=>screen==='quest' && replay
         ? {replay:replayAnswer(replay,save.zpd,turn,choice,Math.random,branch)} : {}),
+      applyCloudMerge:(next,envelope)=>{
+        const {screen}=get();
+        if (screen!=='title' && screen!=='home' && screen!=='map') return false;
+        // Same single-key commit as applyIslandCommand: storage first, then state.
+        try { localStorage.setItem(SAVE_KEY,envelope); precommitted=envelope; } catch { return false; }
+        try { set({save:next,replay:null}); } finally { precommitted=undefined; }
+        return true;
+      },
       applyIslandCommand:(dan,id)=>{
         const {screen,save}=get();
         if (!validCommandId(id) || !isStageDan(dan) || !stageOf(dan).playable) return 'invalid';

@@ -1,5 +1,8 @@
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useSyncExternalStore, type CSSProperties } from 'react';
 import { familySync } from './family/sync';
+import { useCloudGame } from './cloud/kakeBind';
+import { CloudLoading } from './cloud/ui';
+import { cloudLoading } from './cloud/kakeCloud';
 import { chooseBgm, useBgm, useSceneBgm } from './audio/useBgm';
 import { remainderUnlocked, templeUnlocked } from './engine/advanced';
 import { divisionUnlocked } from './engine/division';
@@ -62,6 +65,8 @@ function CurrentScreen() {
  */
 export function App() {
   useEffect(()=>familySync.listen(),[]);
+  useCloudGame();
+  const loadingCloud = useSyncExternalStore(cloudLoading.subscribe, cloudLoading.get);
   const fit = useStageFit();
   const screen = useGame((s) => s.screen);
   const reduced = useGame((s) => s.save.reducedFx);
@@ -95,6 +100,7 @@ export function App() {
             <CurrentScreen />
           </div>
           <FxCanvas />
+          <CloudLoading show={loadingCloud} />
           {advancedTopic && (
             <div className="overlay division-unlock" role="dialog" aria-modal="true" aria-labelledby="advanced-unlock-title">
               <div className={`division-unlock-card${advancedTopic === 'm3' ? ' temple-opening' : ''}`}>

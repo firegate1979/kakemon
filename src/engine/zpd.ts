@@ -8,7 +8,10 @@ export interface Track extends Count {
   byFact: Record<string,Count>;
   byLevel: Partial<Record<QuestionLevel, Count>>;
 }
-export interface Day extends Count { ops: Partial<Record<QuestionOp, Count>> }
+/** facts: that day's per-formula tally ("op:a:b" → n answered / i independent), for the parents' daily report. */
+export interface Day extends Count { ops: Partial<Record<QuestionOp, Count>>; facts?: Record<string, {n: number; i: number}> }
+const FACTS_PER_DAY = 96;
+const factKey = /^(mul|div|add|sub):[1-9]\d{0,2}:[1-9]\d?$/;
 export interface Zpd { tracks: Record<string, Track>; days: Record<string, Day>; occasion: number }
 const ops = ['add', 'sub', 'mul', 'div'] as const;
 export const levelsFor = (op: QuestionOp) => op === 'mul' || op === 'div' ? QUESTION_LEVELS.slice(0,4) : QUESTION_LEVELS;
@@ -54,10 +57,17 @@ export function cleanZpd(v: unknown, legacy: QuestionLevel, oldFixed: QuestionLe
     });
     out.tracks[k]={auto:band(t.auto) ?? 0, fixed:band(t.fixed), cooldown:Math.min(3,nat(t.cooldown)),window,...count(t),byLevel,byFact};
   }
-  for (const day of Object.keys(obj(raw.days)).filter(validDay).sort().slice(-28)) {
+  const kept=Object.keys(obj(raw.days)).filter(validDay).sort().slice(-28);
+  for (const day of kept) {
     const d=obj(obj(raw.days)[day]), sums:Day['ops']={};
     for (const op of ops) if (obj(d.ops)[op]) sums[op]=count(obj(d.ops)[op]);
     out.days[day]={...count(d),ops:sums};
+    // the per-formula tally is only kept for the last 7 played days (small, report-only)
+    if (kept.indexOf(day)>=kept.length-7 && d.facts) {
+      const facts=Object.entries(obj(d.facts)).filter(([k])=>factKey.test(k)).slice(-FACTS_PER_DAY)
+        .map(([k,v])=>{const n=nat(obj(v).n);return [k,{n,i:Math.min(n,nat(obj(v).i))}] as const;}).filter(([,v])=>v.n>0);
+      if (facts.length) out.days[day].facts=Object.fromEntries(facts);
+    }
   }
   return out;
 }
@@ -79,7 +89,10 @@ export function recordZpd(zpd:Zpd, questions:readonly Question[], results:readon
     delete byFact[fact]; byFact[fact]=increment(prev.byFact[fact],independent);
     if (Object.keys(byFact).length>128) delete byFact[Object.keys(byFact)[0]];
     const t={...prev,byFact,...increment(prev,independent),byLevel:{...prev.byLevel,[level]:increment(prev.byLevel[level],independent)}};
-    d={...increment(d,independent),ops:{...d.ops,[op]:increment(d.ops[op],independent)}};
+    const fk=op+':'+fact, tally={...d.facts}, was=tally[fk];
+    delete tally[fk]; tally[fk]={n:(was?.n??0)+1,i:(was?.i??0)+Number(independent)};
+    if (Object.keys(tally).length>FACTS_PER_DAY) delete tally[Object.keys(tally)[0]];
+    d={...increment(d,independent),ops:{...d.ops,[op]:increment(d.ops[op],independent)},facts:tally};
     if (prev.fixed===null && !q.zpdFixed && prev.auto===level) {
       t.window=[...prev.window,{fact:q.a+':'+q.b,independent,occasion}].slice(-8);
       if (t.cooldown>0) t.cooldown--;

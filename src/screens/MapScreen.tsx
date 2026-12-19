@@ -18,6 +18,7 @@ import { prevDan, stageOf, STAGES } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
 import { useStage } from '../layout/StageContext';
 import { MAP_HIT, worldMapLayout } from '../layout/worldMap';
+import { beforePlay } from '../cloud/kakeCloud';
 import { useGame } from '../store/gameStore';
 import { hasSaveData, stageProgress } from '../store/saveData';
 
@@ -60,7 +61,7 @@ export function MapScreen() {
 
   function pick(dan: number) {
     if (open.has(dan)) {
-      selectIsland(dan);
+      beforePlay(() => selectIsland(dan)); // ぼうけんへ: pull the family cloud first
       return;
     }
     if (dan === previewDan) {

@@ -8,6 +8,7 @@ import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
 import { hasSaveData } from '../store/saveData';
 import { ParentMenu } from './ParentMenu';
+import { beforePlay } from '../cloud/kakeCloud';
 
 const LOGO_TAPS = 5;
 const LOGO_WINDOW_MS = 3000;
@@ -47,13 +48,13 @@ export function TitleScreen() {
   const begin = (kind: 'continue' | 'new') => {
     if (!save.bgmAsked) setSoundPrompt(kind);
     else if (kind === 'new') startNewGame();
-    else start();
+    else beforePlay(start);
   };
 
   const answerSoundPrompt = (on: boolean, trusted: boolean) => {
     chooseBgm(on, trusted);
     if (soundPrompt === 'new') startNewGame();
-    else start();
+    else beforePlay(start);
   };
 
   const cast = save.partner
