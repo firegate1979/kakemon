@@ -7,6 +7,7 @@ import { useStage } from '../layout/StageContext';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
 import { hasSaveData } from '../store/saveData';
+import { ParentHoldButton } from '../components/ParentHoldButton';
 import { ParentMenu } from './ParentMenu';
 import { beforePlay } from '../cloud/kakeCloud';
 
@@ -64,6 +65,7 @@ export function TitleScreen() {
   return (
     <div className={`screen title-screen${hasSave ? ' title-has-save' : ''}`}>
       <Backdrop variant="day" />
+      <ParentHoldButton onOpen={() => { if (!confirmNew && !soundPrompt && !menu) setMenu(true); }} />
       <div className="title-logo" onPointerDown={onLogo} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}>
         <svg viewBox="0 0 760 240" width={760} height={240} aria-label="かけモン">
           <defs>

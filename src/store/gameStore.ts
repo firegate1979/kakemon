@@ -15,7 +15,7 @@ import { recordMissedFacts, recordTimes, type QuickPace } from '../engine/battle
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { MONS, PARTNERS, rarityOf, wildRarityOf, ZUKAN_TOTAL, type PartnerStage, type PartnerKey } from '../data/monsters';
-import { CONTINENT_ORDER, isStageDan, nextPlayableDan, stageOf } from '../data/stages';
+import { CONTINENT_ORDER, isStageDan, nextPlayableDan, STAGE_ORDER, stageOf } from '../data/stages';
 import type { BattleMode, BattleState } from '../engine/battle';
 import { waveRemainingHp } from '../engine/battle';
 import { dayKey, drawDailyGacha as drawDailyGachaEngine, drawWithTicket, grantDaily, type DailyGrant } from '../engine/daily';
@@ -34,6 +34,7 @@ import {
   calculationTile,
   type CalculationTile,
   pickSugorokuAlly,
+  QUEST_STEPS,
   questCleared,
   rollDice,
   STRONG_MOYA_BONUS,
@@ -78,7 +79,7 @@ import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engi
 import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
 import { selectDefeatAdvice, type DefeatAdvice } from '../engine/defeatAdvice';
-import type { MasteryMap, Question, QuestionLevel, QuestionResult } from '../engine/types';
+import { MULTIPLIERS, type MasteryMap, type Question, type QuestionLevel, type QuestionResult } from '../engine/types';
 import {
   validCommandId,
   bossOpen,
@@ -341,6 +342,8 @@ interface GameStore {
   rollSugorokuDice: (opts?: { branch?: SugorokuBranch; rng?: Rng }) => SugorokuRollOutcome | null;
   /** 保護者メニュー: しまを 手で ひらく（あそべる しま だけ）。ひらけたら true */
   unlockIsland: (dan: number) => boolean;
+  /** 保護者メニュー: 指定の島より前の島をクリア済み（ぬし撃破・卒業）にして、この島から始める。 */
+  startFromIsland: (dan: number) => boolean;
   claimCalculationTile: (node: SugorokuNodeId, result: QuestionResult, question?: Question) => number;
   celebrateDivision: () => void;
   /** venue を わたさない時は ぼうけんマップの マス 1（いままでと 同じ つよさ） */
@@ -848,6 +851,75 @@ export const useGame = create<GameStore>()(
         const { save } = get();
         if (!isStageDan(dan) || !stageOf(dan).playable || stageProgress(save, dan).unlocked) return false;
         set({ save: { ...save, stages: { ...save.stages, [dan]: { ...stageProgress(save, dan), unlocked: true } } } });
+        return true;
+      },
+
+      startFromIsland: (dan) => {
+        const { save } = get();
+        if (!save.partner || !isStageDan(dan) || !stageOf(dan).playable) return false;
+        const idx = STAGE_ORDER.indexOf(dan);
+        if (idx < 0) return false;
+        const prevDans = STAGE_ORDER.slice(0, idx).filter((d) => stageOf(d).playable);
+        const stages: SaveData['stages'] = { ...save.stages };
+        const masteryByDan: SaveData['masteryByDan'] = { ...save.masteryByDan };
+        const introSet = new Set(save.introDans);
+
+        for (const prev of prevDans) {
+          const curStage = stageProgress(save, prev);
+          stages[prev] = {
+            ...curStage,
+            unlocked: true,
+            adventureStarted: true,
+            wall3: true,
+            wall6: true,
+            bossUnlocked: true,
+            bossDefeated: true,
+            graduationCelebrated: true,
+            questBest: Math.max(curStage.questBest ?? 0, QUEST_STEPS),
+            sugorokuNode: SUGOROKU_GOAL,
+          };
+          introSet.add(prev);
+          const curMastery = masteryOf(save, prev);
+          const nextMastery: MasteryMap = { ...curMastery };
+          for (const b of MULTIPLIERS) {
+            const cell = curMastery[b];
+            nextMastery[b] = {
+              seen: cell?.seen ?? 0,
+              correct: cell?.correct ?? 0,
+              wrong: cell?.wrong ?? 0,
+              level: Math.max(cell?.level ?? 0, 2) as 0 | 1 | 2,
+              levelSession: cell?.levelSession ?? 0,
+            };
+          }
+          masteryByDan[prev] = nextMastery;
+        }
+
+        const targetStage = stageProgress(save, dan);
+        stages[dan] = {
+          ...targetStage,
+          unlocked: true,
+          ...(!targetStage.bossDefeated && !targetStage.sugorokuNode ? { sugorokuNode: SUGOROKU_START } : {}),
+        };
+
+        const bonusReceipt = 'starter-skip-bonus-v1';
+        const bonusTarget = 150;
+        const needsBonus = prevDans.length > 0 && save.totalMedals < bonusTarget && !save.islandCommandReceipts.includes(bonusReceipt);
+        const bonus = needsBonus ? Math.max(0, bonusTarget - save.totalMedals) : 0;
+        const islandCommandReceipts = needsBonus ? [...save.islandCommandReceipts, bonusReceipt] : save.islandCommandReceipts;
+
+        set({
+          replay: null,
+          save: {
+            ...save,
+            currentDan: dan,
+            stages,
+            masteryByDan,
+            introDans: [...introSet],
+            medals: save.medals + bonus,
+            totalMedals: save.totalMedals + bonus,
+            islandCommandReceipts,
+          },
+        });
         return true;
       },
 

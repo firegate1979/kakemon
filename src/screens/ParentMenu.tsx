@@ -3,7 +3,7 @@ import { ParentMastery } from './ParentMastery';
 import { shopItem } from '../engine/shop';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
-import { PLAYABLE_DANS, stageOf } from '../data/stages';
+import { PLAYABLE_DANS, STAGE_ORDER, stageOf } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
 import { masteredCount } from '../engine/mastery';
 import { MULTIPLIERS } from '../engine/types';
@@ -34,6 +34,10 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const undoLastFusion = useGame((s) => s.undoLastFusion);
   const importSave = useGame((s) => s.importSave);
   const unlockIsland = useGame((s) => s.unlockIsland);
+  const startFromIsland = useGame((s) => s.startFromIsland);
+  const [confirmSkipDan, setConfirmSkipDan] = useState<number | null>(null);
+  const [skipNote, setSkipNote] = useState('');
+  const [skipTargetDan, setSkipTargetDan] = useState<number>(2);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
   // バックアップ: 書き出した JSON（コピー用）・読みこむ JSON（はりつけ）・読みこみ前の かくにん
@@ -291,7 +295,86 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
             </div>
             <div className="parent-row parent-row-islands">
               <div>
-                <b>しまを ひらく</b>
+                <b>前の島をクリア済みにして、次の島から始める</b>
+                <p>すでにできるようになった前の島を正式に「ぬし撃破・卒業扱い」にし、所持モンスターやメダルはそのまま次の島から冒険を始めます。わり算解放条件（2と5の段のぬし撃破）も正しく引き継がれ、家族クラウドへ自動同期されます。</p>
+                {!save.partner && <p className="parent-skip-warn">※ はじめての端末では、さきに「はじめる」でパートナーを選んでから使ってください。</p>}
+              </div>
+              <div className="parent-skip-box">
+                <button
+                  type="button"
+                  className="btn btn-small btn-primary parent-skip-preset"
+                  disabled={!save.partner}
+                  onClick={() => {
+                    setSkipNote('');
+                    setConfirmSkipDan(2);
+                  }}
+                >
+                  🚀 1・10・5の段をクリア済みにして「2の段の島」から始める
+                </button>
+                <div className="parent-skip-custom">
+                  <label htmlFor="parent-skip-select">別の島から始める：</label>
+                  <select
+                    id="parent-skip-select"
+                    value={skipTargetDan}
+                    onChange={(e) => {
+                      setSkipTargetDan(Number(e.target.value));
+                      setSkipNote('');
+                    }}
+                    disabled={!save.partner}
+                  >
+                    {PLAYABLE_DANS.filter((d) => STAGE_ORDER.indexOf(d) > 0).map((d) => (
+                      <option key={d} value={d}>
+                        {d}の段の島（前: {STAGE_ORDER.slice(0, STAGE_ORDER.indexOf(d)).filter((p) => stageOf(p).playable).join('・')}）
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    disabled={!save.partner}
+                    onClick={() => {
+                      setSkipNote('');
+                      setConfirmSkipDan(skipTargetDan);
+                    }}
+                  >
+                    ここより前をクリア済みにする
+                  </button>
+                </div>
+                {confirmSkipDan !== null && (
+                  <div className="parent-skip-confirm" role="alert">
+                    <p>
+                      <b>
+                        {STAGE_ORDER.slice(0, STAGE_ORDER.indexOf(confirmSkipDan)).filter((p) => stageOf(p).playable).join('・')}の段をクリア済みにして、
+                        {confirmSkipDan}の段の島から始めますか？
+                      </b>
+                    </p>
+                    <span className="parent-confirm">
+                      <button
+                        type="button"
+                        className="btn btn-small btn-primary"
+                        onClick={() => {
+                          const target = confirmSkipDan;
+                          const prevList = STAGE_ORDER.slice(0, STAGE_ORDER.indexOf(target)).filter((p) => stageOf(p).playable);
+                          if (startFromIsland(target)) {
+                            setSkipNote(`✅ ${prevList.join('・')}の段をクリア済みにして、${target}の段の島から始められるようにしました！`);
+                          }
+                          setConfirmSkipDan(null);
+                        }}
+                      >
+                        実行する
+                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => setConfirmSkipDan(null)}>
+                        やめる
+                      </button>
+                    </span>
+                  </div>
+                )}
+                {skipNote !== '' && <p className="parent-skip-note">{skipNote}</p>}
+              </div>
+            </div>
+            <div className="parent-row parent-row-islands">
+              <div>
+                <b>しまを ひらく（個別）</b>
                 <p>ふつうは前の島のぬしを倒すと開きます。先の段を練習したいときに手動で開けます（開いた島は閉じません）。</p>
               </div>
               <span className="parent-islands">

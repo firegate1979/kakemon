@@ -21,6 +21,8 @@ import { clamp } from '../layout/stage';
 import { Mon } from '../monsters/Mon';
 import { useGame } from '../store/gameStore';
 import { defeatedBossIds, partyMine } from '../store/saveData';
+import { ParentHoldButton } from '../components/ParentHoldButton';
+import { ParentMenu } from './ParentMenu';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -49,6 +51,7 @@ export function HomeScreen() {
   const tomorrow = tomorrowTheme(today, arithmeticEnabled);
   const dPhase = dungeonPhase(save, today, save.sessionCount > 0);
   const [dungeonOpen, setDungeonOpen] = useState(false);
+  const [parentMenu, setParentMenu] = useState(false);
   const enterDungeon = () => startBattle('adventure', { kind: 'dungeon', theme: theme.id, day: today, practice: dPhase === 'cleared' });
   // がったい: いますぐ しんか できる / ポイントを ためられる
   const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus).length > 0;
@@ -74,9 +77,12 @@ export function HomeScreen() {
     <div className="screen home-screen">
       <Backdrop variant="day" theme={island.theme} />
       <header className="home-head">
-        <button className="home-title outlined" onClick={() => go('title')}>
-          {island.name}
-        </button>
+        <div className="home-head-left">
+          <button className="home-title outlined" onClick={() => go('title')}>
+            {island.name}
+          </button>
+          <ParentHoldButton className="parent-hold-home" onOpen={() => setParentMenu(true)} />
+        </div>
         <div className="home-currencies">
           <ShopMedals value={save.medals} />
           <span className="home-shards">🌈 しんわの かけら <b>{save.mythShards}</b></span>
@@ -323,6 +329,7 @@ export function HomeScreen() {
           </div>
         </div>
       )}
+      {parentMenu && <ParentMenu onClose={() => setParentMenu(false)} />}
     </div>
   );
 }
