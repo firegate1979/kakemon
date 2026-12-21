@@ -130,8 +130,10 @@ export function kakeAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = gl
     cards(_s, d) {
       const s = toSave(d);
       if (!s) return [];
-      const now = new Date(), y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
-      return [kakeCard(s, dayLabel(y)), kakeCard(s, dayLabel(now))].filter(Boolean) as never;
+      // today, yesterday and the day before (the Worker accepts ≤ 3 cards from
+      // that window): play synced a day or two late still reaches the report.
+      const now = new Date(), back = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12);
+      return [kakeCard(s, dayLabel(back(2))), kakeCard(s, dayLabel(back(1))), kakeCard(s, dayLabel(now))].filter(Boolean) as never;
     },
     view(_s, d) { const s = toSave(d); try { return s ? projectFamily(s) : null; } catch { return null; } },
     safe: () => hooks.safe(),

@@ -724,6 +724,18 @@
   min-width: 0;
 }
 
+/* タイトル: 保護者ボタン＋クラウド状態バッジを 左上に ならべる */
+.parent-corner {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+}
+
 .parent-hold-btn.parent-hold-home {
   position: static;
   flex: none;

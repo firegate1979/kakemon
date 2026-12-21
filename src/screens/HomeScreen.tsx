@@ -23,6 +23,8 @@ import { useGame } from '../store/gameStore';
 import { defeatedBossIds, partyMine } from '../store/saveData';
 import { ParentHoldButton } from '../components/ParentHoldButton';
 import { ParentMenu } from './ParentMenu';
+import { kakeCloud } from '../cloud/kakeCloud';
+import { CloudBadge } from '../cloud/ui';
 import { useToday } from '../store/useToday';
 
 export function HomeScreen() {
@@ -82,6 +84,7 @@ export function HomeScreen() {
             {island.name}
           </button>
           <ParentHoldButton className="parent-hold-home" onOpen={() => setParentMenu(true)} />
+          <CloudBadge cloud={kakeCloud} />
         </div>
         <div className="home-currencies">
           <ShopMedals value={save.medals} />

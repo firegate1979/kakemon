@@ -114,3 +114,45 @@ test('2 iPads: かけモン continues on the other iPad, and offline play on bot
   await A.ctx.close();
   await B.ctx.close();
 });
+
+test('cloud badge next to 「おうちのひと」: not logged in → tap → waiting → approved by itself → local play uploaded', async ({ browser, baseURL }) => {
+  const cloud = fakeCloud(ORIGIN);
+  // Played on this home-screen app only (never logged in): must reach the cloud the moment it logs in.
+  const A = await ipad(browser, cloud, baseURL!, { ...freshSave(), partner: 'fire' as SaveData['partner'], introDans: [1], medals: 12, totalMedals: 12, sessionCount: 2 });
+  const badge = A.page.getByTestId('cloud-badge');
+  await expect(badge).toHaveAttribute('data-cloud-badge', 'off');
+  await expect(badge).toHaveText(/クラウド未ログイン/);
+  await expect(badge).toBeInViewport();
+  if (SHOTS) { await A.page.waitForTimeout(1200); await A.page.screenshot({ path: `${SHOTS}/kake-badge-title-off.png` }); }
+  const popup = A.page.context().waitForEvent('page');
+  await tap(badge);
+  await (await popup).close();
+  await expect(badge).toHaveAttribute('data-cloud-badge', 'pending');
+  await expect(badge).toHaveText(/ログイン承認待ち/);
+  if (SHOTS) { await A.page.waitForTimeout(1200); await A.page.screenshot({ path: `${SHOTS}/kake-badge-title-pending.png` }); }
+  cloud.approveAll();                                    // approved in Safari / LINE WORKS: no button press here
+  await expect(badge).toHaveAttribute('data-cloud-badge', 'ok', { timeout: 10000 });
+  await expect(badge).toHaveText(/同期OK/);
+  await expect.poll(() => doc(cloud)?.medals, { timeout: 15000 }).toBe(12);
+  if (SHOTS) { await A.page.waitForTimeout(1200); await A.page.screenshot({ path: `${SHOTS}/kake-badge-title-ok.png` }); }
+  await A.page.evaluate(() => window.game.setState({ screen: 'home' }));
+  await expect(A.page.getByTestId('cloud-badge')).toHaveText(/同期OK/);
+  await expect(A.page.getByTestId('cloud-badge')).toBeInViewport();
+  if (SHOTS) { await A.page.waitForTimeout(1200); await A.page.screenshot({ path: `${SHOTS}/kake-badge-home-ok.png` }); }
+  // a result / map screen push: no calm screen needed
+  await A.page.evaluate(() => window.game.setState({ screen: 'result' }));
+  await commit(A.page, '({medals: s.medals + 5, totalMedals: s.totalMedals + 5})');
+  await expect.poll(() => doc(cloud)?.medals, { timeout: 15000 }).toBe(17);
+  await A.ctx.close();
+});
+
+test('cloud badge on the home screen while not logged in', async ({ browser, baseURL }) => {
+  const cloud = fakeCloud(ORIGIN);
+  const A = await ipad(browser, cloud, baseURL!, { ...freshSave(), partner: 'fire' as SaveData['partner'], introDans: [1] });
+  await A.page.evaluate(() => window.game.setState({ screen: 'home' }));
+  const badge = A.page.getByTestId('cloud-badge');
+  await expect(badge).toHaveAttribute('data-cloud-badge', 'off');
+  await expect(badge).toBeInViewport();
+  if (SHOTS) { await A.page.waitForTimeout(1200); await A.page.screenshot({ path: `${SHOTS}/kake-badge-home-off.png` }); }
+  await A.ctx.close();
+});

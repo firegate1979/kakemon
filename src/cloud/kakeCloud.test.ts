@@ -142,4 +142,12 @@ describe('かけモン family cloud', () => {
     expect(Object.keys(card).sort()).toEqual(['clears', 'dan', 'day', 'events', 'ind', 'ops', 'strong', 'v', 'weak']);
     expect(kakeCard(s, '2000-01-01')).toBeNull();
   });
+
+  it('sends the cards of today, yesterday and the day before (play synced two days late still reaches the report)', () => {
+    const now = new Date(), back = (n: number) => dayLabel(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12));
+    let s = freshSave();
+    for (const day of [back(3), back(2), back(1), back(0)]) s = {...s, zpd: recordZpd(s.zpd, [q(7, 8)], [res(8, true)], day)};
+    const cards = kakeAdapter({safe: () => true, apply: () => true}, {getItem: () => null}, ORIGIN).cards('kake', s as never);
+    expect(cards.map(c => c.day)).toEqual([back(2), back(1), back(0)]);   // ≤ 3: the Worker's limit and window
+  });
 });
