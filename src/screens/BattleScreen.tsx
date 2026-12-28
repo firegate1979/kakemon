@@ -3,6 +3,7 @@ import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
 import { useSceneBgm, useThinkingBgm } from '../audio/useBgm';
 import { advancedFact, answerLabel, correctChoice, isOmiyage, remainderChoice, remainderUnlocked, templeUnlocked } from '../engine/advanced';
+import {observeBattleAnswer} from '../festival/reportQueue';
 import { OmiyageDiagram } from '../components/OmiyageDiagram';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
 import { dungeonDans, frontierDan, guestFor } from '../engine/challenge';
@@ -240,6 +241,12 @@ export function BattleScreen() {
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const animStartRef = useRef(0);
   const shownAtRef = useRef(0);
+  const timingVisible=useRef(false);
+  useEffect(()=>{
+    const pauseTiming=()=>{if(document.hidden)timingVisible.current=false};
+    document.addEventListener('visibilitychange',pauseTiming);
+    return ()=>document.removeEventListener('visibilitychange',pauseTiming);
+  },[]);
   const inputUnlockedAfterRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const finishedRef = useRef(false);
@@ -462,6 +469,7 @@ export function BattleScreen() {
     setFever(s.feverLeft > 0);
     setReady(false);
     shownAtRef.current = performance.now();
+    timingVisible.current=!document.hidden;
     later(() => setReady(true), ANSWER_LOCK_MS);
     setPhase('ask');
   };
@@ -1356,6 +1364,7 @@ export function BattleScreen() {
     setHealPop(null);
     setBarrierPop(null);
     const before = battleRef.current;
+    const answered=currentQuestion(before);
     const preField = activeField(before);
     const hitTarget = targetEnemyIndex(before);
     const { state, event } = answer(before, choice, {
@@ -1364,6 +1373,9 @@ export function BattleScreen() {
       encounter: isEncounter(currentQuestion(before)),
       quickThresholdMs: quickThreshold(currentQuestion(before), save.quickPace, save.personalTimes),
     });
+    if(!before.misses&&!before.hintUsed&&!hintOpen&&!answered.guest&&answered.choices.includes(choice)){
+      observeBattleAnswer(save.familyResetEpoch,answered,choice,timingVisible.current?now-shownAtRef.current:undefined);
+    }
     setMissStreak(state.misses);
     if (event.type === 'hit') setCounterSlot(null);
     battleRef.current = state;

@@ -5,6 +5,8 @@
 // more than the short start-up budget, and a server without the v2 routes
 // (HTTP 404) silently leaves the game on local saves.
 import { deepEqual, dominates, merge3, stripLocal, type Rules } from './merge3';
+import type {CogReport} from '../festival/anchors';
+const cogReportPath='/sync/v2/cog/report';
 
 export type CloudApp = 'kaiser'|'kake'|'io';
 export type Doc = Record<string, unknown>;
@@ -26,6 +28,7 @@ export interface CloudAdapter {
   /** Remote changes may only replace local state on a calm screen. */
   safe(slot: string): boolean;
   applied?(slot: string): void;
+  afterSync?():void;
   /** An already paired v1 device: its key upgrades to v2 without a new login. */
   legacy?(): Promise<{deviceId: string; slot: string; key: CryptoKey}|undefined>;
 }
@@ -163,7 +166,7 @@ export class CloudSave {
         cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', ...(keepalive ? {keepalive} : {})});
     } catch { throw new HttpError(0, 'offline'); }
     finally { clearTimeout(timer); }
-    if (response.status === 404) {
+    if (response.status === 404 && path!==cogReportPath) {
       // An older Worker without v2: stay local, retry later. No error screen.
       this.serverState = 'missing';
       this.missingUntil = Date.now() + 5 * 60 * 1000;
@@ -175,7 +178,7 @@ export class CloudSave {
       const code = json && typeof json === 'object' && typeof (json as {code?: unknown}).code === 'string' ? (json as {code: string}).code : undefined;
       throw new HttpError(response.status, code);
     }
-    this.serverState = 'v2';
+    if(path!==cogReportPath)this.serverState = 'v2';
     if (!json || typeof json !== 'object' || Array.isArray(json)) throw new HttpError(502, 'service');
     return json as Record<string, unknown>;
   }
@@ -322,6 +325,7 @@ export class CloudSave {
           : await this.syncNow(slot);
         // Uploaded (also mid-round, 'deferred'): nothing left to send until the next commit.
         if ((r.state === 'synced' || r.state === 'deferred') && !this.again.has(slot) && !this.timers.has(slot)) this.dirty.delete(slot);
+        if(r.state==='synced'||r.state==='deferred')this.adapter.afterSync?.();
         return r;
       } finally {
         this.busyCount--;
@@ -332,6 +336,18 @@ export class CloudSave {
     })();
     this.running.set(slot, work);
     return work;
+  }
+
+  async sendCogReport(make:(device:string)=>CogReport|undefined) {
+    try{
+      if(!this.enabled||globalThis.navigator?.onLine===false)return;
+      const device=await this.activeDevice();
+      if(!device?.deviceId)return;
+      const report=make(device.deviceId);
+      if(!report||!this.adapter.slots.includes(report.slot))return;
+      const r=await this.post(cogReportPath,{...report,app:this.adapter.app,deviceId:device.deviceId},device.key);
+      if(r.ok===true&&(r.state==='accepted'||r.state==='superseded'))return r.state;
+    }catch{/* Retry after a later save sync; this request has its own receipt. */}
   }
 
   private async syncNow(slot: string): Promise<SyncResult> {

@@ -1,4 +1,5 @@
 import { cleanZpd, freshZpd, type Zpd } from '../engine/zpd';
+import {readFestivalReceipt,type FestivalReceipt} from '../festival/schedule';
 import { CHALLENGER_GOAL, isGraduated } from '../engine/challenge';
 import { cleanShop, freshShop, legacyShopAccess, type ShopState } from '../engine/shop';
 import { cleanReviewCare, freshReviewCare, type ReviewCare } from '../engine/reviewCare';
@@ -103,6 +104,7 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   zpd: Zpd;
   islandCommandReceipts: string[];
   familyResetEpoch: number;
+  festivalReceipt?: FestivalReceipt;
   shop: ShopState;
   challengerStars: number;
   saveVersion: number;
@@ -617,6 +619,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     zpd: cleanZpd(rest.zpd, cleanSansu(rest.sansu, beforeSansuStages).level,
       QUESTION_LEVELS.includes(rest.fixedSansuLevel as QuestionLevel) ? rest.fixedSansuLevel! : null),
     familyResetEpoch: Number.isSafeInteger(rest.familyResetEpoch) ? count(rest.familyResetEpoch) : 0,
+    festivalReceipt:readFestivalReceipt(rest.festivalReceipt),
     islandCommandReceipts: Array.isArray(rest.islandCommandReceipts) ? [...new Set(rest.islandCommandReceipts.filter(validCommandId))] : [],
     bgmAsked: rest.bgmAsked === true,
     bgmMusicOn: rest.bgmMusicOn !== false,

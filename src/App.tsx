@@ -12,6 +12,7 @@ import { BattleScreen } from './screens/BattleScreen';
 import { ChooseScreen } from './screens/ChooseScreen';
 import { EvolveScreen } from './screens/EvolveScreen';
 import { FusionScreen } from './screens/FusionScreen';
+import { FestivalScreen } from './screens/FestivalScreen';
 import { GachaScreen } from './screens/GachaScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { IntroScreen } from './screens/IntroScreen';
@@ -56,6 +57,8 @@ function CurrentScreen() {
       return <PartyScreen />;
     case 'fusion':
       return <FusionScreen />;
+    case 'festival':
+      return <FestivalScreen />;
   }
 }
 
@@ -75,7 +78,7 @@ export function App() {
   const localBgm = screen === 'battle' || screen === 'home' || screen === 'gacha' || screen === 'evolve' || screen === 'fusion';
   useSceneBgm(localBgm ? null : 'home');
   const celebrate = useGame((s) => s.celebrateDivision);
-  const showDivision = useGame((s) => !s.save.divisionCelebrated && divisionUnlocked(s.save.stages)) && screen !== 'title';
+  const showDivision = useGame((s) => !s.save.divisionCelebrated && divisionUnlocked(s.save.stages)) && screen !== 'title'&&screen!=='festival';
 
   const celebrateAdvanced = useGame((s) => s.celebrateAdvanced);
   const unlockedTopic = useGame(({ save }) => !save.advanced.d3Celebrated && remainderUnlocked(save) ? 'd3'

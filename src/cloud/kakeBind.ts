@@ -6,7 +6,7 @@ import { bindKakeCloud, kakeCloud } from './kakeCloud';
 
 const calm = (screen: string) => screen === 'title' || screen === 'home' || screen === 'map';
 /** A battle (questions) is on screen: a screen change into it starts no cloud request. */
-const playing = (screen: string) => screen === 'battle';
+const playing = (screen: string) => screen === 'battle'||screen==='festival';
 
 export function useCloudGame() {
   useEffect(() => {

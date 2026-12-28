@@ -21,7 +21,6 @@ const cellStates = [
 
 const steps = ['10のなかま', 'さくらんぼ暗算', '10のたば', '2桁 くり上がり・下がりなし', '2桁 くり上がり・下がりあり', '3桁への入口'];
 
-const rate = (scores: boolean[]) => scores.length ? Math.round(scores.filter(Boolean).length / scores.length * 100) : null;
 
 export function ParentMastery({ save }: { save: SaveData }) {
   const [grid, setGrid] = useState<'kuku' | 'division' | 'omiyage'>('kuku');
@@ -45,9 +44,6 @@ export function ParentMastery({ save }: { save: SaveData }) {
   const masteredDivision = MULTIPLIERS.reduce((sum, dan) => sum + masteredCount(save.divMasteryByDan[dan] ?? {}), 0);
   const divisionStep = divDans.length === 0 ? '未解禁' : divDans.some((dan) => ![1, 2, 5, 10].includes(dan)) ? 'D2'
     : divDans.some((dan) => MULTIPLIERS.some((b) => save.divMasteryByDan[dan]?.[b]?.seen)) ? 'D1' : 'D0';
-  const recent = rate(save.sansu.recent);
-  const add = rate(save.sansu.byOp?.add ?? []);
-  const sub = rate(save.sansu.byOp?.sub ?? []);
   const region = (label: string, dans: number[]) => (
     <p>{label} <b>クリア {dans.filter((dan) => save.stages[dan]?.bossDefeated).length}/{dans.length}</b>
       {' ・ '}卒業 {dans.filter((dan) => isGraduated(save, dan)).length}/{dans.length}</p>
@@ -66,8 +62,8 @@ export function ParentMastery({ save }: { save: SaveData }) {
         <article>
           <h3>➕➖ たしひき</h3>
           <p>たし算 S{getOpLevel(save.zpd,'add')} ／ ひき算 S{getOpLevel(save.zpd,'sub')}</p>
-          <p>最近の一発正答率 <b>{recent === null ? '記録なし' : recent + '%'}</b></p>
-          <p>たし算 {add === null ? '―' : add + '%'} ／ ひき算 {sub === null ? '―' : sub + '%'}</p>
+          <p>最近の出題 <b>{save.sansu.recent.length}問</b></p>
+          <p>たし算 {save.sansu.byOp?.add?.length??0}問 ／ ひき算 {save.sansu.byOp?.sub?.length??0}問</p>
         </article>
         <article>
           <h3>➗ わり算</h3>

@@ -12,6 +12,7 @@ import { committedSave, dayLabel, localSaveKey, projectFamily } from '../family/
 import { device } from '../family/store';
 import { mergeSave, SAVE_VERSION, type SaveData } from '../store/saveData';
 import { getTrack } from '../engine/zpd';
+import {flushFestivalReports} from '../festival/reportQueue';
 
 export const FAMILY_ORIGIN = 'https://mojikazu-family-woff.kichijoji-osaki-clinic.workers.dev';
 // Same build variable as the v1 family link (src/family/sync.ts), so both talk to one Worker.
@@ -43,6 +44,7 @@ export const kakeRules: Rules = [
   // totals and currencies (R + this device's change since the last sync, never below 0)
   ['sessionCount', 'add'], ['totalMedals', 'add'], ['gachaCount', 'add'],
   ['medals', 'add'], ['dice', 'add'], ['dailyTickets', 'add'], ['mythShards', 'add'],
+  ['festivalReceipt.day','max'], ['festivalReceipt.cycle','max'],
   ...mastery('masteryByDan'), ...mastery('divMasteryByDan'), ...mastery('advanced.d3'), ...mastery('advanced.m3'),
   ['reviewCare.completed', 'add'], ['reviewCare.lastPlayed.*', 'max'], ['reviewCare.setbacks', 'lww'],
   // adaptive difficulty: evidence adds up, the controller state follows the newest activity
@@ -146,7 +148,9 @@ export function kakeAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = gl
 }
 
 let hooks: Hooks = {safe: () => false, apply: () => false};
-export const kakeCloud = new CloudSave(kakeAdapter({safe: () => hooks.safe(), apply: (s, e) => hooks.apply(s, e)}), ORIGIN);
+const adapter=kakeAdapter({safe:()=>hooks.safe(),apply:(s,e)=>hooks.apply(s,e)});
+adapter.afterSync=()=>{void flushFestivalReports(kakeCloud)};
+export const kakeCloud=new CloudSave(adapter,ORIGIN);
 export function bindKakeCloud(next: Hooks) { hooks = next; }
 
 // ---------------------------------------------------------------- start gate

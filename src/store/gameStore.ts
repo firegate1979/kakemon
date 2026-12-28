@@ -1,5 +1,8 @@
 import { newReplay, replayAnswer, type IslandReplay } from '../engine/islandReplay';
 import { getTrack, recordZpd, setZpdFixed } from '../engine/zpd';
+import {festivalDay,festivalOffer,festivalReward} from '../festival/schedule';
+import {skippedFestival,queueFestival} from '../festival/reportQueue';
+import type {Form,Probe} from '../festival/anchors';
 import type { QuestionOp } from '../engine/types';
 import { adventureMedalCap, adventureMedals, challengeReward, dungeonDans, eligibleRematch, frontierDan, isGraduated, landfallMon, scoutDan } from '../engine/challenge';
 import { recordReviewCare, sosDans, SOS_MEDAL_CAP } from '../engine/reviewCare';
@@ -103,7 +106,7 @@ import {
 
 export { freshSave, type PlayRecord, type SaveData };
 
-export type Screen = 'shop' | 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion';
+export type Screen = 'shop' | 'title' | 'choose' | 'intro' | 'home' | 'map' | 'quest' | 'battle' | 'result' | 'gacha' | 'evolve' | 'zukan' | 'party' | 'fusion' | 'festival';
 
 /**
  * バトルの ばしょ（保存しない）。出題・おぼえ度の 判定は どこでも 同じ。かわるのは てきの つよさと ごほうび だけ。
@@ -295,6 +298,9 @@ const LOG_LIMIT = 60;
 
 export type IslandCommandStatus = 'applied'|'duplicate'|'deferred'|'locked'|'invalid'|'storage-error';
 interface GameStore {
+  festivalForm?:Form;
+  startFestival:()=>void;
+  finishFestival:(epoch:number,probe:Probe)=>boolean;
   applyIslandCommand:(dan:number,commandId:string)=>IslandCommandStatus;
   /** Family cloud: replace the save with a merged cloud document (title / home / map only). Never a reset: the epoch is the merged one. */
   applyCloudMerge:(save:SaveData,envelope:string)=>boolean;
@@ -567,6 +573,26 @@ export const useGame = create<GameStore>()(
       battlePowerUp: false,
       battleRevenge: false,
       save: freshSave(),
+
+      startFestival:()=>{
+        const {screen,save}=get();
+        if(screen!=='home')return;
+        const form=festivalOffer(save,skippedFestival(save.familyResetEpoch));
+        if(form)set({screen:'festival',festivalForm:form});
+      },
+      finishFestival:(epoch,probe)=>{
+        const {screen,save,festivalForm}=get();
+        const day=festivalDay();
+        if(screen!=='festival'||save.familyResetEpoch!==epoch||festivalForm!==probe.form)return false;
+        if(save.festivalReceipt&&day-save.festivalReceipt.day<14)return false;
+        const next={...save,medals:save.medals+festivalReward,festivalReceipt:{day,cycle:(save.festivalReceipt?.cycle??0)+1}};
+        const envelope=JSON.stringify({state:{save:next},version:1});
+        try {localStorage.setItem(SAVE_KEY,envelope);precommitted=envelope;}
+        catch {return false;}
+        try {set({save:next});queueFestival(epoch,probe);}
+        finally {precommitted=undefined;}
+        return true;
+      },
 
       go: (screen) =>
         set((s) => ({

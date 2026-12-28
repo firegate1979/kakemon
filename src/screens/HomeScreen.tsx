@@ -26,6 +26,7 @@ import { ParentMenu } from './ParentMenu';
 import { kakeCloud } from '../cloud/kakeCloud';
 import { CloudBadge } from '../cloud/ui';
 import { useToday } from '../store/useToday';
+import {FestivalInvite} from './FestivalScreen';
 
 export function HomeScreen() {
   const save = useGame((s) => s.save);
@@ -333,6 +334,7 @@ export function HomeScreen() {
         </div>
       )}
       {parentMenu && <ParentMenu onClose={() => setParentMenu(false)} />}
+      {!parentMenu&&!dungeonOpen&&<FestivalInvite/>}
     </div>
   );
 }
