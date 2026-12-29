@@ -8,7 +8,7 @@ import { guestFor, scoutDan } from './challenge';
 import { divisionQuestion } from './division';
 import { initialMastery } from './mastery';
 import { makeQuestion } from './questions';
-import { dueDans, recordReviewCare, sosDans } from './reviewCare';
+import { dueDans, isDue, recordReviewCare, reviewInterval, sosDans } from './reviewCare';
 import { seededRng } from './rng';
 import { recordSansu, sansuQuestion } from './sansu';
 import { buildAdventure } from './session';
@@ -33,17 +33,53 @@ describe('四則ミックスと復習', () => {
     const save = freshSave();
     for (const dan of [1, 10, 5]) Object.assign(save.stages[dan], { unlocked: true, bossDefeated: true, graduationCelebrated: true });
     const questions = [makeQuestion(3, 3, seededRng(1), 3), divisionQuestion(2, 3, seededRng(2))];
-    for (let i = 0; i < 6; i++) save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, 2, true, null, null);
+    const results = questions.map((q) => ({ b: q.b, firstTryCorrect: true, usedHint: false }));
+    for (let i = 0; i < 6; i++) save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, results, true, null, null);
     expect(sosDans(save)).toEqual([]);
-    save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, 2, false, null, null);
+    save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, results, false, null, null);
     expect(save.reviewCare.completed).toBe(6);
-    save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, 2, true, 5, null);
+    save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, results, true, 5, null);
     expect(dueDans(save)).toEqual([1, 10]);
     expect(sosDans(save)).toEqual([1, 10]);
     expect(save.reviewCare.lastPlayed).toEqual({ 2: 7, 3: 7, 5: 7 });
     save.reviewCare.lastPlayed[5] = 0;
     expect(dueDans(save)).toEqual([1, 10, 5]);
     expect(sosDans(save)).toEqual([1, 10]);
+  });
+
+  it('widens only after observed independent visits, and resets after one wrong answer', () => {
+    const save = freshSave();
+    Object.assign(save.stages[7], { unlocked: true, bossDefeated: true, graduationCelebrated: true });
+    const facts = initialMastery();
+    for (const fact of Object.values(facts)) Object.assign(fact, { level: 2, seen: 2, correct: 2 });
+    save.masteryByDan[7] = facts;
+    const questions = [makeQuestion(8, 3, seededRng(1), 7)];
+    const correct = { b: 8, firstTryCorrect: true, usedHint: false };
+    const checkInterval = (n: number) => {
+      expect(reviewInterval(save.reviewCare, facts, 7)).toBe(n);
+      save.reviewCare.completed = (save.reviewCare.lastPlayed[7] ?? 0) + n - 1;
+      expect(isDue(save, 7)).toBe(false);
+      save.reviewCare.completed++;
+      expect(isDue(save, 7)).toBe(true);
+    };
+    const visit = (result = correct, completed = true) => {
+      save.reviewCare = recordReviewCare(save, save.masteryByDan, questions, [result], completed, null, null);
+    };
+    checkInterval(7);
+    visit({ ...correct, usedHint: true });
+    checkInterval(7);
+    visit();
+    checkInterval(16);
+    visit();
+    checkInterval(35);
+    visit({ ...correct, firstTryCorrect: false }, false);
+    checkInterval(7);
+    visit();
+    checkInterval(16);
+    visit();
+    facts[1].seen = 0;
+    checkInterval(7);
+    expect(save.stages[7].bossDefeated).toBe(true);
   });
 
   it.each([undefined, 'dungeon', 'calculation'] as const)('九九と逆算の組を優先し、苦手割り算で上書きしない（%s）', (venue) => {

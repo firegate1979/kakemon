@@ -223,6 +223,7 @@ export interface AttackEvent {
 }
 
 export interface HitEvent {
+  bridge?: true;
   quick?: boolean;
   preyCleared?: boolean;
   calculation?: 'add' | 'sub' | 'div';
@@ -684,6 +685,7 @@ export interface AnswerOptions {
 
 /** 九九は 答えの 数、たしひきは しまの たんいで こうげき。 */
 export function damageOf(q: Question, dan: number): number {
+  if (q.bridge) return Math.round(hpUnitOf(dan) * 10);
   if (q.op === 'div') return Math.round(hpUnitOf(dan) * 6.5);
   if (isOmiyage(q)) return Math.round(hpUnitOf(dan) * 6.5);
   return isMultiplication(q.op) ? Math.round(q.answer * (q.a <= 1 ? 1 : hpUnitOf(q.a) / q.a)) : Math.round(hpUnitOf(dan) * 6 * (q.level === 5 ? 1.3 : 1));
@@ -834,7 +836,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const nushi = isNushiBattle(s);
   let finished = last;
   const unit = s.team.unit ?? BASE_UNIT;
-  const quick = opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs + (s.team.gear?.quickMs ?? 0), retry, usedHint);
+  const quick = !q.bridge && opts.quickThresholdMs !== undefined && isQuickAnswer(opts.elapsedMs, opts.quickThresholdMs + (s.team.gear?.quickMs ?? 0), retry, usedHint);
   const preyCleared = !retry && q.prey === true;
   const division = q.op === 'div';
   const calculation = q.op === 'mul' ? undefined : q.op;
@@ -1190,11 +1192,12 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
 
   const event: HitEvent = {
     type: 'hit',
+    ...(q.bridge ? { bridge: true as const } : {}),
     ...(quick ? { quick: true } : {}),
     ...(preyCleared ? { preyCleared: true } : {}),
     ...(calculation ? { calculation } : {}),
     ...(division ? { quotient: q.answer, moyaBreak } : {}),
-    damage: isMultiplication(q.op) ? Math.round(q.answer * (quick ? 1.5 : 1)) : answerDamage,
+    damage: !q.bridge && isMultiplication(q.op) ? Math.round(q.answer * (quick ? 1.5 : 1)) : answerDamage,
     retry,
     medals,
     combo,

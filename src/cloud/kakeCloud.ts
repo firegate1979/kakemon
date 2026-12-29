@@ -46,7 +46,7 @@ export const kakeRules: Rules = [
   ['medals', 'add'], ['dice', 'add'], ['dailyTickets', 'add'], ['mythShards', 'add'],
   ['festivalReceipt.day','max'], ['festivalReceipt.cycle','max'],
   ...mastery('masteryByDan'), ...mastery('divMasteryByDan'), ...mastery('advanced.d3'), ...mastery('advanced.m3'),
-  ['reviewCare.completed', 'add'], ['reviewCare.lastPlayed.*', 'max'], ['reviewCare.setbacks', 'lww'],
+  ['reviewCare.completed', 'add'], ['reviewCare.lastPlayed.*', 'max'], ['reviewCare.setbacks', 'lww'], ['reviewCare.streaks.*', 'lww'],
   // adaptive difficulty: evidence adds up, the controller state follows the newest activity
   ...counts('zpd.tracks.*'), ...counts('zpd.tracks.*.byFact.*'), ...counts('zpd.tracks.*.byLevel.*'),
   ['zpd.tracks.*.auto', 'lww'], ['zpd.tracks.*.fixed', 'lww'], ['zpd.tracks.*.cooldown', 'lww'], ['zpd.tracks.*.window', 'lww'],

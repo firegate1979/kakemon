@@ -9,6 +9,10 @@ import { fakeCloud } from './fakeServer';
 import { kakeAdapter, kakeCard, kakeManifest } from './kakeCloud';
 import { committedSave, dayLabel, localSaveKey } from '../family/project';
 import { freshSave, type SaveData } from '../store/saveData';
+import { buildAdventure, resultsByDan } from '../engine/session';
+import { recordReviewCare } from '../engine/reviewCare';
+import { initialMastery, applyResults } from '../engine/mastery';
+import { seededRng } from '../engine/rng';
 import { recordZpd } from '../engine/zpd';
 import type { Question, QuestionResult } from '../engine/types';
 
@@ -125,6 +129,35 @@ describe('かけモン family cloud', () => {
     expect(await a.client.status()).toMatchObject({device: 'active', legacy: true});
     expect(cloud.slots.get('kake')?.doc).toMatchObject({medals: 4});
     vi.unstubAllGlobals();
+  });
+
+  it('exchanges review intervals with a pre-bridge save and only uploads evidence based on ordinary facts', async () => {
+    const cloud = fakeCloud(ORIGIN);
+    const a = ipad(cloud), b = ipad(cloud);
+    await a.login(); await b.login();
+    const mastery = initialMastery();
+    for (const fact of Object.values(mastery)) Object.assign(fact, { level: 2, seen: 2, correct: 2 });
+    a.play(s => ({ ...s, stages: { ...s.stages, 7: { ...s.stages[7], unlocked: true, bossDefeated: true } },
+      masteryByDan: { ...s.masteryByDan, 7: mastery } }));
+    expect((await a.client.sync('kake')).state).toBe('synced');
+    expect((await b.client.syncBeforeStart('kake', 1500)).state).toBe('synced');
+    expect(b.save.reviewCare.streaks).toBeUndefined();
+    a.play(s => {
+      const { questions } = buildAdventure(mastery, seededRng(12), { dan: 7, bridgeRound: 0, zpd: s.zpd });
+      expect(questions.filter(q => q.bridge)).toHaveLength(2);
+      const results = questions.map(q => res(q.b, !q.bridge));
+      const updated = { ...s.masteryByDan, 7: applyResults(mastery, resultsByDan(questions, results, 7).get(7)!, 1) };
+      return { ...s, sessionCount: 1, masteryByDan: updated, zpd: recordZpd(s.zpd, questions, results, today),
+        reviewCare: recordReviewCare(s, updated, questions, results, true, null, null) };
+    });
+    b.play(s => ({ ...s, medals: 5, totalMedals: 5 }));
+    expect((await b.client.sync('kake')).state).toBe('synced');
+    expect((await a.client.sync('kake')).state).toBe('synced');
+    expect((await b.client.syncBeforeStart('kake', 1500)).state).toBe('synced');
+    expect(b.save).toMatchObject({ sessionCount: 1, medals: 5, reviewCare: { completed: 1, streaks: { 7: 1 } } });
+    expect(kakeManifest(b.save)).toMatchObject({ seen: 28, answered: 10 });
+    expect(kakeCard(b.save, today)).toMatchObject({ events: 10, ind: 10, weak: [] });
+    expect(JSON.stringify(cloud.pushes)).not.toMatch(/ひらめき|りんご|クッキー/);
   });
 
   it('makes a numbers-only daily card: today’s formulas, island clears, no names', () => {

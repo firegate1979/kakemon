@@ -36,7 +36,7 @@ export function recordTimes(times: PersonalTimes, questions: readonly Question[]
   results.forEach((result, i) => {
     const question = questions[i];
     const ms = result.elapsedMs;
-    if (!question || question.guest || !result.firstTryCorrect || result.usedHint || ms === undefined || ms < 250 || ms > 60000) return;
+    if (!question || question.bridge || question.guest || !result.firstTryCorrect || result.usedHint || ms === undefined || ms < 250 || ms > 60000) return;
     const group = timeGroup(question);
     const previous = updated[group] ?? baseTime(group);
     updated[group] = Math.round(previous * 0.8 + ms * 0.2);
@@ -88,7 +88,7 @@ export function recordMissedFacts(previous: readonly MissedFact[], questions: re
   const updated = new Map(previous.map((q) => [factKey(q), q]));
   results.forEach((result, i) => {
     const q = questions[i];
-    if (!q || q.guest) return;
+    if (!q || q.bridge || q.guest) return;
     const key = factKey(q);
     if (result.firstTryCorrect && !q.prey) return;
     updated.delete(key);

@@ -5,7 +5,8 @@ import { arithmeticBlend, type MathMix } from './curriculum';
 import { divisionQuestion, makeDivisionQuestions, type DivisionSource } from './division';
 import { markPrey, type MissedFact } from './battleBonuses';
 import { makeSansu, sansuLevel, type SansuMode, type SansuProgress } from './sansu';
-import { initialMastery } from './mastery';
+import { initialMastery, masteredCount, isUnseenMastered } from './mastery';
+import { BRIDGE_KINDS, makeStructureBridge } from './structureBridge';
 import { makeQuestion } from './questions';
 import { shuffle, type Rng } from './rng';
 import { STAGE_ORDER } from '../data/stages';
@@ -173,7 +174,7 @@ export function byWeakness(mastery: MasteryMap, rng: Rng): number[] {
     const fy = mastery[y];
     const lv = (fx?.level ?? 0) - (fy?.level ?? 0);
     if (lv !== 0) return lv;
-    return (fy?.wrong ?? 0) - (fx?.wrong ?? 0);
+    return Number(isUnseenMastered(fy)) - Number(isUnseenMastered(fx)) || (fy?.wrong ?? 0) - (fx?.wrong ?? 0);
   });
 }
 
@@ -242,6 +243,7 @@ const wildRarity = (r: Rarity | undefined): 1 | 2 | 3 => (r === undefined ? 1 : 
 
 export interface PlanOptions {
   zpd?: Zpd;
+  bridgeRound?: number;
   encounter?: EncounterRank;
   sansu?: { mode: SansuMode; progress: SansuProgress; fixed?: QuestionLevel | null; mix?: MathMix };
   care?: ReviewSource & { setbacks?: readonly number[]; sos?: boolean };
@@ -426,7 +428,7 @@ export function resultsByDan(questions: readonly Question[], results: readonly Q
   results.forEach((r, i) => {
     // 問題が わからない 結果は いまの しまの もの（1つも すてない）
     const question = questions[repeat ? i % questions.length : i];
-    if (question?.guest || !isMultiplication(r.op) || !isMultiplication(question?.op) || (question && isOmiyage(question))) return;
+    if (question?.guest || question?.bridge || !isMultiplication(r.op) || !isMultiplication(question?.op) || (question && isOmiyage(question))) return;
     const dan = question?.a ?? fallbackDan;
     const list = out.get(dan);
     if (list) list.push(r);
@@ -537,6 +539,24 @@ export function buildAdventure(mastery: MasteryMap, rng: Rng, opts: PlanOptions 
     const entry = [1, 2, 5][Math.floor(rng() * 3)];
     questions[SESSION_LENGTH - 1] = { ...makeQuestion(entry, ADVENTURE_CHOICES, rng, opts.guest.dan), guest: opts.guest.id };
   }
+  if (opts.bridgeRound !== undefined && !first && !mixed && !opts.arithmeticVenue && !care?.sos) {
+    const limit = masteredCount(mastery) >= 6 ? 2 : 1;
+    const positions = [3, 8].slice(0, limit);
+    for (const [i, target] of positions.entries()) {
+      const candidates = questions.flatMap((q, index) => {
+        if (index === 0 || index === SESSION_LENGTH - 1 || reservedCare.has(index) || q.bridge || q.prey || q.a !== dan || q.op || isOmiyage(q)) return [];
+        const repeated = questions.some((other, j) => j !== index && !other.bridge && !other.op && other.a === q.a && other.b === q.b);
+        const fact = mastery[q.b];
+        if (!repeated && !fact?.seen) return [];
+        return [{ index, priority: repeated ? 0 : fact?.level === 2 ? 1 : 2 }];
+      });
+      candidates.sort((a, b) => a.priority - b.priority || Math.abs(a.index - target) - Math.abs(b.index - target));
+      if (!candidates.length) break;
+      const rotation = opts.bridgeRound + i;
+      questions[candidates[0].index] = makeStructureBridge(BRIDGE_KINDS[rotation % BRIDGE_KINDS.length], rng,
+        opts.division?.dans ?? [], Math.floor(rotation / BRIDGE_KINDS.length));
+    }
+  }
   // てきの モヤは こたえの 数と つりあう だんに 合わせる（ミックス出題は 平均の だん）
   const scaleDan = mixed ? mixScaleDan(slots) : dan;
   const tierAt = (i: number): EnemyTier | null => {
@@ -626,7 +646,7 @@ export function buildTemple(mastery: MasteryMap, rng: Rng, opts: PlanOptions): B
   const questions = Array.from({ length: SESSION_LENGTH }, (_, i) => blends.get(i) ?? multiplication.shift()!);
   if (opts.prey) markPrey(questions, opts.prey.history, opts.prey.limit, rng);
   const plan = buildAdventure(mastery, rng, { ...opts, firstAdventure: false, review: undefined,
-    care: undefined, guest: undefined, sansu: undefined, advanced: undefined, prey: undefined });
+    care: undefined, guest: undefined, sansu: undefined, advanced: undefined, prey: undefined, bridgeRound: undefined });
   return { ...plan, dan: opts.dan ?? 19, questions, defenseCap: true };
 }
 

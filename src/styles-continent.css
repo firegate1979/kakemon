@@ -27,6 +27,14 @@
 .bd-theme-kinoko .bd-hill-near { fill: #83668d; }
 .bd-theme-kinoko .bd-ground { fill: #b2859f; }
 
+.question-panel.question-bridge { border-color: #523382; background: #fff9eb; }
+.question-bridge .question-inner { padding: 10px 14px 0; }
+.q-bridge-badge { background: #ffe37c; color: #3b265d; }
+.bridge-prompt { font-size: 23px; line-height: 1.15; font-weight: 900; text-align: center; white-space: pre-line; text-wrap: pretty; }
+.bridge-answer { display: block; color: #247654; }
+.hint-card.hint-bridge { width: 315px; text-align: center; }
+.choice.choice-bridge { font-size: 31px; white-space: nowrap; padding-inline: 6px; }
+
 .blocks-split { display: flex; align-items: center; gap: 8px; }
 .blocks-ten, .blocks-ones { display: flex; }
 .blocks-ten { background: #fff2cc; border-radius: 3px; outline: 1px solid #b67324; }

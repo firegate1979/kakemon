@@ -22,27 +22,31 @@ const ROW_COLORS = ['#ff8a5b', '#ffc93c', '#6fcf6f', '#4dc3ff', '#b58cff'];
 export function BlockDiagram({ rows, cols = 5, size = 24, labels = false, animate = true, highlightRow, labelSize }: Props) {
   const font = labelSize ?? size * 0.95;
   const gap = Math.max(3, Math.round(size / 7));
-  const split = cols > 10;
+  const splitRows = cols <= 10 && rows >= 6 && rows <= 9;
+  const splitCols = cols > 10 ? 10 : !splitRows && cols >= 6 && cols <= 9 ? 5 : 0;
+  const split = splitRows || splitCols > 0;
   const block = (row: number, col: number, ones = false) => (
     <span
       key={col}
       className="block"
-      style={{ width: size, height: size, background: split ? (ones ? '#4dc3ff' : '#ffb957') : ROW_COLORS[row % ROW_COLORS.length], borderRadius: size * 0.22 }}
+      style={{ width: size, height: size, background: split ? (ones || (splitRows && row >= 5) ? '#4dc3ff' : '#ffb957') : ROW_COLORS[row % ROW_COLORS.length], borderRadius: size * 0.22 }}
     />
   );
   return (
     <div className={`blocks${animate ? ' blocks-animate' : ''}`} style={{ gap }}>
-      {split && <div className="blocks-split-label">10×{rows} と {cols - 10}×{rows} に わける</div>}
+      {split && <div className="blocks-split-label">{splitRows
+        ? `${cols}×5 と ${cols}×${rows - 5}`
+        : `${splitCols}×${rows} と ${cols - splitCols}×${rows}`} に わける</div>}
       {Array.from({ length: rows }, (_, r) => (
         <div
           key={r}
           className={`block-row${highlightRow === r + 1 ? ' block-row-hot' : ''}`}
-          style={{ gap, animationDelay: animate ? `${r * 0.06}s` : undefined }}
+          style={{ gap, alignSelf: splitRows && !labels ? 'center' : undefined, marginTop: splitRows && r === 5 ? gap + 2 : undefined, animationDelay: animate ? `${r * 0.06}s` : undefined }}
         >
-          {split ? (
+          {splitCols > 0 ? (
             <div className="blocks-split">
-              <span className="blocks-ten" style={{ gap }}>{Array.from({ length: 10 }, (_, c) => block(r, c))}</span>
-              <span className="blocks-ones" style={{ gap }}>{Array.from({ length: cols - 10 }, (_, c) => block(r, c, true))}</span>
+              <span className="blocks-ten" style={{ gap }}>{Array.from({ length: splitCols }, (_, c) => block(r, c))}</span>
+              <span className="blocks-ones" style={{ gap }}>{Array.from({ length: cols - splitCols }, (_, c) => block(r, c, true))}</span>
             </div>
           ) : Array.from({ length: cols }, (_, c) => block(r, c))}
           {labels && (

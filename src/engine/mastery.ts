@@ -66,6 +66,9 @@ export function allMastered(mastery: MasteryMap): boolean {
   return MULTIPLIERS.every((b) => (mastery[b]?.level ?? 0) >= MAX_MASTERY);
 }
 
+export const isUnseenMastered = (fact: FactState | undefined): boolean =>
+  fact?.level === MAX_MASTERY && fact.seen === 0;
+
 export function masteredCount(mastery: MasteryMap): number {
   return MULTIPLIERS.filter((b) => (mastery[b]?.level ?? 0) >= MAX_MASTERY).length;
 }

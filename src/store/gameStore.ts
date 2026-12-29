@@ -1161,7 +1161,7 @@ export const useGame = create<GameStore>()(
         for (const d of graduatedDans) stages[d] = { ...stages[d], graduationCelebrated: true };
         const invited = save.upwardInvites && won && !inDungeon && !rescuedIsland && !temple
           ? scoutDan({ stages, masteryByDan }, dan, fullAdventure, firstTry, quickHits) : null;
-        const reviewCare = recordReviewCare(save, masteryByDan, battle.questions, battle.results.length,
+        const reviewCare = recordReviewCare(save, masteryByDan, battle.questions, battle.results,
           completedStudy && !temple, bossFirstDefeat ? dan : null, rescuedIsland ? dan : null);
         const answeredQuestions = battle.questions;
         const withKuku = awardKuku(collection, stages, masteryByDan);

@@ -1,3 +1,5 @@
+import type { StructureBridge } from './structureBridge';
+
 /** Phase 0 であつかう段。 */
 export const DAN = 5;
 /** かける数（5×1〜5×9）。 */
@@ -28,6 +30,7 @@ export function isMultiplication(op?: QuestionOp): boolean {
 }
 
 export interface Question {
+  bridge?: StructureBridge;
   zpdLevel?: QuestionLevel;
   zpdFixed?: boolean;
   op?: QuestionOp;

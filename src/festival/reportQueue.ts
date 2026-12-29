@@ -29,6 +29,7 @@ export function queueFestival(epoch:number,probe:Probe) {
 }
 
 export function observeBattleAnswer(epoch:number,q:Question,chosen:number,elapsedMs:number|undefined) {
+  if (q.bridge) return;
   const {opportunities,error,group,logTime}=firstObservation(q,chosen,elapsedMs);
   if(!opportunities.size&&logTime===undefined)return;
   const state=current(epoch);

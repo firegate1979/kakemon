@@ -116,7 +116,7 @@ export function recordZpd(zpd:Zpd, questions:readonly Question[], results:readon
 /** Presentation only: engine choice/answer and island damage remain the original fact. */
 export function tagZpd(q:Question,zpd:Zpd): Question {
   const op=q.op ?? 'mul';
-  if (q.guest || q.remainder !== undefined || op==='mul' && (q.b>9 || !isStageDan(q.a))) return q;
+  if (q.bridge || q.guest || q.remainder !== undefined || op==='mul' && (q.b>9 || !isStageDan(q.a))) return q;
   const t=getTrack(zpd,op,q.a);
   const level=op==='add'||op==='sub' ? q.level : (t.fixed ?? t.auto);
   if (level===undefined || op==='mul' && level===3 && !factorChoices(q)) return q;

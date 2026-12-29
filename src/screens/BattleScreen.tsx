@@ -1,3 +1,4 @@
+import { bridgeChoice } from '../engine/structureBridge';
 import { inverseDiv, inverseMul, shownChoice, promptCue } from '../engine/zpd';
 import { sfx as sound } from '../audio/sfx';
 import { HapticButton } from '../components/HapticButton';
@@ -6,13 +7,13 @@ import { advancedFact, answerLabel, correctChoice, isOmiyage, remainderChoice, r
 import {observeBattleAnswer} from '../festival/reportQueue';
 import { OmiyageDiagram } from '../components/OmiyageDiagram';
 import { EnemyStarBadge } from '../components/ChallengeBadges';
-import { dungeonDans, frontierDan, guestFor } from '../engine/challenge';
+import { dungeonDans, frontierDan, guestFor, isGraduated } from '../engine/challenge';
 import { questRank } from '../engine/enemyStars';
 import gsap from 'gsap';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ShareDiagram } from '../components/ShareDiagram';
 import { playHaptic, specialHaptic } from '../fx/haptics';
-import { dueDans, sosDans } from '../engine/reviewCare';
+import { dueDans, isDue, sosDans } from '../engine/reviewCare';
 import { divisionDans, divisionEncounter } from '../engine/division';
 import { TenBundleDiagram } from '../components/TenBundleDiagram';
 import { equipmentEffects } from '../engine/shop';
@@ -123,6 +124,7 @@ interface Callout {
 
 /** 開発中だけ: ?atk=60 で てきの こうげきを かえて、ふっかつの演出を たしかめる（本番ビルドには 入らない）。 */
 function hitWord(event: HitEvent, fallback: string = event.word): string {
+  if (event.bridge) return 'ひらめき アタック！';
   if (event.calculation === 'div') return 'わる！';
   if (event.quick) return '⚡キラーン！はやうち！';
   if (event.preyCleared) return '🎯にがてこくふく！';
@@ -174,7 +176,8 @@ export function BattleScreen() {
   const sos = !isBoss && !dungeon && sosDans(save).includes(dan);
   const careDan = sos ? dan : !isBoss && !firstAdventure ? dueDans(save)[0] : undefined;
   const reviewDan = prevDan(dan);
-  const review = !isBoss && reviewDan !== null && stageOf(reviewDan).playable && stageProgress(save, reviewDan).unlocked ? { dan: reviewDan, mastery: masteryOf(save, reviewDan) } : undefined;
+  const review = !isBoss && reviewDan !== null && stageOf(reviewDan).playable && stageProgress(save, reviewDan).unlocked &&
+    (!isGraduated(save, reviewDan) || isDue(save, reviewDan)) ? { dan: reviewDan, mastery: masteryOf(save, reviewDan) } : undefined;
   // 3すくみ: あいぼうと なかまの ぞくせいを わたす（かわるのは 小さな ついげき と てきの こうげき だけ）
   // つよさの 数字は しまの たんい（だん × ○。1のしまは 2）に そろう。ミックス出題の時は 問題の だんの 平均に そろえる
   const [equipment] = useState(() => save.shop.equipment);
@@ -192,6 +195,7 @@ export function BattleScreen() {
       enemyInfo: ids.map((id) => ({ id, type: typeOf(id), rarity: rarityOf(id) })),
       review: dungeon ? undefined : review,
       zpd:save.zpd,
+      bridgeRound: dan >= 6 && dan !== 10 ? save.sessionCount : undefined,
       sansu: { mode: save.sansuMode, progress: save.sansu, fixed: save.fixedSansuLevel, mix: save.mathMix },
       care: careDan === undefined ? undefined
         : { dan: careDan, mastery: masteryOf(save, careDan), setbacks: save.reviewCare.setbacks[careDan], sos },
@@ -440,6 +444,7 @@ export function BattleScreen() {
 
   /* ───── 出題 ───── */
   const isEncounter = (question: Question) => {
+    if (question.bridge) return false;
     if (question.remainder !== undefined || isOmiyage(question)) {
       const previous = battleRef.current.results.length;
       return !advancedFact(save.advanced, question)?.seen &&
@@ -1743,13 +1748,16 @@ export function BattleScreen() {
           モヤ +{regen}
         </div>
 
-        <div className={`question-panel${q.a > 10 ? ' question-three-digits' : ''}${q.remainder !== undefined ? ' question-remainder' : ''}${showQuestion ? '' : ' question-hidden'}`}>
-          {q.prey ? (
+        <div className={`question-panel${q.bridge ? ' question-bridge' : q.a > 10 ? ' question-three-digits' : ''}${q.remainder !== undefined ? ' question-remainder' : ''}${showQuestion ? '' : ' question-hidden'}`}>
+          {q.bridge ? <span className="q-review q-bridge-badge">ひらめきミッション</span> : q.prey ? (
             <span className="q-review q-prey">{phase === 'anim' && revealed && picked === correctChoice(q) && battleRef.current.results.at(-1)?.preyCleared ? '🎯にがてこくふく！' : '🎯えもの！'}</span>
           ) : !q.guest && !isOmiyage(q) && isMultiplication(q.op) && q.a !== dan && <span className="q-review">{q.a}のだんの おさらい</span>}
           {promptCue(q) && <span style={{position:'absolute',top:1,left:0,right:0,textAlign:'center',fontSize:12,lineHeight:1,fontWeight:700,pointerEvents:'none'}}>{promptCue(q)}</span>}
           <span key={qKey} className="question-inner">
-          {inverseMul(q) || inverseDiv(q) ? <>
+          {q.bridge ? <span className="bridge-prompt">
+            {q.bridge.prompt}
+            {revealed && <strong className="bridge-answer">{bridgeChoice(q.bridge, q.answer)}</strong>}
+          </span> : inverseMul(q) || inverseDiv(q) ? <>
             <span className="q-num">{inverseMul(q) ? q.a : q.b}</span><span className="q-op">×</span>
             <span className={revealed ? 'q-num q-answer':'q-num q-blank'}>{revealed ? shownChoice(q,q.answer) : '？'}</span>
             <span className="q-op">=</span><span className="q-num">{inverseMul(q) ? q.answer : q.a}</span>
@@ -1954,14 +1962,14 @@ export function BattleScreen() {
           })}
 
         {hintOpen && showQuestion && (
-          <div className={`hint-card${isOmiyage(q) ? ' hint-omiyage' : q.remainder !== undefined ? ' hint-share hint-remainder' : isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${q.guest ? ' hint-guest' : ''}${phase === 'teach' ? ' hint-teach' : ''}`}>
+          <div className={`hint-card${q.bridge ? ' hint-bridge' : isOmiyage(q) ? ' hint-omiyage' : q.remainder !== undefined ? ' hint-share hint-remainder' : isMultiplication(q.op) ? '' : q.op === 'div' ? ' hint-share' : ' hint-sansu'}${q.guest ? ' hint-guest' : ''}${phase === 'teach' ? ' hint-teach' : ''}`}>
             {q.guest && (
             <span className="guest-banner" role="status">
               <span className="guest-portrait"><Mon id={q.guest} size={55} bob={!reduced} /></span>
               <span>✨ つぎの しまから あそびに きた！<small>{MONS[q.guest].name} ・ はんげき なし</small></span>
             </span>
             )}
-            {isOmiyage(q) ? <OmiyageDiagram key={qKey} question={q} /> : isMultiplication(q.op) ? <>
+            {q.bridge ? <p className="hint-caption">{q.bridge.hint}</p> : isOmiyage(q) ? <OmiyageDiagram key={qKey} question={q} /> : isMultiplication(q.op) ? <>
             {/* ブロックは「だんの 数」この れつ。10この れつは 小さく ならべる（とびかぞえの 字は そのまま） */}
             <BlockDiagram
               key={`${qKey}-${labels}`}
@@ -2166,13 +2174,13 @@ export function BattleScreen() {
                   {q.choices.map((c, i) => (
                     <HapticButton reduced={reduced}
                       key={`${qKey}-${c}`}
-                      aria-label={inverseMul(q) ? String(shownChoice(q,c)) : answerLabel(q, c)}
-                      className={`choice${c >= 100 ? ' choice-long' : ''}${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
+                      aria-label={q.bridge ? bridgeChoice(q.bridge, c) : inverseMul(q) ? String(shownChoice(q,c)) : answerLabel(q, c)}
+                      className={`choice${q.bridge?.labels ? ' choice-bridge' : ''}${c >= 100 ? ' choice-long' : ''}${picked === c ? ' choice-picked' : ''}${picked !== null && picked !== c ? ' choice-rest' : ''}${ready ? '' : ' choice-wait'}`}
                       style={{ animationDelay: `${i * 0.05}s` }}
                       disabled={!ready || phase !== 'ask'}
                       onClick={() => onAnswer(c)}
                     >
-                      {q.remainder === undefined ? shownChoice(q,c) : <>
+                      {q.bridge ? bridgeChoice(q.bridge, c) : q.remainder === undefined ? shownChoice(q,c) : <>
                         <span>{remainderChoice(c).quotient}</span><small>あまり</small><span>{remainderChoice(c).remainder}</span>
                       </>}
                     </HapticButton>

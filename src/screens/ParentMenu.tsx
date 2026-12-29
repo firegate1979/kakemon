@@ -5,7 +5,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { MONS, partnerMonId, WILD_IDS } from '../data/monsters';
 import { PLAYABLE_DANS, STAGE_ORDER, stageOf } from '../data/stages';
 import { ownedCount } from '../engine/gacha';
-import { masteredCount } from '../engine/mastery';
+import { masteredCount, isUnseenMastered } from '../engine/mastery';
 import { MULTIPLIERS } from '../engine/types';
 import { wallName } from '../engine/wall';
 import { BACKUP_ERROR_TEXT, backupFileName, exportBackup, parseBackup } from '../store/backup';
@@ -51,6 +51,10 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
   const dan = save.currentDan;
   const mastery = masteryOf(save, dan);
   const progress = stageProgress(save, dan);
+  const unseen = PLAYABLE_DANS.flatMap((d) => {
+    const facts = MULTIPLIERS.filter((b) => isUnseenMastered(save.masteryByDan[d]?.[b]));
+    return facts.length ? [{ dan: d, facts }] : [];
+  });
   const lastFusion = save.lastFusion;
   const purchase = save.shop.lastPurchase;
 
@@ -225,6 +229,13 @@ export function ParentMenu({ onClose }: { onClose: () => void }) {
                 })}
               </tbody>
             </table>
+
+            {unseen.map(({ dan: d, facts }) => (
+              <details key={d}>
+                <summary>{d}の段（未出題 {facts.length}式あり）</summary>
+                <p>{facts.map((b) => `${d} × ${b}`).join('、')}</p>
+              </details>
+            ))}
 
             <h3>設定</h3>
             <div className="parent-row">
