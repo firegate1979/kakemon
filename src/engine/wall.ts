@@ -148,8 +148,9 @@ export function recommendedWallPower(dan: number, tile: WallTile, difficulty: Di
 
 /** かべの もとの つよさ（5のしま かんさん・ふつう・リベンジなし）。rage は ぬし だけ（おおモヤは 0）。 */
 export function wallBase(dan: number, tile: WallTile): { hp: number; attack: number; rage: number } {
-  if (tile === NUSHI_TILE) return { ...(NUSHI_WALL[dan] ?? LAST_BASE) };
-  const base = WALL_BASE[dan] ?? LAST_BASE;
+  const base = NUSHI_WALL[dan] ?? LAST_BASE;
+  // Give careful first answers a clear path through the 8-times-table boss in 18 questions.
+  if (tile === NUSHI_TILE) return { ...base, hp: dan === 8 ? base.hp * 0.75 : base.hp };
   const ratio = (BIG_MOYA_RATIO[dan] ?? [0.34, 0.46])[tile === 3 ? 0 : 1];
   return { hp: Math.round(base.hp * ratio), attack: round5(base.attack * ratio), rage: 0 };
 }
@@ -389,17 +390,18 @@ export function forecastWall(
       return openBlock(rawDmg);
     };
     const limit = nushi ? NUSHI_MAX_QUESTIONS : total;
+    const answerBase = dan * 5 * (1 + (nushi ? 0.25 * acc : 0));
     for (let n = 1; n <= limit && partyHp > 0; n++) {
       const target = hps.findIndex((hp) => hp > 0);
       if (target < 0) break;
       const targetAffinity = target === 0 ? affinity : minionAff[target - 1];
       const pursuit = team.pursuits.reduce((sum, value, idx) => sum + pursuitWith(value, targetAffinity.allies[idx] ?? 'even'), 0)
         + (targetAffinity.partner === 'good' ? scaled(PARTNER_PURSUIT, unit) : 0);
-      let dmg = dan * 5 + (pursuit + weaponPursuit) * acc + quickExtra;
+      let dmg = answerBase + (pursuit + weaponPursuit) * acc + quickExtra;
       let aoeBonus = 0;
       if (Math.floor(firstTries / 5) > specials) {
         specials += 1;
-        dmg += (team.specialHits - 1) * dan * 5;
+        dmg += (team.specialHits - 1) * answerBase;
       }
       if (!nushi && n === total) dmg += (team.specialHits - 1) * dan * 7.5;
       skills.forEach((sk, idx) => {
@@ -409,7 +411,7 @@ export function forecastWall(
           if (sk.kind === 'def' || sk.kind === 'kuku') {
             barrier = Math.max(barrier, sk.barrierHits);
             barrierHalf = Math.max(barrierHalf, sk.barrierHalfHits);
-          } else if (sk.kind === 'sp') dmg += sk.extraHits * dan * 5;
+          } else if (sk.kind === 'sp') dmg += sk.extraHits * answerBase;
           else if (sk.kind === 'atk') aoeBonus += skillAoeBonusValue(sk, unit);
         }
       });
@@ -417,7 +419,7 @@ export function forecastWall(
         dmg += aoeBonus;
         hps.forEach((hp, idx) => {
           if (idx === target || hp <= 0) return;
-          const direct = Math.min(hp, dan * 5 + aoeBonus);
+          const direct = Math.min(hp, answerBase + aoeBonus);
           hps[idx] -= direct;
           expected += direct;
         });
@@ -431,7 +433,7 @@ export function forecastWall(
         // Keep the remaining question budget in the forecast after an early win.
         // Comparing only damage until the kill made a faster clear look weaker.
         const remaining = limit - n;
-        expected += remaining * (dan * 5 + perAnswer * acc + quickExtra);
+        expected += remaining * (answerBase + perAnswer * acc + quickExtra);
         if (!nushi && remaining > 0) expected += (team.specialHits - 1) * dan * 7.5;
         break;
       }

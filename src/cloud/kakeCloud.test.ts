@@ -9,6 +9,7 @@ import { fakeCloud } from './fakeServer';
 import { kakeAdapter, kakeCard, kakeManifest } from './kakeCloud';
 import { committedSave, dayLabel, localSaveKey } from '../family/project';
 import { freshSave, type SaveData } from '../store/saveData';
+import { fuse, fusionPoints } from '../engine/fusion';
 import { buildAdventure, resultsByDan } from '../engine/session';
 import { recordReviewCare } from '../engine/reviewCare';
 import { initialMastery, applyResults } from '../engine/mastery';
@@ -84,6 +85,28 @@ describe('かけモン family cloud', () => {
       expect(s.zpd.days[today]).toMatchObject({answered: 1, independent: 1});
     }
     expect(kakeManifest(a.save)).toEqual(kakeManifest(b.save));
+  });
+
+  it('keeps the legacy evolution credit through sync, spends it once, and preserves a zero balance', async () => {
+    const cloud = fakeCloud(ORIGIN);
+    const a = ipad(cloud), b = ipad(cloud);
+    await a.login(); await b.login();
+    a.play(s => ({ ...s, collection: { hitoden: { count: 1, kizuna: 2, shiny: true } },
+      party: ['hitoden'], plus: { hitoden: 1 }, evoPoints: { hitoden: 30 } }));
+    await a.client.sync('kake');
+    await b.client.sync('kake');
+    expect(fusionPoints(b.save.evoPoints, b.save.plus, b.save.directEvoPoints ?? {}, 'hitoden')).toBe(80);
+    b.play(s => {
+      const { record, ...progress } = fuse(s, 'hitoden', []);
+      return { ...s, ...progress, lastFusion: record };
+    });
+    await b.client.sync('kake');
+    await a.client.sync('kake');
+    expect(a.save).toMatchObject({
+      party: ['hitoden'], directEvoPoints: { hitoden: 0 }, lastFusion: { direct: true, materials: [] },
+      collection: { hitoden: { count: 1, kizuna: 2 }, koinobon: { count: 1, shiny: true } },
+    });
+    expect(fusionPoints(a.save.evoPoints, a.save.plus, a.save.directEvoPoints ?? {}, 'hitoden')).toBe(0);
   });
 
   it('never overwrites a save that changed meanwhile (the CAS loser has no side effect)', async () => {

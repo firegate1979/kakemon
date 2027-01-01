@@ -412,16 +412,14 @@ describe('Phase 1: バトルドロップ・がったい しんか・バックア
     expect(save().collection.gotchi).toBeUndefined();
   });
 
-  it('がったい: ポイントが たまり、MAX の あとで しんか', () => {
+  it('がったい: ポイントが たまり、そざいを まとめて しんか', () => {
     useGame.setState({ save: { ...save(), collection: has({ hitoden: 1, tebukuron: 6 }) } });
     const a = useGame.getState().fuseMons('hitoden', ['tebukuron']);
     expect(a).toMatchObject({ evolutions: 0, pointsAfter: 40 });
-    expect(save().evoPoints).toEqual({ hitoden: 40 });
+    expect(save().directEvoPoints).toEqual({ hitoden: 40 });
     expect(save().lastFusion).toEqual(a);
-    const b = useGame.getState().fuseMons('hitoden', ['tebukuron', 'tebukuron']);
-    expect(b).toMatchObject({ evolutions: 0, plusAfter: 1, pointsAfter: 70 });
-    expect(useGame.getState().fuseMons('hitoden', ['tebukuron'])).toMatchObject({ plusAfter: 2, evolutions: 0 });
-    expect(useGame.getState().fuseMons('hitoden', ['tebukuron'])).toMatchObject({ plusAfter: 2, evolutions: 1, targetId: 'koinobon' });
+    const b = useGame.getState().fuseMons('hitoden', Array(4).fill('tebukuron'));
+    expect(b).toMatchObject({ evolutions: 1, plusAfter: 0, pointsAfter: 120, targetId: 'koinobon' });
     expect(save().collection).toMatchObject({ hitoden: { count: 1 }, tebukuron: { count: 1 }, koinobon: { count: 1, seen: true } });
     // あまりが ない子は そざいに できない（なにも かわらない）
     const before = save();
@@ -1063,13 +1061,19 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
   it('ぬしから てったい（げんきが 0）: たおした ことに ならない。メダルは もちかえり、リベンジが たまる', () => {
     useGame.setState({ save: { ...save(), stages: { ...save().stages, 5: { unlocked: true, bossUnlocked: true, bossDefeated: false, wall3: true, wall6: true } } } });
     wallBattle(7, false, 15, 200);
-    expect(stage5()).toMatchObject({ bossDefeated: false, wall3: true, wall6: true, wallLosses: { 7: 1 } });
+    expect(stage5()).toMatchObject({ bossDefeated: false, wall3: true, wall6: true, wallLosses: { 7: 1 }, nushiLoss: "hp" });
+    expect(wallOutlook(save(), 7).cheer).toBe("hp");
     expect(summary()).toMatchObject({ bossFirstDefeat: false, partnerEvolved: false, unlockedDan: null, medals: 3 });
     expect(summary().wall).toMatchObject({ tile: 7, won: false, remaining: 200, maxHp: 968, revengeNext: 8 });
     expect(useGame.getState().screen).toBe('result');
     expect(save().partnerStage).toBe(1);
     expect(openDans(save())).toEqual([1, 5]);
     expect(useGame.getState().joinParty('gotchi')).toBe(false);
+    const limitPlan = buildWall(seededRng(7), { dan: 5, tile: 7, losses: 1 });
+    let limitBattle = createBattle('boss', limitPlan, { ...SOLO_TEAM, maxHp: 9999 });
+    while (!limitBattle.finished) limitBattle = answer(limitBattle, currentQuestion(limitBattle).answer, { usedHint: true }).state;
+    useGame.getState().completeBattle(limitBattle, 75);
+    expect(wallOutlook(save(), 7)).toMatchObject({ cheer: 'limit', losses: 2 });
     // リベンジで かつ → いつもの「ぬしを たおした」（なかま入り・しんか・次の しま）
     wallBattle(7, true, 20);
     expect(summary()).toMatchObject({ bossFirstDefeat: true, partnerEvolved: true, unlockedDan: 2 });
@@ -1077,6 +1081,8 @@ describe('かべバトル（おおモヤ③⑥・ぬし）の ごほうび・リ
     expect(stage5()).toMatchObject({ unlocked: true, bossUnlocked: true, bossDefeated: true, questBest: 6, graduationCelebrated: true, wallEquipDays: { 7: dayKey(new Date()) } });
     expect(useGame.getState().screen).toBe('evolve');
     expect(useGame.getState().joinParty('gotchi')).toBe(true);
+    expect(stage5().nushiLoss).toBeUndefined();
+    expect(wallOutlook(save(), 7).cheer).toBeUndefined();
   });
 
   it('ふつうの ぼうけん・ダンジョンでは かべの しるしは かわらない（負けも ない）', () => {
@@ -1597,7 +1603,7 @@ describe('装備のボーナス報酬', () => {
     expect(battle).toMatchObject({ won: false, questionLimitReached: true });
     useGame.getState().completeBattle(battle, 60);
     expect(useGame.getState().summary).toMatchObject({
-      retreated: true, total: 18, challengerEarned: 1, defeat: { questionLimitReached: true, advice: { kind: 'practice' } },
+      retreated: true, total: 18, challengerEarned: 1, defeat: { questionLimitReached: true, advice: { kind: 'big-special' } },
     });
     const after = useGame.getState().save;
     expect(after).toMatchObject({ stamps: 2, challengerStars: 3, medals: 3 });

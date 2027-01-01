@@ -13,12 +13,12 @@ import { cleanMissedFacts, cleanTimes, type MissedFact, type PersonalTimes, type
  * セーブデータの形と、読みこみ時の後方互換（Vitest でテスト）。
  * zustand や localStorage には さわらない純粋なロジック。
  */
-import { rarityOf, typeOf, type PartnerKey, type PartnerStage } from '../data/monsters';
+import { evolvesTo, rarityOf, typeOf, type PartnerKey, type PartnerStage } from '../data/monsters';
 import { CONTINENT_ORDER, isStageDan, LEGACY_DAN, nextPlayableDan, STAGE_ORDER, START_DAN, stageOf } from '../data/stages';
 import type { BattleMode } from '../engine/battle';
 import { freshDaily, MAX_DAILY_TICKETS, type DailyState } from '../engine/daily';
 import { freshDungeon, type DungeonState } from '../engine/dungeon';
-import { canBeBase, migrateFusionPoints, plusOf, pointsOf, type EvoPoints, type FusionRecord, type PlusLevels } from '../engine/fusion';
+import { canBeBase, migrateFusionPoints, legacyPlusOf, pointsOf, type EvoPoints, type FusionRecord, type PlusLevels } from '../engine/fusion';
 import type { Collection, CollectionEntry } from '../engine/gacha';
 import { initialFact, initialMastery } from '../engine/mastery';
 import {
@@ -81,6 +81,8 @@ export interface StageProgress {
   wall6?: boolean;
   /** かべで 負けた 回数（リベンジ用。かつと 0 に もどる）。キーは マス（3・6・7 = ぬし） */
   wallLosses?: Partial<Record<WallTile, number>>;
+  /** Latest cause of defeat on an uncleared boss. */
+  nushiLoss?: 'hp' | 'limit';
   wallEquipDays?: Partial<Record<WallTile, string>>;
   /** すごろくの いまの マス（むかしのセーブは おぼえ度・かべから うつす）。 */
   sugorokuNode?: SugorokuNodeId;
@@ -152,6 +154,8 @@ export interface SaveData extends DailyState, DungeonState, ShinwaState {
   sinceSuper: number;
   /** がったい: ベースごとに たまっている ポイント */
   evoPoints: EvoPoints;
+  /** A present entry, including zero, supersedes the legacy evolution balance. */
+  directEvoPoints?: EvoPoints;
   plus: PlusLevels;
   /** がったい: さいごの 1回（保護者メニューの「さいごの がったいを もどす」用） */
   lastFusion: FusionRecord | null;
@@ -383,7 +387,7 @@ function cleanFusionProgress(rawPoints: unknown, rawPlus: unknown, legacy: boole
   if (isObject(rawPlus)) {
     for (const id of Object.keys(rawPlus)) {
       if (!canBeBase(id)) continue;
-      const level = plusOf(rawPlus as PlusLevels, id);
+      const level = legacyPlusOf(rawPlus as PlusLevels, id);
       if (level > 0) plus[id] = level;
     }
   }
@@ -413,10 +417,10 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     if (materials.length > 0 && (
       'partner' in recipe || materials.length !== 1 || rarityOf(materials[0]) !== 3 || typeOf(materials[0]) !== typeOf(baseId)
     )) return null;
-  } else if (!canBeBase(baseId) || materials.length === 0) return null;
+  } else if (!canBeBase(baseId) || (materials.length === 0 && !(v.direct === true && evolvesTo(baseId) === targetId && v.evolutions === 1))) return null;
   const readProgress = (rawPoints: unknown, rawPlus: unknown) => {
     const points = count(rawPoints);
-    return rawPlus === undefined ? migrateFusionPoints(baseId, points) : { points, plus: plusOf({ [baseId]: count(rawPlus) }, baseId) };
+    return rawPlus === undefined ? migrateFusionPoints(baseId, points) : { points, plus: legacyPlusOf({ [baseId]: count(rawPlus) }, baseId) };
   };
   const before = readProgress(v.pointsBefore, v.plusBefore);
   const after = readProgress(v.pointsAfter, v.plusAfter);
@@ -429,6 +433,7 @@ function cleanFusionRecord(v: unknown): FusionRecord | null {
     ...(myth || kiwami ? {} : { plusBefore: before.plus, plusAfter: after.plus }),
     evolutions: count(v.evolutions),
     targetWasNew: v.targetWasNew === true,
+    ...(v.direct === true && !myth && !kiwami && evolvesTo(baseId) ? { direct: true } : {}),
     ...(v.shinyGained === true ? { shinyGained: true } : {}),
     ...(myth ? { myth: true } : {}),
     ...(kiwami ? { kiwami: true } : {}),
@@ -525,6 +530,7 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
     if (wall3 && !s.bossDefeated) s.wall3 = true;
     if (wall6 && !s.bossDefeated) s.wall6 = true;
+    if (!s.bossDefeated && (saved.nushiLoss === "hp" || saved.nushiLoss === "limit")) s.nushiLoss = saved.nushiLoss;
     if (isObject(saved.wallLosses)) {
       const losses: Partial<Record<WallTile, number>> = {};
       for (const tile of WALL_TILES) {
@@ -648,6 +654,9 @@ export function mergeSave(saved: SavedData | null | undefined): SaveData {
     sinceRare: count(rest.sinceRare),
     sinceSuper: count(rest.sinceSuper),
     ...progress,
+    directEvoPoints: isObject(rest.directEvoPoints)
+      ? Object.fromEntries(Object.keys(rest.directEvoPoints).filter((id) => canBeBase(id) && evolvesTo(id)).map((id) => [id, pointsOf(rest.directEvoPoints!, id)]))
+      : undefined,
     lastFusion: cleanFusionRecord(rest.lastFusion),
     dice: Math.min(MAX_DICE, count(rest.dice)),
     powerUp: rest.powerUp === true,

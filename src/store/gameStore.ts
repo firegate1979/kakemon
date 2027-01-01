@@ -81,7 +81,8 @@ import {
 import { evolveKiwami, KIWAMI_COST, KIWAMI_RECIPES, kiwamiRecipe } from '../engine/kiwami';
 import { ANNIVERSARY_COUNT, awardKuku, bossShardGift, fuseMyth, grantMythShards, KUKU_REWARD, MYTH_COST, ZUKAN_COMPLETE_MEDALS, zukanFound } from '../engine/shinwa';
 import { resultsByDan, type Difficulty, type EnemyPlan } from '../engine/session';
-import { selectDefeatAdvice, type DefeatAdvice } from '../engine/defeatAdvice';
+import { learnedPartnerSkills } from '../engine/partnerSkills';
+import { guardAdvice, missingGuardTypes, selectDefeatAdvice, type DefeatAdvice } from '../engine/defeatAdvice';
 import { MULTIPLIERS, type MasteryMap, type Question, type QuestionLevel, type QuestionResult } from '../engine/types';
 import {
   validCommandId,
@@ -417,6 +418,8 @@ export interface WallOutlook {
   revenge: number;
   /** もう かった かべ（もういちど あそぶだけ） */
   won: boolean;
+  cheer?: StageProgress["nushiLoss"];
+  missingGuards: ReturnType<typeof missingGuardTypes>;
 }
 
 /** いまの パーティで その かべに いどんだ時の 予報。 */
@@ -443,11 +446,13 @@ export function wallOutlook(save: SaveData, tile: WallTile, dan: number = save.c
   const revenge = Math.round(revengeCut(losses, save.difficulty) * 100);
   const reason = forecastReason(forecast, enemy.type, {
     emptySlot: party.length < PARTY_SIZE && PARTY_POOL.some((id) => (mine[id]?.count ?? 0) > 0 && !party.includes(id)),
-    canEvolve: evolvableBases(mine, save.evoPoints, save.plus).length > 0,
+    canEvolve: evolvableBases(mine, save.evoPoints, save.plus, save.directEvoPoints).length > 0,
     revenge,
   });
   return {
     tile, enemy, minions, forecast, reason, losses, revenge, won,
+    cheer: tile === NUSHI_TILE && !won ? stage.nushiLoss : undefined,
+    missingGuards: missingGuardTypes(team.partnerType, team.allyTypes ?? [], [enemy.type, ...minions.map((m) => m.type)]),
     power: teamPower(team).total,
     recommendedPower: recommendedWallPower(dan, tile, save.difficulty, losses),
   };
@@ -488,6 +493,7 @@ interface DefeatSummary {
   power: number;
   recommendedPower: number;
   questionLimitReached: boolean;
+  cause?: "hp" | "limit";
   advice: DefeatAdvice;
 }
 
@@ -521,25 +527,32 @@ function summarizeDefeat(
   const recommendation = changed ? { party: recommended, improvement: forecast(stats(recommended)).ratio - current.ratio } : undefined;
   const fusionId = emptySlot || (recommendation?.improvement ?? 0) > 1e-9 ? undefined
     : save.party.find((id) => {
-        const materials = bestMaterials(mine, save.evoPoints, id, save.plus);
-        const f = previewFusion(save.evoPoints, id, materials, save.plus);
+        const materials = bestMaterials(mine, save.evoPoints, id, save.plus, save.directEvoPoints);
+        const f = previewFusion(save.evoPoints, id, materials, save.plus, save.directEvoPoints);
         return f.evolutions > 0 || f.plusAfter > f.plusBefore;
-      }) ?? evolvableBases(mine, save.evoPoints, save.plus)[0];
+      }) ?? evolvableBases(mine, save.evoPoints, save.plus, save.directEvoPoints)[0];
   const shopItem = emptySlot || (recommendation?.improvement ?? 0) > 1e-9 || fusionId ? undefined
     : SHOP_ITEMS.filter((item) => 'effect' in item && itemAvailable(item, save.stages, save.shop)
         && !save.shop.owned.includes(item.id) && item.price <= save.medals)
       .map((item) => ({ item, ratio: forecast(stats(save.party, { ...save.shop.equipment, [item.slot]: item.id })).ratio }))
       .filter(({ ratio }) => ratio > current.ratio + 1e-9)
       .sort((a, b) => b.ratio - a.ratio || a.item.price - b.item.price)[0]?.item.name;
+  const cause = wall?.tile === NUSHI_TILE ? (battle.questionLimitReached ? 'limit' : 'hp') : undefined;
+  const burstAvailable = learnedPartnerSkills(battle.partnerClears).some((skill) => skill.id === 'burst');
+  const guards = missingGuardTypes(battle.team.partnerType, battle.team.allyTypes ?? [], [enemy.type, ...(minions ?? []).map((m) => m.type)]);
   return {
     ...remainingHp,
+    cause,
     power: teamPower(battle.team).total,
     recommendedPower: wall
       ? recommendedWallPower(dan, wall.tile, save.difficulty, Math.max(0, losses - 1))
       : recommendedWallPower(dan, (enemy.stars ?? 1) >= 5 ? NUSHI_TILE : 6, save.difficulty, 0),
     questionLimitReached: battle.questionLimitReached === true,
     advice: selectDefeatAdvice({
-      emptySlot, recommendation, fusionId, shopItem,
+      emptySlot, recommendation, fusionId, shopItem, cause,
+      firstTryRate: battle.results.filter((r) => r.firstTryCorrect && !r.usedHint).length / Math.max(1, battle.results.length),
+      burstAvailable, specialUsed: burstAvailable ? battle.burstUsed : battle.specials > 0,
+      guardAdvice: guardAdvice(guards, PARTY_POOL.filter((id) => (mine[id]?.count ?? 0) > 0), (island) => stageProgress(save, island).unlocked),
       quickRate: quickHits / Math.max(1, battle.results.length),
       skillsUnused: battle.specials === 0 && !battle.skillsUsed,
     }),
@@ -1116,6 +1129,9 @@ export const useGame = create<GameStore>()(
           else delete lossMap[wallTile];
         }
         const bossDefeated = stage.bossDefeated || isBoss;
+        const nushiLoss = bossDefeated ? undefined : wallTile === NUSHI_TILE && !won
+          ? battle.questionLimitReached ? 'limit' : 'hp'
+          : stage.nushiLoss;
         const minNode = walls.wall6 ? SUGOROKU_WALL2_NODE : walls.wall3 ? SUGOROKU_WALL1_NODE : SUGOROKU_START;
         const prevNode = sugorokuNodeOf(stage);
         const keptNode = SUGOROKU_MAP[prevNode].step >= SUGOROKU_MAP[minNode].step ? prevNode : minNode;
@@ -1135,6 +1151,7 @@ export const useGame = create<GameStore>()(
           // ぬしを たおした しまは ぜんぶ かっている（しるしは いらない）
           ...(walls.wall3 && !bossDefeated ? { wall3: true } : {}),
           ...(walls.wall6 && !bossDefeated ? { wall6: true } : {}),
+          ...(nushiLoss ? { nushiLoss } : {}),
           ...(Object.keys(lossMap).length > 0 ? { wallLosses: lossMap } : {}),
           ...(wallEquipRoll ? { wallEquipDays: { ...stage.wallEquipDays, [wallTile]: today } }
             : stage.wallEquipDays ? { wallEquipDays: stage.wallEquipDays } : {}),
@@ -1412,8 +1429,8 @@ export const useGame = create<GameStore>()(
       fuseMons: (baseId, materials) => {
         const { save } = get();
         try {
-          const { collection, evoPoints, plus, record } = fuse(save, baseId, materials, partyMine(save));
-          set({ save: { ...save, collection, evoPoints, plus, lastFusion: record } });
+          const { collection, evoPoints, plus, directEvoPoints, record } = fuse(save, baseId, materials, partyMine(save));
+          set({ save: { ...save, collection, evoPoints, plus, directEvoPoints, lastFusion: record } });
           return record;
         } catch {
           return null;
@@ -1477,13 +1494,13 @@ export const useGame = create<GameStore>()(
         const { save } = get();
         const record = save.lastFusion;
         if (!record) return false;
-        const { collection, evoPoints, plus } = undoFusion(save, record);
+        const { collection, evoPoints, plus, directEvoPoints } = undoFusion(save, record);
         const recipe = record.kiwami ? kiwamiRecipe(record.targetId) : undefined;
         const stage = recipe ? stageProgress(save, recipe.dan) : null;
         const stages = recipe && stage
           ? { ...save.stages, [recipe.dan]: { ...stage, bossMarks: (stage.bossMarks ?? 0) + KIWAMI_COST } }
           : save.stages;
-        const next = { ...save, collection, evoPoints, plus, stages, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
+        const next = { ...save, collection, evoPoints, plus, directEvoPoints, stages, lastFusion: null, mythShards: save.mythShards + (record.myth ? MYTH_COST : 0) };
         // しんか後の子が いなくなった時は、パーティからも 外れる（ほかの子は そのまま）
         set({ save: { ...next, party: normalizeParty(next.party, partyMine(next), PARTY_POOL) } });
         return true;

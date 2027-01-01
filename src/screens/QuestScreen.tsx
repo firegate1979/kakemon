@@ -1077,7 +1077,13 @@ function NormalQuestScreen() {
                 <b className="wall-forecast-label">{FORECAST_LABEL[outlook.forecast.level]}</b>
               </div>
               <PowerComparison recommended={outlook.recommendedPower} power={outlook.power} />
-              <p className="wall-forecast-reason">{outlook.reason}</p>
+              {outlook.tile === NUSHI_TILE ? (
+                <p className="wall-forecast-reason">
+                  まもり {outlook.missingGuards.length ? `${outlook.missingGuards.join('・')}で ガード` : outlook.forecast.guard ? 'ガード OK' : 'げんきを たもとう'}
+                  <br />ちから {outlook.forecast.ratio >= 1 ? 'けずりきれそう！' : 'だいひっさつで けずろう！'}
+                  {outlook.cheer && <><br />{outlook.cheer === 'hp' ? 'おうえんバリア' : 'おうえんゲージ +2'}</>}
+                </p>
+              ) : <p className="wall-forecast-reason">{outlook.reason}</p>}
               <div className="wall-party-strip" aria-label="いまの パーティ">
                 <div className="wall-party-mon">
                   <Mon id={partnerId} equipment={save.shop.equipment} size={stage.portrait ? 48 : 56} />

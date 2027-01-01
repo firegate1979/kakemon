@@ -2,21 +2,28 @@ import { evolvesTo, rarityOf, typeOf, wildRarityOf, WILD_IDS, type WildRarity } 
 import type { Collection, CollectionEntry } from './gacha';
 import { PARTY_POOL } from './party';
 
-const POWER_UP = {
-  1: { max: 2, step: 50, evolution: 50 },
-  2: { max: 4, step: 75, evolution: 80 },
-  3: { max: 5, step: 80, evolution: 100 },
+const LEGACY_POWER_UP = {
+  1: { max: 2, step: 50 },
+  2: { max: 4, step: 75 },
+  3: { max: 5, step: 80 },
 };
 const LIMIT_BREAK = { max: 5, step: 100, evolution: 0 };
 
 export type PlusLevels = Record<string, number>;
 
+const EVOLUTION_COST = { 1: 80, 2: 180, 3: 260 };
+
 export function powerUpRule(id: string) {
-  return evolvesTo(id) ? POWER_UP[wildRarityOf(id)] : LIMIT_BREAK;
+  return evolvesTo(id) ? { max: 0, step: 0, evolution: EVOLUTION_COST[wildRarityOf(id)] } : LIMIT_BREAK;
+}
+
+export function legacyPlusOf(plus: PlusLevels, id: string): number {
+  const rule = evolvesTo(id) ? LEGACY_POWER_UP[wildRarityOf(id)] : LIMIT_BREAK;
+  return Math.min(rule.max, pointsOf(plus, id));
 }
 
 export function plusOf(plus: PlusLevels, id: string): number {
-  return Math.min(powerUpRule(id).max, pointsOf(plus, id));
+  return evolvesTo(id) ? 0 : legacyPlusOf(plus, id);
 }
 
 export function fusionNeed(id: string, plus: number): number {
@@ -26,13 +33,16 @@ export function fusionNeed(id: string, plus: number): number {
 
 /** Convert legacy points at face value. */
 export function migrateFusionPoints(id: string, points: number) {
-  const { max, step } = powerUpRule(id);
+  const { max, step } = evolvesTo(id) ? LEGACY_POWER_UP[wildRarityOf(id)] : LIMIT_BREAK;
   const plus = Math.min(max, Math.floor(points / step));
   return { plus, points: points - plus * step };
 }
 
 /** 1かいの がったいで つかえる そざいの数。 */
-export const MAX_MATERIALS = 2;
+export const MAX_MATERIALS = 12;
+export function materialLimit(id: string): number {
+  return evolvesTo(id) ? MAX_MATERIALS : 2;
+}
 /** ベースと おなじ ぞくせいの そざいの ボーナス。 */
 export const SAME_TYPE_BONUS = 10;
 
@@ -78,6 +88,13 @@ export function pointsOf(evoPoints: EvoPoints, id: string): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(v)) : 0;
 }
 
+/** Legacy credit is used until the first direct fusion for this base. */
+export function fusionPoints(evoPoints: EvoPoints, plus: PlusLevels, direct: EvoPoints, id: string): number {
+  if (!evolvesTo(id)) return pointsOf(evoPoints, id);
+  if (Object.hasOwn(direct, id)) return pointsOf(direct, id);
+  return Math.min(Number.MAX_SAFE_INTEGER, pointsOf(evoPoints, id) + legacyPlusOf(plus, id) * LEGACY_POWER_UP[wildRarityOf(id)].step);
+}
+
 /** そざいに できる「あまり」の数（さいごの 1ぴきは のこす）。 */
 export function spareCount(collection: Collection, id: string): number {
   return isWild(id) ? Math.max(0, countOf(collection, id) - 1) : 0;
@@ -103,12 +120,12 @@ function usage(materials: readonly string[], id: string): number {
 export type FusionError = 'no-base' | 'bad-base' | 'no-material' | 'too-many' | 'not-spare' | 'max-power';
 
 /** この がったいが できるか。できる時は null。 */
-export function fusionError(collection: Collection, baseId: string, materials: readonly string[], plus: PlusLevels = {}): FusionError | null {
+export function fusionError(collection: Collection, baseId: string, materials: readonly string[], plus: PlusLevels = {}, evoPoints: EvoPoints = {}, direct: EvoPoints = {}): FusionError | null {
   if (countOf(collection, baseId) < 1) return 'no-base';
   if (!canBeBase(baseId)) return 'bad-base';
   if (!fusionNeed(baseId, plusOf(plus, baseId))) return 'max-power';
-  if (materials.length < 1) return 'no-material';
-  if (materials.length > MAX_MATERIALS) return 'too-many';
+  if (!materials.length && !(evolvesTo(baseId) && fusionPoints(evoPoints, plus, direct, baseId) >= fusionNeed(baseId, 0))) return 'no-material';
+  if (materials.length > materialLimit(baseId)) return 'too-many';
   for (const id of new Set(materials)) {
     // さいごの 1ぴきは ぜったいに へらさない
     if (usage(materials, id) > spareCount(collection, id)) return 'not-spare';
@@ -135,16 +152,16 @@ export interface FusionPreview {
 }
 
 /** Each fusion can raise one level or evolve once. Usable surplus carries forward. */
-export function previewFusion(evoPoints: EvoPoints, baseId: string, materials: readonly string[], plus: PlusLevels = {}): FusionPreview {
+export function previewFusion(evoPoints: EvoPoints, baseId: string, materials: readonly string[], plus: PlusLevels = {}, direct: EvoPoints = {}): FusionPreview {
   const plusBefore = plusOf(plus, baseId);
   const need = fusionNeed(baseId, plusBefore);
   const target = evolvesTo(baseId);
   const max = powerUpRule(baseId).max;
-  const before = pointsOf(evoPoints, baseId);
+  const before = fusionPoints(evoPoints, plus, direct, baseId);
   const gains = materials.map((m) => materialPoints(baseId, m));
   const gain = gains.reduce((n, v) => n + v, 0);
   const total = Math.min(Number.MAX_SAFE_INTEGER, before + gain);
-  const reached = need > 0 && gain > 0 && total >= need;
+  const reached = need > 0 && (target || gain > 0) && total >= need;
   const plusAfter = reached && plusBefore < max ? plusBefore + 1 : plusBefore;
   const evolutions = reached && plusBefore === max && target ? 1 : 0;
   const after = !target && plusAfter === max ? 0 : total - (reached ? need : 0);
@@ -167,6 +184,8 @@ export interface FusionRecord {
   shinyGained?: boolean;
   /** しんわの がったい。materials には へった子だけを 入れる。 */
   myth?: true;
+  /** This record stores direct evolution points for undo. */
+  direct?: true;
   /** きわみの しんか。ぬしの しるしを つかう。 */
   kiwami?: true;
 }
@@ -175,12 +194,14 @@ export interface FusionState {
   collection: Collection;
   evoPoints: EvoPoints;
   plus: PlusLevels;
+  directEvoPoints?: EvoPoints;
 }
 
 export function fuse(state: FusionState, baseId: string, materials: readonly string[], owned = state.collection): FusionState & { record: FusionRecord } {
-  const err = fusionError(owned, baseId, materials, state.plus);
+  const err = fusionError(owned, baseId, materials, state.plus, state.evoPoints, state.directEvoPoints);
   if (err) throw new Error(`cannot fuse: ${err}`);
-  const p = previewFusion(state.evoPoints, baseId, materials, state.plus);
+  const p = previewFusion(state.evoPoints, baseId, materials, state.plus, state.directEvoPoints);
+  const direct = !!evolvesTo(baseId);
   const collection: Collection = { ...state.collection };
   for (const id of materials) collection[id] = { ...collection[id], count: collection[id].count - 1 };
   const prevTarget = collection[p.targetId] ?? EMPTY;
@@ -190,11 +211,15 @@ export function fuse(state: FusionState, baseId: string, materials: readonly str
     collection[p.targetId] = { ...prevTarget, count: prevTarget.count + p.evolutions, seen: true, ...(shinyGained ? { shiny: true } : {}) };
   }
   return {
+    ...state,
     collection,
-    evoPoints: { ...state.evoPoints, [baseId]: p.after },
-    plus: { ...state.plus, [baseId]: p.plusAfter },
+    ...(direct ? { directEvoPoints: { ...state.directEvoPoints, [baseId]: p.after } } : {
+      evoPoints: { ...state.evoPoints, [baseId]: p.after },
+      plus: { ...state.plus, [baseId]: p.plusAfter },
+    }),
     record: {
       baseId,
+      ...(direct ? { direct: true } : {}),
       materials: materials.slice(),
       targetId: p.targetId,
       pointsBefore: p.before,
@@ -220,7 +245,9 @@ export function undoFusion(state: FusionState, record: FusionRecord): FusionStat
     collection[record.targetId] = { ...t, count: Math.max(0, t.count - record.evolutions), ...(record.shinyGained ? { shiny: false } : {}) };
   }
   if (record.myth || record.kiwami) return { ...state, collection };
+  if (record.direct) return { ...state, collection, directEvoPoints: { ...state.directEvoPoints, [record.baseId]: record.pointsBefore } };
   return {
+    ...state,
     collection,
     evoPoints: { ...state.evoPoints, [record.baseId]: record.pointsBefore },
     plus: { ...state.plus, [record.baseId]: record.plusBefore ?? 0 },
@@ -255,19 +282,42 @@ export function materialChoices(collection: Collection, baseId: string, chosen: 
  * おすすめの そざい: つぎの だんかいに とどく中で いちばん もったいなくない 組み合わせ。
  * とどかない時は、いちばん ポイントが 入る 組み合わせ（そざいが ない時は 空）。
  */
-export function bestMaterials(collection: Collection, evoPoints: EvoPoints, baseId: string, plus: PlusLevels = {}): string[] {
+export function bestMaterials(collection: Collection, evoPoints: EvoPoints, baseId: string, plus: PlusLevels = {}, direct: EvoPoints = {}): string[] {
   if (!canBeBase(baseId) || countOf(collection, baseId) < 1) return [];
   const level = plusOf(plus, baseId);
   const need = fusionNeed(baseId, level);
   if (!need) return [];
-  const finalBreak = !evolvesTo(baseId) && level === powerUpRule(baseId).max - 1;
+  if (evolvesTo(baseId)) {
+    let remaining = need - fusionPoints(evoPoints, plus, direct, baseId);
+    if (remaining <= 0) return [];
+
+    // Prefer common materials while keeping enough slots to reach the goal.
+    const strongest = materialChoices(collection, baseId)
+      .flatMap(({ id, spare, points }) => Array.from({ length: Math.min(spare, MAX_MATERIALS) }, () => ({ id, points })));
+    const top = strongest.slice(0, MAX_MATERIALS);
+    const value = (items: typeof strongest) => items.reduce((total, item) => total + item.points, 0);
+    if (value(top) < remaining) return top.map(({ id }) => id);
+
+    const cheapest = strongest.slice().sort((a, b) => rarityOf(a.id) - rarityOf(b.id));
+    const picked: string[] = [];
+    for (const item of cheapest) {
+      strongest.splice(strongest.indexOf(item), 1);
+      const slotsLeft = MAX_MATERIALS - picked.length - 1;
+      if (item.points + value(strongest.slice(0, slotsLeft)) < remaining) continue;
+      picked.push(item.id);
+      remaining -= item.points;
+      if (remaining <= 0) break;
+    }
+    return picked;
+  }
+  const finalBreak = level === powerUpRule(baseId).max - 1;
   const units: string[] = [];
   for (const id of WILD_IDS as readonly string[]) {
-    for (let k = 0; k < Math.min(MAX_MATERIALS, spareCount(collection, id)); k++) units.push(id);
+    for (let k = 0; k < Math.min(materialLimit(baseId), spareCount(collection, id)); k++) units.push(id);
   }
   const combos: string[][] = units.map((u) => [u]);
   for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) combos.push([units[i], units[j]]);
-  const before = pointsOf(evoPoints, baseId);
+  const before = fusionPoints(evoPoints, plus, direct, baseId);
   // ★が ひくい そざいから つかう（★3 を むだに しない）
   const cost = (c: readonly string[]) => c.reduce((n, id) => n + rarityOf(id) * rarityOf(id) * 10 + 1, 0);
   let best: string[] = [];
@@ -285,15 +335,16 @@ export function bestMaterials(collection: Collection, evoPoints: EvoPoints, base
   return best;
 }
 
-export function evolvableBases(collection: Collection, evoPoints: EvoPoints, plus: PlusLevels = {}): string[] {
+export function evolvableBases(collection: Collection, evoPoints: EvoPoints, plus: PlusLevels = {}, direct: EvoPoints = {}): string[] {
   return WILD_IDS.filter((id) => {
-    if (!evolvesTo(id) || plusOf(plus, id) < powerUpRule(id).max) return false;
-    const best = bestMaterials(collection, evoPoints, id, plus);
-    return previewFusion(evoPoints, id, best, plus).evolutions > 0;
+    if (!evolvesTo(id) || countOf(collection, id) < 1) return false;
+    const best = bestMaterials(collection, evoPoints, id, plus, direct);
+    return previewFusion(evoPoints, id, best, plus, direct).evolutions > 0;
   });
 }
 
-export function canFuseAny(collection: Collection, plus: PlusLevels = {}): boolean {
-  return PARTY_POOL.some((id) => countOf(collection, id) > 0 && fusionNeed(id, plusOf(plus, id)) > 0)
+export function canFuseAny(collection: Collection, plus: PlusLevels = {}, evoPoints: EvoPoints = {}, direct: EvoPoints = {}): boolean {
+  return WILD_IDS.some((id) => countOf(collection, id) > 0 && evolvesTo(id) && fusionPoints(evoPoints, plus, direct, id) >= fusionNeed(id, 0))
+    || PARTY_POOL.some((id) => countOf(collection, id) > 0 && fusionNeed(id, plusOf(plus, id)) > 0)
     && WILD_IDS.some((id) => spareCount(collection, id) > 0);
 }

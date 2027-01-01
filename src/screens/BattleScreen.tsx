@@ -217,14 +217,13 @@ export function BattleScreen() {
       ...(powerUp ? { gaugeStart: SPECIAL_GAUGE_MAX } : {}),
     };
     // かべは リベンジ（負けた 回数ぶん モヤが うすい）と「かべの スリル」を のせる。出題は かわらない
+    const outlook = wallTile !== null ? wallOutlook(save, wallTile, dan) : null;
     const rawWallPlan =
       wallTile !== null
-        ? buildWall(Math.random, { dan, tile: wallTile, difficulty: save.difficulty, losses: wallOutlook(save, wallTile, dan).losses, thrill: save.wallThrill })
+        ? buildWall(Math.random, { dan, tile: wallTile, difficulty: save.difficulty, losses: outlook?.losses, thrill: save.wallThrill })
         : null;
     const plan = rawWallPlan
-      ? powerUp
-        ? { ...rawWallPlan, gaugeStart: SPECIAL_GAUGE_MAX }
-        : rawWallPlan
+      ? { ...rawWallPlan, nushiCheer: outlook?.cheer, ...(powerUp ? { gaugeStart: SPECIAL_GAUGE_MAX } : {}) }
       : temple ? buildTemple(mastery, Math.random, opts) : buildAdventure(mastery, Math.random, opts);
     if (dungeon && templeUnlocked(save)) plan.deepQuestions = deepDungeonQuestions(save.advanced, remainderUnlocked(save), Math.random);
     const stats = teamStats(allies, save.partnerStage, undefined, PARTNERS[save.partner ?? 'fire'].type, unitOf(planScaleDan(plan.questions, dan, mixed)), equipment, save.plus);
@@ -322,7 +321,7 @@ export function BattleScreen() {
   /** バッグの中（この ぼうけんで なかまに なった数） */
   const [bag, setBag] = useState(0);
   /** てきの こうげきを はじいた時の ことば（🛡スキル: バリア！ / 🛡ロール: カキン！ / 3すくみ: ガード！） */
-  const [guardWord, setGuardWord] = useState<'カキン！' | 'ガード！' | 'バリア！' | 'はんげん！'>('カキン！');
+  const [guardWord, setGuardWord] = useState<'カキン！' | 'ガード！' | 'バリア！' | 'はんげん！' | 'おうえんバリア！'>('カキン！');
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
   const [feverKey, setFeverKey] = useState(0);
@@ -988,12 +987,12 @@ export function BattleScreen() {
     // 🛡スキル「てっぺきバリア！」を 優先。つぎに 3すくみ「ガード！」・🛡ロール「カキン！」
     const barrierFull = !!attack.barrierBlocked;
     const barrierHalfUsed = !!attack.barrierHalved;
-    const barrierUsed = barrierFull || barrierHalfUsed;
+    const barrierUsed = barrierFull || barrierHalfUsed || attack.cheerBarrierUsed;
     const roleGuard = !barrierUsed && attack.blocked > 0 ? roleOwners(allies, 'def', undefined, unit, save.plus)[0] : undefined;
     const guardSlot = barrierUsed ? -1 : attack.guard ? (attack.guardSlot ?? -1) : roleGuard ? allies.indexOf(roleGuard) : -1;
     const guardEl = guardSlot >= 0 ? allyRefs.current[guardSlot] : null;
     const shielded = barrierUsed || attack.guard || !!guardEl;
-    setGuardWord(barrierFull ? 'バリア！' : barrierHalfUsed ? 'はんげん！' : attack.guard ? 'ガード！' : 'カキン！');
+    setGuardWord(attack.cheerBarrierUsed ? 'おうえんバリア！' : barrierFull ? 'バリア！' : barrierHalfUsed ? 'はんげん！' : attack.guard ? 'ガード！' : 'カキン！');
     // たまが 当たる場所: 盾が あれば あいぼうの 手前
     const hitX = px + L.partnerSize * (shielded ? 0.52 : 0.18);
     const hitY = py + (shielded ? L.partnerSize * 0.08 : 0);

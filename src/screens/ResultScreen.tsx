@@ -12,7 +12,7 @@ import { ChestIcon, DiceIcon } from '../components/icons';
 import { ShopMedals } from '../components/ShopNavigation';
 import { shopOpen } from '../engine/shop';
 import { Backdrop, BagIcon, CrownIcon, MedalIcon, RarityStars } from '../components/ui';
-import { BOSS_ID, MONS, partnerMonId, rarityOf } from '../data/monsters';
+import { BOSS_ID, evolvesTo, MONS, partnerMonId, rarityOf } from '../data/monsters';
 import { stageOf } from '../data/stages';
 import { canDrawNext, nextDrawShiny, STAMP_CARD_SIZE, ticketCount } from '../engine/daily';
 import { DUNGEON_THEME_DEFS } from '../engine/dungeon';
@@ -29,9 +29,13 @@ import { useGame } from '../store/gameStore';
 
 function adviceCopy(advice: DefeatAdvice, dan: number, revenge: number): { speech: string; label: string } {
   switch (advice.kind) {
+    case 'guard': return { speech: `${advice.type}の ${MONS[advice.id].name}を いれよう！ こうげきを ガードできるよ。`, label: 'なかまに いれる' };
+    case 'scout': return { speech: `${advice.dan}のしま で ${advice.type}の なかまを さがそう！`, label: `${advice.dan}のしまへ` };
+    case 'big-special': return { speech: (advice.burst ? 'だいひっさつ' : 'ひっさつ') + 'を おおきな こたえ（×7〜×9）で つかおう！', label: 'もういちど' };
+    case 'power': return { speech: 'しんか・いれかえで ちからを あげよう！ おおきな こたえで ひっさつも つかってね。', label: 'なかま・へんせい' };
     case 'party': return { speech: 'あいている せきに なかまを つれて いこう！', label: 'なかま' };
     case 'recommend': return { speech: `${advice.party.map((id) => MONS[id].name).join('・')}と いくと、もっと モヤを はらせるよ！`, label: 'おすすめに する' };
-    case 'fusion': return { speech: `${MONS[advice.id].name}を がったいで パワーアップしよう！`, label: 'がったい' };
+    case 'fusion': return { speech: `${MONS[advice.id].name}を がったいで ${evolvesTo(advice.id) ? "しんか" : "パワーアップ"}しよう！`, label: 'がったい' };
     case 'shop': return { speech: `おみせの「${advice.name}」で つよく なれるよ！`, label: 'おみせ' };
     case 'practice': return { speech: `⚡ はやうちで ダメージ 1.5ばい！ ${dan}のだんを れんしゅうしよう。`, label: 'ぼうけんで れんしゅう' };
     case 'skill': return { speech: 'ゲージが たまったら ひっさつボタンを おしてみよう！', label: 'もういちど' };
@@ -42,6 +46,9 @@ function adviceCopy(advice: DefeatAdvice, dan: number, revenge: number): { speec
 function followAdvice(advice: DefeatAdvice) {
   const game = useGame.getState();
   switch (advice.kind) {
+    case 'guard': game.setPendingJoin(advice.id); game.go('party'); break;
+    case 'scout': game.selectIsland(advice.dan); break;
+    case 'power':
     case 'party': game.go('party'); break;
     case 'recommend':
       useGame.setState({ save: { ...game.save, party: advice.party } });
@@ -161,7 +168,7 @@ export function ResultScreen() {
   const partnerId = partnerMonId(save.partner ?? 'fire', save.partnerStage);
   const canGacha = canDrawNext(save);
   const freeGacha = ticketCount(save) > 0;
-  const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus).length > 0;
+  const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus, save.directEvoPoints).length > 0;
   const isBoss = summary.mode === 'boss';
   const dan = summary.dan;
   const defeat = summary.defeat;
@@ -439,6 +446,7 @@ export function ResultScreen() {
 
       {defeat && advice ? (
         <section className="defeat-advice" aria-label="あいぼうの さくせん" inert={!dropsDone}>
+          {defeat.cause === 'hp' && <p className="defeat-escape">げんきが なくなった！</p>}
           {defeat.questionLimitReached && <p className="defeat-escape">ぬしが モヤの おくへ かくれた！</p>}
           <div className="defeat-hp" role="meter" aria-label="てきの のこりHP" aria-valuenow={defeat.remaining} aria-valuemax={defeat.maxHp}>
             <span style={{ width: `${100 * defeat.remaining / Math.max(1, defeat.maxHp)}%` }} />
@@ -447,7 +455,7 @@ export function ResultScreen() {
           <div className="defeat-speech">
             <Mon id={partnerId} equipment={save.shop.equipment} size={72} />
             <div>
-              <b>あいぼうの さくせん</b>
+              <b>つぎの いって</b>
               <p>{advice.speech}</p>
             </div>
           </div>

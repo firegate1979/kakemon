@@ -170,10 +170,12 @@ export interface BattleState {
   partnerClears: number;
   partnerGauge: number;
   partnerArmed: PartnerSkillId | null;
+  burstUsed?: boolean;
   /** 🛡 てっぺきバリア: 次の 敵攻撃を ぜんぶ ふせぐ のこり回数 */
   barrier?: number;
   /** 🛡 てっぺきバリア: 次の 敵攻撃を はんぶんに ふせぐ のこり回数 */
   barrierHalf?: number;
+  cheerBarrier?: boolean;
   /** アクティブスキルを つかった 回数 */
   skillsUsed?: number;
 }
@@ -204,6 +206,7 @@ export interface AttackEvent {
   hpRevived: number;
   /** げんきが 0 に なって てったい。 */
   retreat: boolean;
+  cheerBarrierUsed?: boolean;
   /** ぬしの いかり（0 = 1しゅうめ・1 = 2しゅうめ …）。その ぶん こうげきが つよい（raw に ふくまれる） */
   rage: number;
   /** かべの スリル: つかった「ためた ちから」の だんかい と、その ぶん ふえた こうげき（raw に ふくまれる） */
@@ -367,7 +370,8 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
   if (plan.questions.length === 0 || plan.enemies.length === 0) throw new Error('empty battle plan');
   const attackEvery = Math.max(1, plan.attackEvery);
   const mythBonus = Number(team.allyIds?.some(isMythId) ?? false);
-  const gauge = Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0) + mythBonus));
+  const nushiCheer = isNushiBattle(plan) ? plan.nushiCheer : undefined;
+  const gauge = Math.max(0, Math.min(SPECIAL_GAUGE_MAX, Math.floor(plan.gaugeStart ?? 0) + mythBonus + (nushiCheer === "limit" ? 2 : 0)));
   const enemies: EnemyState[] = plan.enemies.map((e) => ({
     ...(e.stars ? { stars: e.stars } : {}),
     maxHp: e.hp,
@@ -425,6 +429,7 @@ export function createBattle(mode: BattleMode, plan: BattlePlan, team: TeamStats
     partnerArmed: null,
     barrier: 0,
     barrierHalf: Number(team.gear?.openBarrier ?? false),
+    ...(nushiCheer === "hp" ? { cheerBarrier: true } : {}),
     skillsUsed: 0,
     ...(plan.dan === undefined ? {} : { dan: plan.dan }),
     ...(plan.dropMul !== undefined && plan.dropMul !== 1 ? { dropMul: plan.dropMul } : {}),
@@ -706,12 +711,13 @@ function takeEnemyDamage(
   s: Pick<BattleState, 'team' | 'difficulty' | 'partyHp' | 'downs' | 'barrier' | 'barrierHalf' | 'gearCounterUsed' | 'gearReviveUsed'>,
   baseDamage: number,
   counter = false,
+  cheer = false,
 ) {
   const charmBlocked = counter && !!s.team.gear?.counterGuard && !s.gearCounterUsed && baseDamage > 0;
   const barrierBlocked = !charmBlocked && (s.barrier ?? 0) > 0 && baseDamage > 0;
-  const barrierHalved = !charmBlocked && !barrierBlocked && (s.barrierHalf ?? 0) > 0 && baseDamage > 0;
+  const barrierHalved = !charmBlocked && !barrierBlocked && !cheer && (s.barrierHalf ?? 0) > 0 && baseDamage > 0;
   const halfDamage = counter ? Math.ceil(baseDamage / 2) : toUnit(baseDamage / 2, s.team.unit ?? BASE_UNIT);
-  const damage = charmBlocked || barrierBlocked ? 0 : barrierHalved ? halfDamage : baseDamage;
+  const damage = charmBlocked || barrierBlocked ? 0 : cheer ? Math.ceil(baseDamage / 2) : barrierHalved ? halfDamage : baseDamage;
   const hpAfter = Math.max(0, s.partyHp - damage);
   const down = hpAfter === 0;
   const wouldRetreat = down && (s.difficulty === 'hard' || (s.difficulty === 'normal' && s.downs >= 1));
@@ -728,6 +734,7 @@ function takeEnemyDamage(
       ...(barrierBlocked || charmBlocked ? { barrierBlocked: true } : {}),
       ...(featherRevived ? { featherRevived: true } : {}),
       ...(barrierHalved ? { barrierHalved: true } : {}),
+      ...(cheer ? { cheerBarrierUsed: true } : {}),
     },
     barrier: (s.barrier ?? 0) - Number(barrierBlocked),
     barrierHalf: (s.barrierHalf ?? 0) - Number(barrierHalved),
@@ -840,7 +847,8 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   const preyCleared = !retry && q.prey === true;
   const division = q.op === 'div';
   const calculation = q.op === 'mul' ? undefined : q.op;
-  const answerDamage = Math.round(damageOf(q, s.dan ?? unit) * (quick ? 1.5 : 1));
+  const answerMultiplier = quick ? 1.5 : nushi && !retry && !usedHint ? 1.25 : 1;
+  const answerDamage = Math.round(damageOf(q, s.dan ?? unit) * answerMultiplier);
   const wall = s.wall;
 
   // 構えている 仲間スキル（⚔ ぜんたいアタック / ✨ パワーチャージ）
@@ -1014,6 +1022,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
   // てきの こうげき: 生きている てきごとに カウント。モヤを はらした・ふらふらにした・おわった時は とんでこない
   let barrier = s.barrier ?? 0;
   let barrierHalf = s.barrierHalf ?? 0;
+  let cheerBarrier = s.cheerBarrier;
   let partyHp = s.partyHp;
   let downs = s.downs;
   let gearReviveUsed = s.gearReviveUsed;
@@ -1029,9 +1038,12 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     const rage = idx === 0 ? rageLevel(s) : 0;
     const raw = e.attack + chargeBonus + rage * (wall?.rage ?? 0);
     const scaledAttack = enemyAttackWith(raw, af.guard, af.exposed, unit);
+    const cheer = idx === 0 && cheerBarrier === true;
+    if (cheer) cheerBarrier = false;
     const { attack, ...impact } = takeEnemyDamage(
       { ...s, barrier, barrierHalf, partyHp, downs, gearReviveUsed },
       damageTaken(scaledAttack, s.team.defense, unit, wall || s.defenseCap ? raw : undefined),
+      false, cheer,
     );
     ({ barrier, barrierHalf, downs, gearReviveUsed } = impact);
     const { regen, enemyHpAfter } = wallRegen(s, field, idx, attack.down && !attack.featherRevived, attack.retreat);
@@ -1177,9 +1189,11 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     drops,
     allySkills: nextAllySkills,
     partnerArmed: null,
+    burstUsed: s.burstUsed || partnerSkill === 'burst',
     partnerGauge: retry ? s.partnerGauge : Math.min(PARTNER_GAUGE_MAX, s.partnerGauge + gaugeGain + Number(q.remainder !== undefined)),
     barrier,
     barrierHalf,
+    cheerBarrier,
     gearReviveUsed,
     skillsUsed: (s.skillsUsed ?? 0) + skillsFired.length + Number(!!partnerSkill),
     ...wallState,
@@ -1197,7 +1211,7 @@ export function answer(s: BattleState, choice: number, opts: AnswerOptions = {})
     ...(preyCleared ? { preyCleared: true } : {}),
     ...(calculation ? { calculation } : {}),
     ...(division ? { quotient: q.answer, moyaBreak } : {}),
-    damage: !q.bridge && isMultiplication(q.op) ? Math.round(q.answer * (quick ? 1.5 : 1)) : answerDamage,
+    damage: !q.bridge && isMultiplication(q.op) ? Math.round(q.answer * answerMultiplier) : answerDamage,
     retry,
     medals,
     combo,

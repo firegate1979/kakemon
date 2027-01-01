@@ -57,8 +57,8 @@ export function HomeScreen() {
   const [parentMenu, setParentMenu] = useState(false);
   const enterDungeon = () => startBattle('adventure', { kind: 'dungeon', theme: theme.id, day: today, practice: dPhase === 'cleared' });
   // がったい: いますぐ しんか できる / ポイントを ためられる
-  const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus).length > 0;
-  const canFuse = canFuseAny(partyMine(save), save.plus);
+  const canEvolve = evolvableBases(save.collection, save.evoPoints, save.plus, save.directEvoPoints).length > 0;
+  const canFuse = canFuseAny(partyMine(save), save.plus, save.evoPoints, save.directEvoPoints);
   const mythReady = MYTH_RECIPES.find((recipe) => mythShardsReady(recipe.target, recipe.bases))?.target
     ?? KIWAMI_RECIPES.find((recipe) => kiwamiStatus(save, recipe).ready)?.target;
   function mythShardsReady(target: string, bases: readonly string[]) {

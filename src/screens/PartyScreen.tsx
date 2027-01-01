@@ -66,7 +66,7 @@ export function PartyScreen() {
     .map((id) => ({ id, no: zukanNoOf(id), count: mine[id]?.count ?? 1 }));
   const filters = { rarity, type: typeFilter, sort };
   const filtered = filterAndSortMonsters(owned, filters);
-  const evolvable = new Set(evolvableBases(mine, save.evoPoints, save.plus));
+  const evolvable = new Set(evolvableBases(mine, save.evoPoints, save.plus, save.directEvoPoints));
   const partner = save.partner ?? 'fire';
   const partnerId = partnerMonId(partner, save.partnerStage);
   const clears = defeatedBossIds(save).length;

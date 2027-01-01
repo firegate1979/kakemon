@@ -96,7 +96,7 @@ it('swaps and removes from the status page and preselects the fusion base', () =
   expect(team()).toEqual(['hitoden', 'tebukuron']);
   click(/おやすみ/);
   expect(team()).toEqual(['hitoden']);
-  click(/がったいへ/);
+  click(/しんか させる/);
   expect(useGame.getState().screen).toBe('fusion');
   expect(useGame.getState().fusionBase).toBe('tebukuron');
 });

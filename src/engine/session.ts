@@ -104,6 +104,7 @@ export interface BattlePlan {
   gaugeGain?: number;
   /** はじめから たまっている ひっさつゲージ（わたさない時は 0） */
   gaugeStart?: number;
+  nushiCheer?: "hp" | "limit";
 }
 
 /**

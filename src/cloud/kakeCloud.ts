@@ -32,7 +32,7 @@ export const kakeRules: Rules = [
   ...(['unlocked', 'bossUnlocked', 'bossDefeated', 'wall3', 'wall6', 'adventureStarted', 'landfallClaimed', 'graduationCelebrated']
     .map(k => ['stages.*.' + k, 'or'] as const)),
   ['stages.*.questBest', 'max'], ['stages.*.bossMarks', 'add'], ['stages.*.sugorokuClaimed', 'union'],
-  ['stages.*.wallEquipDays.*', 'max'], ['stages.*.wallLosses', 'lww'], ['stages.*.sugorokuNode', 'lww'], ['stages.*.sugorokuBranch', 'lww'],
+  ['stages.*.wallEquipDays.*', 'max'], ['stages.*.wallLosses', 'lww'], ['stages.*.nushiLoss', 'lww'], ['stages.*.sugorokuNode', 'lww'], ['stages.*.sugorokuBranch', 'lww'],
   ['introDans', 'union'], ['islandCommandReceipts', 'union'],
   ['zukanComplete', 'or'], ['introDone', 'or'], ['divisionCelebrated', 'or'], ['mythBossGift', 'or'], ['zukanAnniversary', 'or'],
   ['advanced.m3Full', 'or'], ['advanced.d3Celebrated', 'or'], ['advanced.templeCelebrated', 'or'], ['advanced.templeCleared', 'or'],
@@ -55,7 +55,7 @@ export const kakeRules: Rules = [
   // once-a-day rewards: the newest date wins, so the same day is not claimed twice
   ['dailyDay', 'max'], ['dungeonDay', 'max'], ['mythDungeonDay', 'max'], ['mythRematchDay', 'max'], ['mythStarDay', 'max'],
   ['log', {by: 'at', limit: 60, sort: true}],
-  ['sansu', 'lww'], ['quickPace', 'lww'], ['missedFacts', 'lww'], ['lastFusion', 'lww'], ['party', 'lww'], ['evoPoints', 'lww'],
+  ['sansu', 'lww'], ['quickPace', 'lww'], ['missedFacts', 'lww'], ['lastFusion', 'lww'], ['party', 'lww'], ['evoPoints', 'lww'], ['directEvoPoints.*', 'lww'],
 ];
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

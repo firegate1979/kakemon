@@ -1,7 +1,7 @@
-import { isBossId, MONS, rarityOf } from '../data/monsters';
+import { evolvesTo, isBossId, MONS, rarityOf } from '../data/monsters';
 import { homeDanOf, stageOf } from '../data/stages';
 import { strongAgainst, weakAgainst } from '../engine/affinity';
-import { canBeBase, fusionNeed, plusOf, pointsOf, powerUpRule } from '../engine/fusion';
+import { canBeBase, fusionNeed, fusionPoints, plusOf, powerUpRule } from '../engine/fusion';
 import { pursuitOf, roleOf } from '../engine/party';
 import { unitOf } from '../engine/scale';
 import { Mon } from '../monsters/Mon';
@@ -15,7 +15,8 @@ export function PartyMonsterStatus({ id, inTeam, canEvolve }: { id: string; inTe
   const plus = plusOf(save.plus, id);
   const max = powerUpRule(id).max;
   const need = fusionNeed(id, plus);
-  const points = pointsOf(save.evoPoints, id);
+  const direct = !!evolvesTo(id);
+  const points = fusionPoints(save.evoPoints, save.plus, save.directEvoPoints ?? {}, id);
   const strong = strongAgainst(type);
   const weak = weakAgainst(type);
   const boss = isBossId(id);
@@ -46,8 +47,8 @@ export function PartyMonsterStatus({ id, inTeam, canEvolve }: { id: string; inTe
         </section>
         {canBeBase(id) && (
           <section className="party-surface party-progress">
-            <h2>🌱 パワーアップ・しんか</h2>
-            <p>+{plus} / +{max} {canEvolve && <b className="affinity-good">▲ しんか できる！</b>}</p>
+            <h2>🌱 {direct ? "しんかポイント" : "パワーアップ"}</h2>
+            <p>{!direct && <>+{plus} / +{max} </>}{canEvolve && <b className="affinity-good">▲ しんか できる！</b>}</p>
             <progress aria-label="しんかポイント" max={need || 1} value={need ? Math.min(points, need) : 1} />
             <p>{need ? `${points}/${need}pt` : 'きょうか かんりょう'}</p>
           </section>
@@ -56,9 +57,9 @@ export function PartyMonsterStatus({ id, inTeam, canEvolve }: { id: string; inTe
       <section className="party-surface party-monster-stats">
         <h2>この子の ちから</h2>
         <dl className="party-stat-grid">
-          <div><dt>⚔ ついげき</dt><dd>+{pursuitOf(id, undefined, unit, plus)}</dd></div>
-          <div><dt>❤ げんき</dt><dd>+{roleOf(id, 'hp', undefined, unit, plus)}</dd></div>
-          <div><dt>🛡 まもり</dt><dd>−{roleOf(id, 'def', undefined, unit, plus)}</dd></div>
+          <div><dt>⚔ ついげき</dt><dd>+{pursuitOf(id, undefined, unit, save.plus[id])}</dd></div>
+          <div><dt>❤ げんき</dt><dd>+{roleOf(id, 'hp', undefined, unit, save.plus[id])}</dd></div>
+          <div><dt>🛡 まもり</dt><dd>−{roleOf(id, 'def', undefined, unit, save.plus[id])}</dd></div>
         </dl>
         <SkillBox monId={id} />
       </section>
